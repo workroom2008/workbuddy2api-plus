@@ -119,6 +119,9 @@ services:
   按账号绑定，身份请求与出站调用都走该代理。
 - **多 API Key**：「设置」页创建多个独立 Key，可绑出口（国际 / 国内 /
   CodeArts）、设模型通配符白名单、限账号范围，并按 Key 独立统计用量。
+  随机生成的 Key（初始自动生成与看板「随机生成」按钮）统一为
+  `sk-wb-plus-` + 32 位十六进制格式，一眼可辨是本项目生成的；
+  已有旧格式 Key（裸十六进制、`wb-` 前缀等）继续兼容，不受影响。
 
 ## 三、客户端接入配置
 
@@ -142,7 +145,7 @@ export ANTHROPIC_API_KEY="你在看板设置中添加并绑定的API_Key"
 |---|---|---|
 | `HOST` | `0.0.0.0` | 监听地址 |
 | `PORT` | `8788` | 网关监听端口 |
-| `API_KEY` | 自动生成 | 初始 API Key（看板配置多 Key 后优先由看板管理） |
+| `API_KEY` | 自动生成 | 初始 API Key，自动生成格式为 `sk-wb-plus-` + 32 位十六进制（共 43 字符）；看板配置多 Key 后优先由看板管理 |
 | `TZ` | `Asia/Shanghai` | 时区 |
 | `WB_DEPLOY_MODE` | `lan` | 部署模式：`lan` / `local` / `public` |
 | `WB_MAX_PAYLOAD_BYTES` | `16777216` | 单请求体上限（字节，1–256 MB） |
@@ -173,7 +176,7 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 283 个套件：213 个 Python + 70 个 JS；JS 需要 PATH 上有 `node`。
+- 284 个套件：214 个 Python + 70 个 JS；JS 需要 PATH 上有 `node`。
 - CI（`.github/workflows/tests.yml`）跑同一条命令：Ubuntu Python 3.9 / 3.12
   与 Windows Python 3.12；推送 `v*` tag 时额外断言 tag == 源码版本。
 - Docker 镜像由 `.github/workflows/docker-build-main.yml` 在 push main /
@@ -183,6 +186,9 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 
 ### Unreleased
 
+- **API Key 生成格式**：自动生成的 Key 统一为 `sk-wb-plus-` + 32 位
+  十六进制（后端初始 Key 与看板「新建 API Key」的随机生成一致），
+  旧格式存量 Key 继续兼容。
 - **workbuddy2api-plus 建仓**：以现用 Python 版为底座建仓，源于原始项目
   Sliverkiss/workbuddy2api；镜像改为
   `ghcr.io/workroom2008/workbuddy2api-plus`，compose 与持久化目录

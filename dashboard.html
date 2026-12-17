@@ -17112,12 +17112,19 @@ let DELETED_KEY_ROWS = [];
 let DELETED_KEY_IDS = [];
 
 function randomKeyValue(){
-  const bytes = new Uint8Array(18);
+  // sk-wb-plus- + 32 hex chars, same format the backend mints
+  // (wb_settings.generate_api_key), so panel-created keys are recognisable
+  // as this project's at a glance. Stored keys are matched as opaque
+  // strings, so older formats keep working.
+  const bytes = new Uint8Array(16);
   if(window.crypto && crypto.getRandomValues) crypto.getRandomValues(bytes);
   const raw = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+  if(raw && raw !== '00000000000000000000000000000000') return 'sk-wb-plus-' + raw;
   // crypto.getRandomValues is present in every supported browser; the
-  // timestamp fallback only exists so the field is never left empty.
-  return raw || ('wb-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+  // Math.random fallback only exists so the field is never left empty.
+  let fallback = '';
+  while(fallback.length < 32) fallback += Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, '0');
+  return 'sk-wb-plus-' + fallback.slice(0, 32);
 }
 
 const REALM_CHOICES = [

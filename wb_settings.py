@@ -419,6 +419,20 @@ def set_api_key(accounts_dir, key):
         save(accounts_dir, data)
 
 
+API_KEY_PREFIX = "sk-wb-plus-"
+
+
+def generate_api_key():
+    """Mint a new gateway API key: ``sk-wb-plus-`` + 32 hex chars (43 total).
+
+    The prefix follows the usual ``sk-`` convention and makes keys minted by
+    this project recognisable at a glance. Stored keys are matched as opaque
+    strings, so older formats (bare hex, ``wb-`` prefix, hand-written values)
+    keep working unchanged.
+    """
+    return API_KEY_PREFIX + secrets.token_hex(16)
+
+
 def ensure_launcher_key(accounts_dir):
     """Return the persisted LAN key, creating one on first use.
 
@@ -433,7 +447,7 @@ def ensure_launcher_key(accounts_dir):
         existing = str(data.get("launcher_key") or "").strip()
         if existing:
             return existing, False
-        key = "wb-" + secrets.token_urlsafe(24)
+        key = generate_api_key()
         data["launcher_key"] = key
         save(accounts_dir, data)
         return key, True
