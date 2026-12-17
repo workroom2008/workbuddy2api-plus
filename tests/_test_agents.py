@@ -683,9 +683,9 @@ class MockHandler:
 # Patch integrate and restore targets to use our isolated home10
 orig_integrate = A.integrate
 orig_restore = A.restore
-A.integrate = lambda acct, cid, base_url, key, model=None, models=None, home=None: \
+A.integrate = lambda acct, cid, base_url, key, model=None, models=None, home=None, **kw: \
     orig_integrate(acct10, cid, base_url, key, model=model, models=models, home=home10)
-A.restore = lambda acct, cid, home=None: \
+A.restore = lambda acct, cid, home=None, **kw: \
     orig_restore(acct10, cid, home=home10)
 
 try:
@@ -792,7 +792,7 @@ check("no state record for the second home either",
       "dsh" not in A._load_state(acct14), A._load_state(acct14))
 
 print()
-print("[28] 服务端 / 远程看板不提供一键配置（issue #246）")
+print("[28] 远程看板走脚本模式、本机闸门保留（issue #246）")
 
 check("loopback v4 is allowed",
       wb_proxy.agents_client_allowed(("127.0.0.1", 51234)) is True)
@@ -817,10 +817,18 @@ finally:
 
 
 class RemotePanel:
-    """A panel opened from another machine: the answer must be enabled:false."""
+    """A panel opened from another machine: remote (script) mode."""
 
     client_address = ("192.168.1.20", 40000)
+    headers = {"Host": "192.168.1.250:8788"}
     _agents_client_allowed = wb_proxy.Handler._agents_client_allowed
+    _agents_mode = wb_proxy.Handler._agents_mode
+    _agents_host_base_url = wb_proxy.Handler._agents_host_base_url
+    _agents_base_url_hint = wb_proxy.Handler._agents_base_url_hint
+    server = type("S", (), {"server_address": ("0.0.0.0", 8788)})()
+
+    def _agents_models(self):
+        return [{"id": "deepseek-v4.1-flash"}]
 
     def _json(self, code, obj):
         self.response = (code, obj)
@@ -829,10 +837,15 @@ class RemotePanel:
 
 remote = RemotePanel()
 code_r, body_r = wb_proxy.Handler._get_agents(remote)
-check("a remote panel gets enabled:false from GET /agents",
-      code_r == 200 and body_r.get("enabled") is False, body_r)
-check("the remote answer carries no client list and no model list",
-      "clients" not in body_r and "models" not in body_r, body_r)
+check("a remote panel gets remote mode from GET /agents",
+      code_r == 200 and body_r.get("enabled") is True
+      and body_r.get("mode") == "remote"
+      and body_r.get("direct_write") is False, body_r)
+check("the remote answer carries the client catalog and model list",
+      len(body_r.get("clients") or []) >= 6 and body_r.get("models"), body_r)
+check("remote base_url is the LAN address the panel was reached on",
+      body_r.get("gateway", {}).get("base_url")
+      == "http://192.168.1.250:8788/v1", body_r.get("gateway"))
 
 proxy_src = open(os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),

@@ -280,12 +280,14 @@ class RemoteAgentsTests(BoundaryCase):
                                  _SERVER_DEPLOYMENT=deployment):
             return request.dispatch()
 
-    def test_a_remote_panel_reads_enabled_false(self):
+    def test_a_remote_panel_reads_remote_mode(self):
         status, payload, _raw = self.dispatch_remote("/agents", self.session())
         self.assertEqual(status, 200)
-        self.assertIs(payload.get("enabled"), False, payload)
-        self.assertNotIn("clients", payload)
-        self.assertNotIn("models", payload)
+        self.assertIs(payload.get("enabled"), True, payload)
+        self.assertEqual(payload.get("mode"), "remote", payload)
+        self.assertIs(payload.get("direct_write"), False, payload)
+        self.assertIn("clients", payload)
+        self.assertIn("models", payload)
 
     def test_a_remote_panel_cannot_apply_or_restore(self):
         for path in ("/agents/apply", "/agents/restore"):
@@ -294,7 +296,7 @@ class RemoteAgentsTests(BoundaryCase):
                     path, self.session(), command="POST",
                     body=b'{"client": "claude-code"}')
                 self.assertEqual(status, 403, payload)
-                self.assertIn("only available from the machine",
+                self.assertIn("remote mode",
                               payload["error"]["message"])
 
     def test_the_capability_probe_answers_for_both_sides(self):
@@ -306,11 +308,11 @@ class RemoteAgentsTests(BoundaryCase):
                                  SCHEDULER=None, fetch_models=injected_models,
                                  _SERVER_DEPLOYMENT=False):
             status, payload, _raw = request.dispatch()
-        self.assertEqual((status, payload), (200, {"enabled": True}))
+        self.assertEqual((status, payload), (200, {"enabled": True, "mode": "local", "direct_write": True}))
         status, payload, _raw = self.dispatch_remote("/agents/available",
                                                     self.session(),
                                                     deployment=False)
-        self.assertEqual((status, payload), (200, {"enabled": False}))
+        self.assertEqual((status, payload), (200, {"enabled": True, "mode": "remote", "direct_write": False}))
 
     def test_a_container_marker_disables_it_even_from_loopback(self):
         # --network host 的容器里，来源就是 127.0.0.1，但写进去的是容器里的
@@ -321,7 +323,7 @@ class RemoteAgentsTests(BoundaryCase):
                                  SCHEDULER=None, fetch_models=injected_models,
                                  _SERVER_DEPLOYMENT=True):
             status, payload, _raw = request.dispatch()
-        self.assertEqual((status, payload), (200, {"enabled": False}))
+        self.assertEqual((status, payload), (200, {"enabled": True, "mode": "remote", "direct_write": False}))
 
 
 class ApiKeySurfaceTests(BoundaryCase):

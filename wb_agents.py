@@ -127,19 +127,39 @@ def _target_mode(path):
     return current
 
 
-def _atomic_write(path, data):
+def _atomic_write(path, data, preserve_owner=False):
     """tmp + os.replace so a crash cannot leave a half-written config.
 
     The temp file is created owner-only (see `_target_mode`) rather than with
     the umask's default, and settled on the resolved mode after writing. Any
     failure on the way - including the chmod or the replace - removes the temp
     file, so a retry never trips over a leftover it cannot write to.
+
+    With ``preserve_owner`` (the mounted-home / NAS DSH path, where the
+    gateway runs as container root but the files belong to another user with
+    0700 directories) the replacement keeps the original file's uid/gid and
+    exact mode; a new file inherits its parent directory's owner. Ownership
+    is settled on the temp file *before* the replace, so when chown is not
+    possible the original is left untouched and the caller gets an error
+    instead of a root-owned file the real owner can no longer read.
     """
     directory = os.path.dirname(path)
     if directory:
         os.makedirs(directory, exist_ok=True)
     tmp = path + ".tmp"
     mode = _target_mode(path)
+    owner = None
+    if preserve_owner and hasattr(os, "chown"):
+        try:
+            st = os.stat(path)
+            owner = (st.st_uid, st.st_gid)
+            mode = st.st_mode & 0o7777
+        except OSError:
+            try:
+                st = os.stat(directory or ".")
+                owner = (st.st_uid, st.st_gid)
+            except OSError:
+                owner = None
     try:
         os.unlink(tmp)  # a stale temp from a killed run may not be writable
     except OSError:
@@ -149,6 +169,14 @@ def _atomic_write(path, data):
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
+        if owner is not None and owner != (os.geteuid(), os.getegid()):
+            try:
+                os.chown(tmp, owner[0], owner[1])
+            except OSError as exc:
+                raise AgentConfigError(
+                    "cannot preserve owner %d:%d for %s (%s); refusing to "
+                    "replace it with a file owned by uid %d"
+                    % (owner[0], owner[1], path, exc, os.geteuid()))
         os.chmod(tmp, mode)
         os.replace(tmp, path)
     except BaseException:
@@ -159,12 +187,19 @@ def _atomic_write(path, data):
         raise
 
 
-def _atomic_write_text(path, text):
-    _atomic_write(path, text.encode("utf-8"))
+def _atomic_write_text(path, text, preserve_owner=False):
+    _atomic_write(path, text.encode("utf-8"), preserve_owner=preserve_owner)
 
 
-def _atomic_write_bytes(path, data):
-    _atomic_write(path, data)
+def _atomic_write_bytes(path, data, preserve_owner=False):
+    _atomic_write(path, data, preserve_owner=preserve_owner)
+
+
+def _confine(path, home):
+    """True when `path` resolves inside `home` (mounted-home write guard)."""
+    home = os.path.abspath(home)
+    target = os.path.abspath(path)
+    return target == home or target.startswith(home + os.sep)
 
 
 def _prune_empty_parents(path, home=None):
@@ -1252,6 +1287,48 @@ def _client(client_id):
 # Public API
 # ---------------------------------------------------------------------------
 
+def catalog():
+    """Client directory without touching the filesystem (remote mode)."""
+    return [{"id": c["id"], "label": c["label"], "desc": c["desc"],
+             "protocol": c["protocol"], "installed": None,
+             "configured": False, "config_paths": [], "applied": None}
+            for c in (CLIENTS[k] for k in sorted(CLIENTS))]
+
+
+def dsh_gateway_status(home=None):
+    """Whether the DSH under `home` already points at a wb-proxy provider.
+
+    Reads only: profile patch layers first, then the legacy settings.yaml.
+    ``configured`` means a wb-proxy provider entry exists; ``base_url`` is
+    the first URL written next to it, when one can be found.
+    """
+    home = _resolve_home(home)
+    dsh_dir = os.path.join(home, ".dsh")
+    status = {"present": os.path.isdir(dsh_dir), "configured": False,
+              "base_url": None, "profiles": []}
+    if not status["present"]:
+        return status
+    candidates = dsh_profile_patches(home)
+    settings = os.path.join(dsh_dir, "settings.yaml")
+    if os.path.isfile(settings):
+        candidates.append(settings)
+    for path in candidates:
+        status["profiles"].append(os.path.basename(os.path.dirname(path))
+                                  if "profiles" in path else "settings.yaml")
+        try:
+            text = _read_text(path)
+        except AgentConfigError:
+            continue
+        if "wb-proxy" not in text:
+            continue
+        status["configured"] = True
+        if not status["base_url"]:
+            match = re.search(r"https?://[^\s\"']+", text)
+            if match:
+                status["base_url"] = match.group(0).rstrip(",")
+    return status
+
+
 def overview(accounts_dir, home=None):
     """Per-client install/apply summary for the panel."""
     home = _resolve_home(home)
@@ -1353,7 +1430,8 @@ def plan(client_id, base_url, api_key, model=None, models=None, home=None):
 
 
 def integrate(accounts_dir, client_id, base_url, api_key, model=None,
-              models=None, home=None):
+              models=None, home=None, confine_home=None,
+              preserve_owner=False):
     """Point `client_id` at this gateway; returns what was written.
 
     The first apply backs up the original bytes of every touched file; later
@@ -1362,6 +1440,12 @@ def integrate(accounts_dir, client_id, base_url, api_key, model=None,
     """
     built = plan(client_id, base_url, api_key, model=model, models=models,
                  home=home)
+    if confine_home:
+        for entry in built["files"]:
+            if not _confine(entry["path"], confine_home):
+                raise AgentConfigError(
+                    "refusing to write outside the configured agents home: %s"
+                    % entry["path"])
     state = _load_state(accounts_dir)
     record = state.get(client_id) or {}
     previous_files = {entry.get("path"): entry
@@ -1399,7 +1483,7 @@ def integrate(accounts_dir, client_id, base_url, api_key, model=None,
     entries = []
     try:
         for path, content, existed, backup in staged:
-            _atomic_write_text(path, content)
+            _atomic_write_text(path, content, preserve_owner=preserve_owner)
             written.append((path, existed, backup))
             entries.append({
                 "path": path,
@@ -1418,7 +1502,8 @@ def integrate(accounts_dir, client_id, base_url, api_key, model=None,
                     # NameError 被下面的 except 吞掉，于是多文件客户端写一半
                     # 失败时既不回滚也不写 state——面板显示「未配置」，而
                     # restore() 又因为查不到记录而拒绝执行。
-                    _atomic_write_bytes(w_path, _read_bytes(w_backup))
+                    _atomic_write_bytes(w_path, _read_bytes(w_backup),
+                                        preserve_owner=preserve_owner)
                 elif not w_existed and os.path.exists(w_path):
                     os.unlink(w_path)
             except Exception:
@@ -1442,7 +1527,8 @@ def integrate(accounts_dir, client_id, base_url, api_key, model=None,
     }
 
 
-def restore(accounts_dir, client_id, home=None):
+def restore(accounts_dir, client_id, home=None, confine_home=None,
+            preserve_owner=False):
     """Undo integrate(): put the backed-up originals back byte for byte.
 
     Files that did not exist before the first apply are deleted; the state
@@ -1460,12 +1546,17 @@ def restore(accounts_dir, client_id, home=None):
         path = entry.get("path")
         if not path:
             continue
+        if confine_home and not _confine(path, confine_home):
+            raise AgentConfigError(
+                "refusing to restore outside the configured agents home: %s"
+                % path)
         if entry.get("existed") and entry.get("backup"):
             backup = entry["backup"]
             if not os.path.exists(backup):
                 raise AgentConfigError(
                     "backup missing for %s: %s" % (path, backup))
-            _atomic_write_bytes(path, _read_bytes(backup))
+            _atomic_write_bytes(path, _read_bytes(backup),
+                                preserve_owner=preserve_owner)
             restored.append({"path": path, "action": "restored"})
         else:
             # We created this file; removing it returns to the original state.

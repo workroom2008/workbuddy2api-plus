@@ -30,8 +30,12 @@ Claude Code、NextChat 等客户端接入，附 Web 管理看板。
   绑定（含登录出口）、设备指纹隔离、自动故障转移与配额轮转。
 - **自动化福利与签到**：国内版全套成长任务、加油站签到与猫猫旅行，
   国际版每日活跃会话，CodeArts 自动签到。
-- **可视化管理看板**：实时请求日志、Token / 积分透视、多 API Key 权限
-  分发（出口绑定、模型白名单、账号白名单）与额度护栏。
+- **可视化管理看板**：Liquid Glass 液态玻璃面板（悬浮 Dock、Hero、
+  Bento 模块化用量看板可编辑布局），实时请求日志、Token / 积分透视、
+  多 API Key 权限分发（出口绑定、模型白名单、账号白名单）与额度护栏。
+- **智能体一键配置**：Claude Code / Codex / OpenCode / DSH / Crush /
+  ZCode 三种模式——本机直写、远程（NAS / 容器）生成一键脚本到目标
+  电脑执行、挂载模式直写宿主机配置目录（如 NAS 上的 DSH）。
 - **媒体生成**：生图 / 改图、异步生视频任务与产物下载。
 - **多端部署**：Docker / NAS（群晖、飞牛）、Windows 便携版、OpenWrt。
 
@@ -154,6 +158,7 @@ export ANTHROPIC_API_KEY="你在看板设置中添加并绑定的API_Key"
 | `WB_CA_BUNDLE` | 留空 | 自签根证书路径 |
 | `WB_CN_CHAT_UPSTREAM` | 官方默认 | 国内版出站代理地址 |
 | `WB_UPDATE_REPO` | `workroom2008/workbuddy2api-plus` | 检查更新的 GitHub 仓库 |
+| `WB_AGENTS_HOME` | 留空（关） | 智能体挂载模式：指向挂进容器的目标配置 home（目录下含 `.dsh/` 等），开启后面板可直写该目录（保留属主与权限）；不设则远程只生成一键脚本 |
 
 ## 五、主要 API 端点
 
@@ -176,7 +181,7 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 285 个套件：215 个 Python + 70 个 JS；JS 需要 PATH 上有 `node`。
+- 283 个套件：213 个 Python + 70 个 JS；JS 需要 PATH 上有 `node`。
 - CI（`.github/workflows/tests.yml`）跑同一条命令：Ubuntu Python 3.9 / 3.12
   与 Windows Python 3.12；推送 `v*` tag 时额外断言 tag == 源码版本。
 - Docker 镜像由 `.github/workflows/docker-build-main.yml` 在 push main /
@@ -185,6 +190,24 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 ## 七、版本更新记录
 
 ### Unreleased
+
+- **面板结构级改版 + 用量看板合并**：悬浮玻璃 Dock / 顶栏、每页 Hero、
+  Bento 不对称网格、极光背景、分离式玻璃行卡表格；用量看板与 magpie
+  Usage Board 合并为一套（KPI → 趋势 → 模型/账号分布 → 额度卡片墙 →
+  TTFT/缓存/热力 → 最近请求/明细），模块可显隐/排序/宽窄/重置，
+  布局存浏览器本地。未引入 ECharts（体积与单文件面板不匹配），图表为
+  自有 canvas 渐变发光实现。
+- **智能体页远程可用**：NAS / 容器部署不再禁用。远程模式选客户端 /
+  Key / 模型后下载一键脚本（Windows `.bat`、macOS/Linux `.sh`，内含
+  所选 Key，请勿外传）到目标电脑运行；挂载模式把宿主机配置目录挂进
+  容器并设 `WB_AGENTS_HOME` 后可直写，例如 NAS DSH：
+  `- /vol1/@appshare/Harness/.dsh:/agents-home/.dsh` +
+  `WB_AGENTS_HOME=/agents-home`，写入保留文件属主与权限，写后在飞牛
+  控制台重启 DeepSeek Harness 生效。网关地址按面板访问地址推导
+  （局域网地址），可在页面修改。
+- **移除公益站**：本项目只做 WorkBuddy API 网关，公益站管理、站点
+  模型路由与 `:browser` 镜像已整块移除；`accounts/` 里旧的站点配置
+  文件不会被删除、也不再被读取，可自行清理。
 
 - **API Key 生成格式**：自动生成的 Key 统一为 `sk-wb-plus-` + 32 位
   十六进制（后端初始 Key 与看板「新建 API Key」的随机生成一致），

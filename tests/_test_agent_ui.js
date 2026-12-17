@@ -142,6 +142,7 @@ const api = new Function(script + `
            selection: function(){ return Array.from(AGENT_MODEL_SELECTION); },
            isConfigured: function(){ return MODEL_SELECTION_CONFIGURED; },
            agentsAvailable: function(){ return AGENTS_AVAILABLE; },
+           agentsMode: function(){ return AGENTS_MODE; },
            currentTab: function(){ return currentMainTab; } };`)();
 
 const CLIENTS = [{
@@ -378,7 +379,7 @@ const check = (label, cond, extra) => {
   // 远程也能用的手动接入地址。
   global.fetch = (url, opts) => {
     if (String(url).indexOf('/agents/available') !== -1) {
-      const payload = {enabled: false};
+      const payload = {enabled: true, mode: 'remote', direct_write: false};
       return Promise.resolve({
         status: 200, ok: true,
         json: () => Promise.resolve(payload),
@@ -391,13 +392,13 @@ const check = (label, cond, extra) => {
   await api.loadAgentsAvailability();
   check('a server-form panel keeps the agents tab in the nav',
         navAgents.style.display !== 'none', JSON.stringify(navAgents.style));
-  check('the availability flag flips to false', api.agentsAvailable() === false);
-  check('the page explains why one-click apply is unavailable',
+  check('remote mode keeps agents available', api.agentsAvailable() === true && api.agentsMode() === 'remote');
+  check('the page shows the remote-mode banner',
         element('agentRemoteNotice').hidden === false,
         JSON.stringify(element('agentRemoteNotice').hidden));
-  check('the notice carries the manual base url',
-        /\/v1$/.test(element('agentRemoteUrl').textContent || ''),
-        element('agentRemoteUrl').textContent);
+  check('the banner explains the script flow',
+        /远程模式/.test(element('agentModeTitle').textContent || ''),
+        element('agentModeTitle').textContent);
   api.switchMainTab('agents');
   check('the agents tab still opens instead of silently redirecting',
         api.currentTab() === 'agents', api.currentTab());

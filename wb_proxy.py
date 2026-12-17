@@ -83,7 +83,6 @@ import wb_usage_io
 import wb_settings
 import wb_webprompts
 import wb_tiers
-import wb_stations
 import wb_upstream_pool
 import wb_webtools
 import wb_identity
@@ -156,6 +155,31 @@ def agents_client_allowed(client_address):
     except Exception:
         return False
     return addr in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+
+def agents_home_env():
+    """Explicitly configured agents home (WB_AGENTS_HOME), or None.
+
+    This is the opt-in for direct writes from a container: the operator
+    mounts the target config tree (e.g. the NAS DSH home) into the
+    container and points this at the mount, e.g.
+    ``-v /vol1/@appshare/Harness/.dsh:/agents-home/.dsh`` with
+    ``WB_AGENTS_HOME=/agents-home``. Unset (the default) changes nothing.
+    """
+    raw = str(os.environ.get("WB_AGENTS_HOME") or "").strip()
+    if not raw:
+        return None
+    return os.path.abspath(raw)
+
+
+def agents_mode(client_address):
+    """'mounted' (explicit WB_AGENTS_HOME), 'local' (loopback, no
+    container) or 'remote' (script-generation only)."""
+    if agents_home_env():
+        return "mounted"
+    if agents_client_allowed(client_address):
+        return "local"
+    return "remote"
 
 
 # 会把模型清单写进自身配置的客户端（wb_agents 里 OpenCode / DSH / Crush /
@@ -20984,8 +21008,6 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path.startswith("/codearts"):
             return True
-        if path.startswith("/stations"):
-            return True
         return False
     def _strip_pinned_prefix_only(self):
         """Strip /u/<ref> from self.path; returns False for a malformed ref."""
@@ -21115,8 +21137,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._get_pricing()
         if path == "/settings":
             return self._get_settings()
-        if path == "/stations":
-            return self._get_stations()
         if path == "/updates":
             return self._get_updates()
         if path == "/updates/backups":
@@ -21138,123 +21158,15 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/agents/model-selection":
             return self._get_agents_model_selection()
         if path == "/agents/available":
-            # 看板启动时用这个廉价判定决定要不要显示入口：不 import
-            # wb_agents、不做任何探测（issue #246）。
-            return self._json(200, {"enabled": self._agents_client_allowed()})
+            # 看板启动时用这个廉价判定决定智能体页的模式：不 import
+            # wb_agents、不做任何探测（issue #246）。入口永远可用——
+            # 远程模式生成一键脚本，挂载模式（WB_AGENTS_HOME）直写。
+            mode = agents_mode(getattr(self, "client_address", None))
+            return self._json(200, {"enabled": True, "mode": mode,
+                                    "direct_write": mode != "remote"})
         return self._error(404, "not found", "invalid_request_error")
     def _get_dashboard(self):
         return self._dashboard()
-
-    def _get_stations(self):
-        return self._json(200, {"stations": wb_stations.view(),
-                                "solver": wb_stations.solver_status()})
-
-    def _handle_stations(self, path, payload):
-        """面板公益站管理写接口：/stations/save | /stations/delete |
-        /stations/probe | /stations/models | /stations/balance |
-        /stations/detect-client。"""
-        if path == "/stations/save":
-            st_id = str(payload.get("id") or "").strip()
-            name = str(payload.get("name") or "").strip()
-            base_url = str(payload.get("base_url") or "").strip()
-            api_key = str(payload.get("api_key") or "").strip()
-            checkin_url = str(payload.get("checkin_url") or "").strip()
-            checkin_method = payload.get("checkin_method")
-            checkin_token = payload.get("checkin_token")
-            checkin_user_id = payload.get("checkin_user_id")
-            login_username = payload.get("login_username")
-            login_password = payload.get("login_password")
-            session_cookie = payload.get("session_cookie")
-            oauth_provider = payload.get("oauth_provider")
-            idp_cookie = payload.get("idp_cookie")
-            enabled = payload.get("enabled")
-            if enabled is not None:
-                enabled = bool(enabled)
-            priority = payload.get("priority")
-            client_profile = payload.get("client_profile")
-            if not name or not base_url:
-                return self._error(400, "name and base_url are required",
-                                   "invalid_request_error")
-            if st_id:
-                st = wb_stations.update_station(
-                    st_id, name=name, base_url=base_url,
-                    api_key=api_key or None, enabled=enabled,
-                    checkin_url=checkin_url or None, priority=priority,
-                    checkin_method=checkin_method,
-                    checkin_token=checkin_token,
-                    checkin_user_id=checkin_user_id,
-                    login_username=login_username,
-                    login_password=login_password,
-                    session_cookie=session_cookie,
-                    oauth_provider=oauth_provider,
-                    idp_cookie=idp_cookie,
-                    client_profile=client_profile)
-                if not st:
-                    return self._error(404, "station not found", "invalid_request_error")
-            else:
-                st = wb_stations.add_station(name, base_url, api_key, enabled=enabled,
-                                             priority=priority, checkin_url=checkin_url,
-                                             client_profile=client_profile or "browser")
-                if checkin_method:
-                    st = wb_stations.update_station(
-                        st["id"], checkin_method=checkin_method,
-                        checkin_token=checkin_token,
-                        checkin_user_id=checkin_user_id,
-                        login_username=login_username,
-                        login_password=login_password,
-                        session_cookie=session_cookie,
-                        oauth_provider=oauth_provider,
-                        idp_cookie=idp_cookie) or st
-            wb_stations.probe_one_async(st["id"])
-            wb_stations.fetch_balance_all_async()
-            return self._json(200, {"ok": True, "station": st})
-        if path == "/stations/delete":
-            st_id = str(payload.get("id") or "").strip()
-            if not st_id:
-                return self._error(400, "id is required", "invalid_request_error")
-            return self._json(200, {"ok": wb_stations.delete_station(st_id)})
-        if path == "/stations/probe":
-            st_id = str(payload.get("id") or "").strip()
-            if st_id:
-                st = wb_stations.probe(st_id)
-                if not st:
-                    return self._error(404, "station not found", "invalid_request_error")
-                return self._json(200, {"ok": True, "station": st})
-            # 无 id：全部测活
-            wb_stations.probe_all_async()
-            return self._json(200, {"ok": True, "probe_all": True})
-        if path == "/stations/models":
-            st_id = str(payload.get("id") or "").strip()
-            models = payload.get("models")
-            st = wb_stations.set_selected_models(st_id, models if isinstance(models, list) else [])
-            if not st:
-                return self._error(404, "station not found", "invalid_request_error")
-            return self._json(200, {"ok": True, "station": st})
-        if path == "/stations/detect-client":
-            # 出站身份自动检测：有些站只放行特定客户端（AnyRouter 要 Codex）。
-            # 逐个身份发一次 max_tokens=1 的 chat，第一个通的就是可用身份；
-            # save=True 时顺手写回站点配置。
-            st_id = str(payload.get("id") or "").strip()
-            if not st_id:
-                return self._error(400, "id is required", "invalid_request_error")
-            result = wb_stations.detect_client_profile(st_id)
-            if not result.get("ok"):
-                return self._json(200, result)
-            if payload.get("save"):
-                wb_stations.update_station(st_id, client_profile=result["profile"])
-            return self._json(200, result)
-        if path == "/stations/balance":
-            st_id = str(payload.get("id") or "").strip()
-            if st_id:
-                ok, bal = wb_stations.fetch_balance(st_id)
-                if not bal:
-                    st = wb_stations.get_station(st_id)
-                    if not st:
-                        return self._error(404, "station not found", "invalid_request_error")
-                return self._json(200, {"ok": ok, "balance": bal})
-            wb_stations.fetch_balance_all_async()
-            return self._json(200, {"ok": True, "balance_all": True})
-        return self._error(404, "not found", "invalid_request_error")
 
     def _get_panel_status(self):
         # Answer without a token: the dashboard needs to know whether to
@@ -21440,20 +21352,6 @@ class Handler(BaseHTTPRequestHandler):
                     "required": "standard",
                     "at": gate_at,
                 }
-        # 公益站(自定义)：勾选的模型并入统一清单，owned_by=station，命名带 @站点 后缀消歧。
-        # 与官方清单重名的条目跳过：同一个 ID 在 /v1/models 里出现两次会让
-        # 部分客户端（Cherry Studio / NextChat）的模型选择器出现重复项。
-        # 请求路由不受影响——同名时 resolve() 仍会先命中公益站。
-        seen = set()
-        for item in data:
-            mid = item.get("id")
-            if isinstance(mid, str):
-                seen.add(mid)
-        for item in wb_stations.models_entries():
-            if item.get("id") in seen:
-                continue
-            seen.add(item.get("id"))
-            data.append(item)
         payload = {"object": "list", "data": data,
                    "realm": req_realm or CURRENT_REALM}
         # 来源说明（面板展示用）：这批清单是上游 API 实时取的，还是读的
@@ -23637,6 +23535,21 @@ class Handler(BaseHTTPRequestHandler):
         """本请求的来源地址能不能用一键配置（判定见模块级 agents_client_allowed）。"""
         return agents_client_allowed(getattr(self, "client_address", None))
 
+    def _agents_mode(self):
+        return agents_mode(getattr(self, "client_address", None))
+
+    def _agents_host_base_url(self):
+        """Gateway URL as the panel visitor reached it (LAN address).
+
+        Remote / mounted clients live on other machines (or the NAS host),
+        so 127.0.0.1 would point at themselves; the Host header carries
+        the address that demonstrably reaches this gateway.
+        """
+        host = str(self.headers.get("Host") or "").strip()
+        if not re.match(r"^[A-Za-z0-9.\-\[\]:]+$", host):
+            return self._agents_base_url_hint()
+        return "http://%s/v1" % host
+
     def _agents_base_url_hint(self):
         """Best guess at the URL a local client should point at.
 
@@ -23761,14 +23674,8 @@ class Handler(BaseHTTPRequestHandler):
         return
 
     def _get_agents(self):
-        if not self._agents_client_allowed():
-            # 远程看板（服务端 / Docker / OpenWrt）：一键配置改的是网关所在
-            # 机器的配置目录，到不了用户自己的电脑，直接按不可用返回。
-            return self._json(200, {
-                "enabled": False,
-                "reason": "agent config is only available from the machine running the gateway",
-            })
         wb_agents = agents_module()
+        mode = self._agents_mode()
         keys = []
         try:
             for entry in configured_keys():
@@ -23781,23 +23688,42 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             keys = []
         selection = wb_settings.agent_model_selection(ACCOUNTS_DIR)
-        return self._json(200, {
+        if mode == "remote":
+            # 远程 / 容器：不探测容器里的配置目录，只给客户端目录 +
+            # 模型 / Key 数据，页面据此生成在目标电脑上执行的一键脚本。
+            clients = wb_agents.catalog()
+            base_url = self._agents_host_base_url()
+        elif mode == "mounted":
+            clients = list(wb_agents.overview(
+                ACCOUNTS_DIR, home=agents_home_env()).values())
+            base_url = self._agents_host_base_url()
+        else:
+            clients = list(wb_agents.overview(ACCOUNTS_DIR).values())
+            base_url = self._agents_base_url_hint()
+        payload = {
             "enabled": True,
-            "clients": list(wb_agents.overview(ACCOUNTS_DIR).values()),
+            "mode": mode,
+            "direct_write": mode != "remote",
+            "clients": clients,
             "models": self._agents_models(),
-            # 「网关模型清单」里勾选的模型：一键配置只把这些写进客户端。
-            # None（从未保存）时给空列表，由 models_configured 区分「没选过」
-            # 与「选了 0 个」——前者 apply 退回完整目录，后者 apply 拒绝。
             "selected_models": selection or [],
             "models_configured": selection is not None,
-            # 哪些客户端会把模型清单写进自身配置（前端据此决定「一个都没勾」
-            # 时要不要在发请求前拦下来；Claude Code / Codex 不读清单）。
             "model_embedding_clients": sorted(MODEL_EMBEDDING_CLIENTS),
             "keys": keys,
             "global_key_set": bool(API_KEY),
             "auth_required": auth_required(),
-            "gateway": {"base_url": self._agents_base_url_hint()},
-        })
+            "gateway": {"base_url": base_url},
+        }
+        if mode == "mounted":
+            payload["agents_home"] = agents_home_env()
+            try:
+                payload["dsh_status"] = wb_agents.dsh_gateway_status(
+                    agents_home_env())
+            except Exception:
+                payload["dsh_status"] = {"present": False,
+                                         "configured": False,
+                                         "base_url": None, "profiles": []}
+        return self._json(200, payload)
 
     def _get_agents_model_selection(self):
         """面板在「网关模型清单」勾选的模型（一键配置写进客户端的清单）。"""
@@ -23895,15 +23821,22 @@ class Handler(BaseHTTPRequestHandler):
             api_key = "wb-local"
             warnings.append("gateway has no key configured; wrote placeholder "
                             "'wb-local' (auth is off, so any value works)")
+        mounted_home = agents_home_env() if agents_mode(getattr(self, "client_address", None)) == "mounted" else None
         try:
             result = wb_agents.integrate(
                 ACCOUNTS_DIR, client_id, base_url, api_key,
-                model=model, models=cleaned_models)
+                model=model, models=cleaned_models,
+                home=mounted_home, confine_home=mounted_home,
+                preserve_owner=bool(mounted_home))
         except wb_agents.AgentConfigError as exc:
             return self._error(400, str(exc), "invalid_request_error")
         except Exception as exc:
             return self._error(500, "agents apply failed: %s" % exc)
         result["warnings"] = warnings
+        if mounted_home and client_id == "dsh":
+            result["restart_hint"] = (
+                "已写入挂载的 DSH 配置；请在飞牛控制台重启 DeepSeek "
+                "Harness 后生效（面板不会擅自重启外部服务）。")
         log("agents apply: client=%s base_url=%s model=%s files=%d"
             % (client_id, base_url, model or "-", len(result.get("files") or [])),
             tag="agents")
@@ -23914,8 +23847,12 @@ class Handler(BaseHTTPRequestHandler):
         client_id = str(payload.get("client") or payload.get("client_id") or "").strip()
         if not client_id:
             return self._error(400, "client is required", "invalid_request_error")
+        mounted_home = agents_home_env() if agents_mode(getattr(self, "client_address", None)) == "mounted" else None
         try:
-            result = wb_agents.restore(ACCOUNTS_DIR, client_id)
+            result = wb_agents.restore(
+                ACCOUNTS_DIR, client_id, home=mounted_home,
+                confine_home=mounted_home,
+                preserve_owner=bool(mounted_home))
         except wb_agents.AgentConfigError as exc:
             return self._error(400, str(exc), "invalid_request_error")
         except Exception as exc:
@@ -23923,6 +23860,133 @@ class Handler(BaseHTTPRequestHandler):
         log("agents restore: client=%s files=%d"
             % (client_id, len(result.get("restored") or [])), tag="agents")
         return self._json(200, result)
+
+    def _handle_agents_script(self, payload):
+        """Generate a one-click setup script for the target machine.
+
+        Remote mode's usable path: the panel picks client / key / model,
+        this returns a .bat (Windows) or .sh (macOS/Linux) that downloads
+        wb_agents.py from this gateway and runs its apply locally. The
+        script embeds the selected gateway key, so it requires a panel
+        session and is served no-store; the page warns not to share it.
+        """
+        wb_agents = agents_module()
+        client_id = str(payload.get("client") or payload.get("client_id")
+                        or "").strip()
+        if client_id not in wb_agents.CLIENTS:
+            return self._error(400, "unknown client %r" % client_id,
+                               "invalid_request_error")
+        platform = str(payload.get("platform") or "posix").strip().lower()
+        if platform not in ("posix", "windows"):
+            return self._error(400, "platform must be posix or windows",
+                               "invalid_request_error")
+        base_url = str(payload.get("base_url") or "").strip().rstrip("/")
+        if not re.match(r"^https?://[A-Za-z0-9.\-\[\]:]+"
+                        r"(/[A-Za-z0-9._~/-]*)?$", base_url):
+            return self._error(
+                400, "base_url must be a plain http(s) URL without "
+                     "spaces or shell metacharacters",
+                "invalid_request_error")
+        if not base_url.endswith("/v1"):
+            base_url += "/v1"
+        origin = base_url[:-3]
+        model = str(payload.get("model") or "").strip()
+        if model and not re.match(r"^[A-Za-z0-9._:/\-]+$", model):
+            return self._error(400, "invalid model id",
+                               "invalid_request_error")
+        warnings = []
+        try:
+            api_key = self._agents_resolve_key(payload, warnings)
+        except wb_agents.AgentConfigError as exc:
+            return self._error(400, str(exc), "invalid_request_error")
+        if not api_key:
+            if auth_required():
+                return self._error(
+                    400, "no gateway key available - 请先配置 API Key",
+                    "invalid_request_error")
+            api_key = "wb-local"
+        models = payload.get("models")
+        use_models = client_id in MODEL_EMBEDDING_CLIENTS
+        if use_models and isinstance(models, list) and not models:
+            return self._error(
+                400, "请先在「网关模型清单」中勾选至少一个模型",
+                "invalid_request_error")
+        label = wb_agents.CLIENTS[client_id]["label"]
+        cli_url = origin + "/agents/cli"
+        if platform == "windows":
+            if re.search(r'["%\^&|<>\r\n]', api_key):
+                return self._error(
+                    400, "selected key contains characters that cannot be "
+                         "embedded in a .bat safely; use the copy-command "
+                         "fallback instead", "invalid_request_error")
+            lines = [
+                "@echo off",
+                "rem WorkBuddy one-click setup for %s" % label,
+                "rem WARNING: this file contains your gateway API key. "
+                "Do not share it; delete it after use.",
+                "setlocal",
+                'set "WB_CLI=%TEMP%\\wb_agents.py"',
+                'powershell -NoProfile -Command "Invoke-WebRequest '
+                "-Uri '%s' -OutFile $env:WB_CLI\"" % cli_url,
+                "if errorlevel 1 (echo download failed & pause & exit /b 1)",
+                'py -3 "%%WB_CLI%%" apply --client %s --base-url "%s" '
+                '--key "%s"%s%s' % (
+                    client_id, base_url, api_key,
+                    (' --model "%s"' % model) if model else "",
+                    " --models-from-gateway" if use_models else " --no-models"),
+                "if errorlevel 1 (echo setup failed & pause & exit /b 1)",
+                "echo Done. Restart %s to pick up the new config." % label,
+                "pause",
+            ]
+            script = "\r\n".join(lines) + "\r\n"
+            filename = "wb-setup-%s.bat" % client_id
+            command = ('powershell -Command "Invoke-WebRequest -Uri %s '
+                       '-OutFile wb_agents.py"; py -3 wb_agents.py apply '
+                       '--client %s --base-url %s --key <你的Key>%s'
+                       % (cli_url, client_id, base_url,
+                          (' --model ' + model) if model else ""))
+        else:
+            def q(v):
+                return "'" + str(v).replace("'", "'\\''") + "'"
+            lines = [
+                "#!/bin/sh",
+                "# WorkBuddy one-click setup for %s" % label,
+                "# WARNING: this file contains your gateway API key. "
+                "Do not share it; delete it after use.",
+                "set -eu",
+                'WB_CLI="$(mktemp -t wb_agents.XXXXXX.py)"',
+                "trap 'rm -f \"$WB_CLI\"' EXIT",
+                "curl -fsSL %s -o \"$WB_CLI\" || wget -qO \"$WB_CLI\" %s"
+                % (q(cli_url), q(cli_url)),
+                "python3 \"$WB_CLI\" apply --client %s --base-url %s "
+                "--key %s%s%s" % (
+                    client_id, q(base_url), q(api_key),
+                    (" --model " + q(model)) if model else "",
+                    " --models-from-gateway" if use_models else " --no-models"),
+                "echo 'Done. Restart %s to pick up the new config.'" % label,
+            ]
+            script = "\n".join(lines) + "\n"
+            filename = "wb-setup-%s.sh" % client_id
+            command = ("curl -fsSL %s -o wb_agents.py && python3 "
+                       "wb_agents.py apply --client %s --base-url %s "
+                       "--key <你的Key>%s"
+                       % (cli_url, client_id, base_url,
+                          (' --model ' + model) if model else ""))
+        body = json.dumps({
+            "ok": True, "filename": filename, "script": script,
+            "command": command,
+            "manual": {"base_url": base_url,
+                       "anthropic_base_url": origin,
+                       "model": model or None},
+            "warnings": warnings,
+        }, ensure_ascii=False).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        return
 
     def _handle_agents_model_selection(self, payload):
         """保存「网关模型清单」里勾选的模型；空列表是合法输入（全部取消）。"""
@@ -25189,11 +25253,6 @@ class Handler(BaseHTTPRequestHandler):
             "tool_choice": payload.get("tool_choice", "auto"),
             "parallel_tool_calls": payload.get("parallel_tool_calls", True),
         }
-        # 公益站路由：命中站点模型时走站点转发（Responses → Chat → 站点 → Responses）
-        station_route = wb_stations.resolve(chat_req.get("model"))
-        if station_route:
-            return self._station_responses(payload, chat_req, station_route,
-                                           custom_names, request_meta, ns_map)
         model = payload.get("model") or "deepseek-v4.1-flash"
         want_stream = bool(payload.get("stream"))
         t_start = time.time()
@@ -25554,10 +25613,6 @@ class Handler(BaseHTTPRequestHandler):
             chat_req = messages_to_chat(payload)
         except ValueError as exc:
             return self._anthropic_error(400, str(exc), "invalid_request_error")
-        # 公益站路由：命中站点模型时走站点转发（Messages → Chat → 站点 → Messages）
-        station_route = wb_stations.resolve(chat_req.get("model"))
-        if station_route:
-            return self._station_messages(payload, chat_req, station_route)
         model = chat_req.get("model") or "unknown"
         want_stream = bool(chat_req.get("stream"))
         session_key = extract_session_key(self.headers, chat_req)
@@ -25824,13 +25879,6 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/pricing/mapping":
                 return self._route_pricing_mapping(payload)
             return self._route_pricing_refresh(payload)
-        if path.startswith("/stations"):
-            if not self._panel_ok():
-                return self._error(401, "panel password required", "invalid_request_error")
-            payload = self._payload_or_error()
-            if payload is None:
-                return
-            return self._handle_stations(path, payload)
         if path == "/catalog/refresh":
             # Panel-only management write, like the pricing ones: it spends
             # one upstream /v3/config call and republishes that realm's
@@ -25856,7 +25904,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             return self._handle_proxy_slots(path, payload)
         if path in ("/agents/apply", "/agents/restore",
-                    "/agents/model-selection"):
+                    "/agents/model-selection", "/agents/script"):
             if not self._panel_ok():
                 return self._error(
                     401, "panel password required", "invalid_request_error"
@@ -25868,10 +25916,15 @@ class Handler(BaseHTTPRequestHandler):
             # apply / restore 改的是网关所在机器的配置文件，只允许本机操作。
             if path == "/agents/model-selection":
                 return self._handle_agents_model_selection(payload)
-            if not self._agents_client_allowed():
+            if path == "/agents/script":
+                return self._handle_agents_script(payload)
+            if self._agents_mode() == "remote":
                 return self._error(
                     403,
-                    "agent config is only available from the machine running the gateway",
+                    "remote mode: direct writes would land in the gateway "
+                    "container, not your computer - download the one-click "
+                    "script instead, or mount the target config home and "
+                    "set WB_AGENTS_HOME",
                     "invalid_request_error",
                 )
             if path == "/agents/apply":
@@ -25991,14 +26044,6 @@ class Handler(BaseHTTPRequestHandler):
             _release_key_slot(self.key_entry)
 
     def _dispatch_chat_post(self, path, payload):
-        # 公益站路由：模型命中勾选的公益站模型时，绕过 WorkBuddy 账号池，
-        # 直接转发到对应站点（OpenAI 兼容透传）。
-        # responses 请求走 _handle_responses（内部自己 resolve 并做协议转换），
-        # 这里只拦 chat/completions 与 completions。
-        if path not in ("/v1/responses", "/responses"):
-            station_route = wb_stations.resolve(payload.get("model"))
-            if station_route:
-                return self._station_dispatch(path, payload, station_route)
         # 先挡背景请求：Codex 自己发的（记忆整理／环境建议／自动复核）
         # 不算「使用者实际使用」，一律本地拒绝，不碰上游。
         if BLOCK_BACKGROUND_REQUESTS:
@@ -26231,315 +26276,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._messages_nonstream_response(
                 upstream, model, fp, account, t_start, base_body=chat_req,
                 session_key=session_key, realm="codearts", effort=effort)
-    def _station_open(self, payload, candidates, model, t_start):
-        """按候选顺序打开站点；连接失败 / 5xx / 429 自动切换下一站（故障转移）。
-
-        返回 (resp, st_id, real_model)。全部候选耗尽时已回错误响应并返回
-        (None, None, None)。
-        """
-        last_exc = None
-        last_detail = ""
-        tried = []
-        for st_id, real_model in candidates:
-            try:
-                resp = wb_stations.open_chat(st_id, real_model, payload)
-                # 这一站通了，说明它现在是好的：把之前失败留下的冷却清掉，
-                # 否则后续请求还会因为它「正在冷却」被排到候选末尾。
-                wb_stations.clear_cooling(st_id)
-                return (resp, st_id, real_model)
-            except urllib.error.HTTPError as exc:
-                detail = ""
-                try:
-                    detail = exc.read(600).decode("utf-8", "replace")
-                except Exception:
-                    pass
-                # 哪些状态码该换下一站？
-                #   429/5xx       站点过载或自身故障
-                #   401/403       该站的 Key 失效、或这个 Key 无权用该模型
-                #   404           该站其实没有这个模型（清单过时）
-                # 三者都是「这一站不行」，换站往往就能成——同名模型多站共享
-                # 时尤其明显：旧逻辑对 401/403 直接回错，第一站 Key 失效就把
-                # 整条链路打死，后面的好站根本没机会。
-                # 只有 400/422 是请求本身的问题，换站也一样错，直接回。
-                if exc.code in (401, 403, 404, 408, 429, 500, 502, 503, 504):
-                    wb_stations.mark_failed(st_id)
-                    last_exc = exc
-                    last_detail = detail
-                    # 每一站的响应摘要都留在错误文案里：多站共享时用户最需要
-                    # 知道「哪一站、因为什么」失败（例如某站 Key 失效返回
-                    # 「无效的令牌」），而不是只知道最后那一站。
-                    brief = detail[:60].replace("\n", " ").strip()
-                    tried.append("%s(HTTP %d%s)" % (
-                        st_id, exc.code, ("：" + brief) if brief else ""))
-                    log("station-failover: model=%s station=%s HTTP %d -> 切换下一站%s"
-                        % (model, st_id, exc.code,
-                           ("｜" + detail[:120].replace("\n", " ")) if detail else ""))
-                    continue
-                record_error(model, exc.code, "station HTTP %d: %s" % (exc.code, detail[:200]),
-                             elapsed_ms=int((time.time() - t_start) * 1000),
-                             key=self._key_id())
-                self._error(exc.code, "公益站上游 %d: %s" % (exc.code, detail))
-                return (None, None, None)
-            except Exception as exc:
-                wb_stations.mark_failed(st_id)
-                last_exc = exc
-                tried.append("%s(%s)" % (st_id, str(exc)[:40]))
-                log("station-failover: model=%s station=%s %s -> 切换下一站"
-                    % (model, st_id, str(exc)[:80]))
-                continue
-        # 全部候选耗尽
-        if last_exc is None:
-            message = "无可用公益站"
-        else:
-            message = "公益站全部不可用（已尝试 %s）: %s" % (" → ".join(tried), last_exc)
-            if last_detail:
-                message += "｜最后一站响应: " + last_detail[:200].replace("\n", " ")
-        record_error(model, 502, message,
-                     elapsed_ms=int((time.time() - t_start) * 1000),
-                     key=self._key_id())
-        self._error(502, message)
-        return (None, None, None)
-
-    def _station_dispatch(self, path, payload, candidates):
-        """把命中公益站的请求转发到站点（OpenAI 兼容透传 + 故障转移）。
-
-        candidates = [(station_id, real_model), ...]，按优先级排序。透传不做
-        协议改写，只换模型名、计用量。流式与非流式都原样回放站点响应。
-        """
-        model = payload.get("model") or (candidates[0][1] if candidates else "station")
-        want_stream = bool(payload.get("stream"))
-        t_start = time.time()
-        log("station: model=%s candidates=%d stream=%s key=%s"
-            % (model, len(candidates), want_stream,
-               key_label(self._key_id()) or "-"))
-        resp, st_id, real_model = self._station_open(payload, candidates, model, t_start)
-        if resp is None:
-            return
-        with resp:
-            if want_stream:
-                return self._station_stream(resp, model, t_start)
-            return self._station_nonstream(resp, model, t_start)
-
-    def _station_stream(self, resp, model, t_start):
-        """站点流式透传：原样回放 SSE，顺带提取 usage 记账。"""
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        self.send_header("Cache-Control", "no-cache")
-        self.send_header("Connection", "close")
-        if cors_origin_allowed(self.path):
-            self.send_header("Access-Control-Allow-Origin", "*")
-        self.end_headers()
-        usage = None
-        first_ms = None
-        seen_done = False
-        try:
-            for raw in resp:
-                if first_ms is None:
-                    first_ms = int((time.time() - t_start) * 1000)
-                try:
-                    line = raw.decode("utf-8", "replace")
-                except Exception:
-                    line = ""
-                self.wfile.write(raw if isinstance(raw, bytes) else raw.encode("utf-8"))
-                self.wfile.flush()
-                data = line.strip()
-                if data.startswith("data:"):
-                    data = data[5:].strip()
-                if data == "[DONE]":
-                    seen_done = True
-                    continue
-                if data and not data.startswith(":"):
-                    try:
-                        obj = json.loads(data)
-                        if isinstance(obj, dict) and obj.get("usage"):
-                            usage = obj["usage"]
-                    except Exception:
-                        pass
-            if not seen_done:
-                self.wfile.write(b"data: [DONE]\n\n")
-                self.wfile.flush()
-        except Exception:
-            # 客户端断开 / 连接被重置：尽力记账后收尾。
-            pass
-        try:
-            record_usage(model, usage, stream=True,
-                         elapsed_ms=int((time.time() - t_start) * 1000),
-                         ttft_ms=first_ms, key=self._key_id())
-        except Exception:
-            pass
-
-    def _station_nonstream(self, resp, model, t_start):
-        """站点非流式透传：整读响应、提取 usage 记账、原样回放。"""
-        body = resp.read(16 * 1024 * 1024)
-        obj = None
-        try:
-            obj = json.loads(body.decode("utf-8", "replace"))
-        except Exception:
-            obj = None
-        usage = obj.get("usage") if isinstance(obj, dict) else None
-        record_usage(model, usage, stream=False,
-                     elapsed_ms=int((time.time() - t_start) * 1000),
-                     key=self._key_id())
-        if obj is not None:
-            return self._json(200, obj)
-        return self._json(200, {"raw": body.decode("utf-8", "replace")})
-
-    def _station_responses(self, payload, chat_req, candidates, custom_names, request_meta, ns_map):
-        """公益站 Responses：Chat 请求转发站点（含故障转移），响应转回 Responses 格式。"""
-        model = payload.get("model") or (candidates[0][1] if candidates else "station")
-        want_stream = bool(payload.get("stream"))
-        chat_req["model"] = candidates[0][1] if candidates else model
-        chat_req["stream"] = True
-        t_start = time.time()
-        fp = prompt_fingerprint(chat_req.get("messages"))
-        log("station-responses: model=%s candidates=%d stream=%s key=%s"
-            % (model, len(candidates), want_stream,
-               key_label(self._key_id()) or "-"))
-        resp, st_id, real_model = self._station_open(chat_req, candidates, model, t_start)
-        if resp is None:
-            return
-        with resp:
-            if not want_stream:
-                try:
-                    chat_obj = aggregate_stream(resp, real_model, None)
-                except Exception as exc:
-                    record_error(model, 502, "station responses error: %s" % exc,
-                                 elapsed_ms=int((time.time() - t_start) * 1000),
-                                 key=self._key_id())
-                    return self._error(502, "公益站响应解析失败: %s" % exc)
-                result = chat_to_response(chat_obj, model, custom_names, request_meta, ns_map,
-                                          sources=[])
-                record_usage(model, chat_obj.get("usage"), stream=False,
-                             elapsed_ms=int((time.time() - t_start) * 1000),
-                             fp=fp, key=self._key_id())
-                return self._json(200, result)
-            return self._station_responses_stream(
-                resp, model, custom_names, request_meta, ns_map, chat_req, fp, t_start)
-
-    def _station_responses_stream(self, resp, model, custom_names, request_meta, ns_map,
-                                  base_body, fp, t_start):
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        self.send_header("Cache-Control", "no-cache")
-        self.send_header("Connection", "close")
-        if cors_origin_allowed(self.path):
-            self.send_header("Access-Control-Allow-Origin", "*")
-        self.end_headers()
-        holder = {
-            "custom_names": custom_names,
-            "request_meta": request_meta,
-            "namespace_map": ns_map,
-            "base_body": base_body,
-            "web_sources": [],
-            "usage": None,
-        }
-        first_ms = None
-        try:
-            for frame in stream_responses_events(resp, model, holder):
-                if first_ms is None:
-                    first_ms = int((time.time() - t_start) * 1000)
-                self.wfile.write(clean_responses_frame(frame))
-                self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-            wall = int((time.time() - t_start) * 1000)
-            record_usage(model, holder.get("usage"), stream=True, elapsed_ms=wall,
-                         ttft_ms=first_ms, fp=fp, outcome="client_aborted",
-                         key=self._key_id())
-            return
-        except Exception as exc:
-            wall = int((time.time() - t_start) * 1000)
-            record_error(model, 502, "station responses stream aborted: %s" % exc,
-                         elapsed_ms=wall, usage=holder.get("usage"), stream=True,
-                         ttft_ms=first_ms, fp=fp, outcome="upstream_aborted",
-                         key=self._key_id())
-            return
-        finally:
-            try:
-                resp.close()
-            except Exception:
-                pass
-        wall = int((time.time() - t_start) * 1000)
-        record_usage(model, holder.get("usage"), stream=True, elapsed_ms=wall,
-                     ttft_ms=first_ms,
-                     gen_ms=(wall - first_ms) if first_ms is not None else None,
-                     fp=fp, key=self._key_id())
-
-    def _station_messages(self, payload, chat_req, candidates):
-        """公益站 Messages：Chat 请求转发站点（含故障转移），响应转回 Messages 格式。"""
-        model = payload.get("model") or (candidates[0][1] if candidates else "station")
-        want_stream = bool(chat_req.get("stream"))
-        chat_req["model"] = candidates[0][1] if candidates else model
-        chat_req["stream"] = True
-        t_start = time.time()
-        fp = prompt_fingerprint(chat_req.get("messages"))
-        log("station-messages: model=%s candidates=%d stream=%s key=%s"
-            % (model, len(candidates), want_stream,
-               key_label(self._key_id()) or "-"))
-        resp, st_id, real_model = self._station_open(chat_req, candidates, model, t_start)
-        if resp is None:
-            return
-        with resp:
-            if not want_stream:
-                try:
-                    chat_obj = aggregate_stream(resp, real_model, None)
-                except Exception as exc:
-                    record_error(model, 502, "station messages error: %s" % exc,
-                                 elapsed_ms=int((time.time() - t_start) * 1000),
-                                 key=self._key_id())
-                    return self._anthropic_error(502, "公益站响应解析失败: %s" % exc)
-                result = chat_to_messages(chat_obj)
-                record_usage(model, chat_obj.get("usage"), stream=False,
-                             elapsed_ms=int((time.time() - t_start) * 1000),
-                             fp=fp, key=self._key_id())
-                return self._json(200, result)
-            return self._station_messages_stream(resp, model, fp, t_start)
-
-    def _station_messages_stream(self, resp, model, fp, t_start):
-        self.send_response(200)
-        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        self.send_header("Cache-Control", "no-cache")
-        self.send_header("Connection", "close")
-        if cors_origin_allowed(self.path):
-            self.send_header("Access-Control-Allow-Origin", "*")
-        self.end_headers()
-        holder = {"usage": None}
-        first_ms = None
-        try:
-            for frame in stream_messages_events(resp, model, holder):
-                if first_ms is None:
-                    first_ms = int((time.time() - t_start) * 1000)
-                self.wfile.write(frame)
-                self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-            wall = int((time.time() - t_start) * 1000)
-            record_usage(model, holder.get("usage"), stream=True, elapsed_ms=wall,
-                         ttft_ms=first_ms, fp=fp, outcome="client_aborted",
-                         key=self._key_id())
-            return
-        except Exception as exc:
-            wall = int((time.time() - t_start) * 1000)
-            record_error(model, 502, "station messages stream aborted: %s" % exc,
-                         elapsed_ms=wall, usage=holder.get("usage"), stream=True,
-                         ttft_ms=first_ms, fp=fp, outcome="upstream_aborted",
-                         key=self._key_id())
-            try:
-                self.wfile.write(anthropic_sse_frame("error", {
-                    "error": {"type": "api_error", "message": str(exc)}}))
-                self.wfile.flush()
-            except Exception:
-                pass
-            return
-        finally:
-            try:
-                resp.close()
-            except Exception:
-                pass
-        wall = int((time.time() - t_start) * 1000)
-        record_usage(model, holder.get("usage"), stream=True, elapsed_ms=wall,
-                     ttft_ms=first_ms,
-                     gen_ms=(wall - first_ms) if first_ms is not None else None,
-                     fp=fp, key=self._key_id())
-
     def _chat_stream_response(self, upstream, model, fp, account, t_start, effort=None,
                               reopen=None, headers_sent=False, retried=False,
                               realm=None):
@@ -27102,8 +26838,6 @@ def _bootstrap_runtime(args):
     POOL.load()
     POOL.apply_proxy_slots()
     apply_reserve_credits()
-    # 公益站聚合：载入站点、重建路由表、后台测活已启用站点。
-    wb_stations.init(ACCOUNTS_DIR, log=log)
     # WB_MAX_CONCURRENT_CHAT=auto: size the chat ceiling from the pool that was
     # just loaded. Runs before the listener exists, so no request can hold a
     # slot yet and the semaphore swap is safe.

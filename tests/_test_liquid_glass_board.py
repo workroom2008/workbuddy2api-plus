@@ -22,7 +22,7 @@ class LiquidGlassTests(unittest.TestCase):
 
     def test_glass_material_with_fallback(self):
         self.assertIn('id="wb-liquid-glass"', HTML)
-        self.assertIn("backdrop-filter:blur(18px) saturate(165%)", HTML)
+        self.assertIn("backdrop-filter:blur(24px) saturate(180%)", HTML)
         self.assertIn("@supports not ((backdrop-filter:blur(1px))", HTML)
         self.assertIn("prefers-reduced-motion:reduce", HTML)
         self.assertIn("--glass-spec", HTML)
@@ -37,6 +37,17 @@ class LiquidGlassTests(unittest.TestCase):
         # No magpie Node service / bridge / ECharts bundle smuggled in.
         self.assertNotIn("echarts", HTML.lower())
         self.assertNotIn("/api/overview", HTML)
+
+    def test_v2_structure(self):
+        # Structural redesign, not a recolor: floating dock, hero, bento,
+        # aurora background, separated glass row-card tables.
+        for marker in ("wb-aurora", ".wb-hero", "#boardModules",
+                       "border-spacing:0 7px", "seg-thumb",
+                       'id="modDistModel"', 'id="modDistAccount"',
+                       'id="modDaily"', 'id="modQuota"',
+                       'id="boardEditBtn"', "wb-board-layout-v1",
+                       "/usage/remaining", "/accounts/credits/grants"):
+            self.assertIn(marker, HTML)
 
     def test_credit_in_readme(self):
         self.assertIn("magpie-community/plugins", README)
