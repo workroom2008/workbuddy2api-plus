@@ -266,6 +266,25 @@ def media_models(payload, tag=None):
     return out
 
 
+def media_capabilities(models):
+    """目录 → 能力单一事实源：有哪些带标签的模型，才有哪些能力。
+
+    面板开关、状态文案与路由可用性都必须从这一份派生，不许各自再猜：
+    目录里没有文生图模型，就不存在「生图已开启」这回事。
+    返回 {tag: {"available": bool, "models": [id...]}, ...,
+          "image": bool, "video": bool, "any": bool}。
+    """
+    caps = {}
+    for tag in MEDIA_TAGS:
+        ids = [m["id"] for m in (models or [])
+               if isinstance(m, dict) and tag in (m.get("tags") or ())]
+        caps[tag] = {"available": bool(ids), "models": ids}
+    caps["image"] = caps[TAG_TEXT_TO_IMAGE]["available"] or caps[TAG_IMAGE_TO_IMAGE]["available"]
+    caps["video"] = caps[TAG_TEXT_TO_VIDEO]["available"] or caps[TAG_IMAGE_TO_VIDEO]["available"]
+    caps["any"] = caps["image"] or caps["video"]
+    return caps
+
+
 def _tag_label(tag):
     return {
         TAG_TEXT_TO_IMAGE: "文生图",

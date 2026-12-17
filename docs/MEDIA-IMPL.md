@@ -179,7 +179,7 @@ def record_usage(model, usage, ..., realm=None, kind="chat"):
     # 媒体模型不在 chat 价目表里，current_policy_id() 会给一个 chat 的默认策略，
     # 那会让「按价目表统计」把媒体请求算进某个 chat 策略的样本里。
     row["cost_policy"] = ("media" if kind != "chat" else
-                          "codearts:unpriced" if realm == "codearts"
+                          "<realm>:unpriced" if realm not in ("intl", "cn")
                           else wb_pricing.current_policy_id(model))
 ```
 
@@ -1086,7 +1086,7 @@ LiteLLM 与官方 Python SDK 都实现了，形状是：
 | 事实 | 依据 | 含义 |
 | --- | --- | --- |
 | **没有任何 issue 提过生图/生视频需求** | 用 `生图 / 画图 / 视频生成 / images / videos` 搜全量 issue，无命中 | 提 PR 前**必须先开 issue 探口风**，否则是"没人要的功能" |
-| 大功能 PR 能合入，但常由维护者重新整合 | #712（CodeArts 第三出口，20 文件）被 CLOSED，维护者在 #715 里"完整保留并集成"后合入 | 大 PR 可行，但要有被二次加工的心理准备 |
+| 大功能 PR 能合入，但常由维护者重新整合 | #712（第三出口，20 文件）被 CLOSED，维护者在 #715 里"完整保留并集成"后合入 | 大 PR 可行，但要有被二次加工的心理准备 |
 | 维护者会亲自加固安全与权限 | #715 里"API Key 权限与账号白名单强制校验、OAuth 回调安全性加固" | 我们**主动**把 SSRF、本地路径、key 白名单做对，能显著提高接受率 |
 | 合并门槛明确 | #712 评论："全量 244 个测试套件与跨平台 CI 已全部通过，现已随 #715 正式合并" | 244 套件全绿 + 三条腿 CI 是硬门槛 |
 | 大 UI 改动容易被搁置 | #725（面板改版，5 文件）OPEN、**0 条评论** | UI 相关必须拆细、不动外壳 |

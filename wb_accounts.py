@@ -5319,7 +5319,7 @@ class AccountPool(object):
 
         Order: explicit slot id > LOGIN_SLOT_AUTO (a random enabled slot that
         is not bound to an account - here or in `taken_slots`, the caller's
-        other pools such as CodeArts - and not held by another pending login). Nothing given means direct, exactly as before
+        other pools - and not held by another pending login). Nothing given means direct, exactly as before
         this option existed - configured slots are only used when asked for.
         Random rather than list order, so new accounts spread over the free
         exits instead of always taking the head of the list.

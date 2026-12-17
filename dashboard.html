@@ -296,15 +296,15 @@ table.activity-table td[data-label="结果"]{white-space:nowrap}
 .collapse>.collapse-inner{min-height:0;overflow:hidden}
 .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;
   background:var(--panel2);border:1px solid var(--line);color:var(--dim);white-space:nowrap;font-weight:600}
-.badge.ok{color:#4a7a3d;background:rgba(94,140,79,.14);border-color:rgba(94,140,79,.32)}
-.badge.s{color:#2c6392;background:rgba(106,155,204,.14);border-color:rgba(106,155,204,.35)}
-.badge.off{color:#73716a;background:#e9e6db;border-color:#d9d5c7}
-.badge.warn{color:#a0691c;background:rgba(183,121,31,.14);border-color:rgba(183,121,31,.35)}
-.badge.bad{color:#a03c32;background:rgba(181,71,59,.14);border-color:rgba(181,71,59,.35)}
+.badge.ok{color:var(--accent2);background:var(--accent2-soft);border-color:color-mix(in srgb, currentColor 32%, transparent)}
+.badge.s{color:var(--accent);background:var(--accent-soft);border-color:color-mix(in srgb, currentColor 32%, transparent)}
+.badge.off{color:var(--dim);background:var(--panel2);border-color:var(--line)}
+.badge.warn{color:var(--warn);background:var(--warn-soft);border-color:color-mix(in srgb, currentColor 32%, transparent)}
+.badge.bad{color:var(--bad);background:var(--bad-soft);border-color:color-mix(in srgb, currentColor 32%, transparent)}
 .badge.mini{padding:1px 6px;font-size:10px}
 .cool-list{display:flex;flex-direction:column;align-items:stretch;gap:2px;margin-top:3px;max-width:100%;overflow:hidden;min-width:0}
 .cool-pill{display:inline-block;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:600;
-  color:#a0691c;background:rgba(183,121,31,.14);border:1px solid rgba(183,121,31,.35);white-space:nowrap}
+  color:var(--warn);background:var(--warn-soft);border:1px solid color-mix(in srgb, currentColor 32%, transparent);white-space:nowrap}
 /* 桌面账号表的告警按模型逐条纵排；完整模型名/时间仍可通过 title 悬浮查看。 */
 table.account-cards td[data-label="账号"] .cool-list{display:flex;flex-direction:column;align-items:stretch;gap:2px;max-width:100%;overflow:hidden}
 table.account-cards td[data-label="账号"] .cool-pill{display:block;width:100%;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -365,8 +365,8 @@ body.pricing-off #kpiCostCard{display:none}
 .tb-group button.sec{box-shadow:none}
 .tb-group button.sec:hover{background:var(--panel3);border-color:var(--line-hover)}
 button{cursor:pointer;font:inherit;font-size:12px;font-weight:500;padding:6px 14px;border-radius:8px;
-  border:1px solid var(--accent);background:var(--accent);color:#fff;box-shadow:var(--shadow-sm);transition:all .15s ease}
-button:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+  border:1px solid var(--accent-fill,var(--accent));background:var(--accent-fill,var(--accent));color:var(--on-accent,#fff);box-shadow:var(--shadow-sm);transition:all .15s ease}
+button:hover{background:var(--accent-fill-hover,var(--accent-hover));border-color:var(--accent-fill-hover,var(--accent-hover))}
 button:disabled{opacity:.45;cursor:not-allowed}
 button.sec{background:var(--panel);border-color:var(--line);color:var(--fg);box-shadow:var(--shadow-sm)}
 button.sec:hover{background:var(--panel2);border-color:var(--line-hover)}
@@ -377,7 +377,7 @@ button.mini{padding:3px 9px;font-size:11px}
 .id-btn{background:transparent;border:none;color:var(--dim);padding:2px 6px;border-radius:4px;font-size:11px;font-weight:500;cursor:pointer;transition:all .15s}
 .id-btn:hover{color:var(--fg)}
 .id-btn-label{color:var(--dim);font-size:11px;white-space:nowrap}
-.id-btn.active{background:var(--accent);color:#fff;font-weight:600;box-shadow:var(--shadow-sm)}
+.id-btn.active{background:var(--accent-fill,var(--accent));color:var(--on-accent,#fff);font-weight:600;box-shadow:var(--shadow-sm)}
 .slot-select{background:var(--panel2);border:1px solid var(--line);border-radius:8px;
   padding:5px 8px;color:var(--fg);font:inherit;font-size:12px;max-width:140px}
 /* 表格行内的小号选择器（账号权重）：与 slot-select 同一家族，尺寸收到能放进
@@ -437,7 +437,6 @@ table.account-cards tr.cool-row .cool-pill{display:inline-block;width:auto;max-w
 .acct-name-row{display:flex;align-items:center;gap:6px;min-width:0}
 /* 移动端专用徽章组：桌面表格视图隐藏（版本/状态有自己的两列）。 */
 .acct-mobile-badges{display:none}
-.acct-mobile-badges .badge,.acct-mobile-badges .realm-badge-intl,.acct-mobile-badges .realm-badge-cn,.acct-mobile-badges .realm-badge-codearts{flex-shrink:0}
 /* 任务开关 + 版本/状态/类型这一组：桌面上用 display:contents 拆平，任务开关
    仍跟在账号名后面，其余徽章各自回到自己的列；只有窄屏才把它当成一整行。 */
 .acct-mobile-meta{display:contents}
@@ -530,10 +529,9 @@ a:hover{text-decoration:underline}
 .key-action-btn.danger:hover{
   background:var(--bad);color:#ffffff;border-color:var(--bad);
 }
-.realm-badge-intl{color:#2c6e9e;background:rgba(106,155,204,.14);border:1px solid rgba(106,155,204,.35);padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600}
-.realm-badge-cn{color:#a03c32;background:rgba(201,100,66,.12);border:1px solid rgba(201,100,66,.32);padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600}
-.realm-badge-codearts{color:#5b3fa0;background:rgba(124,92,214,.13);border:1px solid rgba(124,92,214,.34);padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600}
-.badge-effort{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;line-height:1.4;white-space:nowrap;margin:1px 2px;background:var(--think-soft);color:var(--think);border:1px solid rgba(138,106,150,.3);font-weight:600}
+.realm-badge-intl{color:var(--accent);background:var(--accent-soft);border:1px solid color-mix(in srgb, currentColor 32%, transparent);padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600}
+.realm-badge-cn{color:var(--bad);background:var(--bad-soft);border:1px solid color-mix(in srgb, currentColor 32%, transparent);padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600}
+.badge-effort{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;line-height:1.4;white-space:nowrap;margin:1px 2px;background:var(--think-soft);color:var(--think);border:1px solid color-mix(in srgb, currentColor 32%, transparent);font-weight:600}
 .realm-filter{display:inline-flex;gap:6px;margin-left:8px}
 .realm-filter button{background:var(--panel2);border:1px solid var(--line);color:var(--dim);padding:3px 9px;font-size:11px}
 .realm-filter button.active{border-color:var(--accent);color:var(--accent);background:var(--panel)}
@@ -649,15 +647,14 @@ a:hover{text-decoration:underline}
   .lang-btn{min-width:36px;height:36px;padding:0 6px;font-size:12px}
 }
 
-[data-theme="dark"] .badge.ok{color:#9dbb87;background:rgba(143,174,120,.16);border-color:rgba(143,174,120,.34)}
-[data-theme="dark"] .badge.s{color:#8ab4d9;background:rgba(106,155,204,.18);border-color:rgba(106,155,204,.36)}
-[data-theme="dark"] .badge.off{color:var(--terminal-fg);background:rgba(165,162,154,.14);border-color:rgba(165,162,154,.24)}
-[data-theme="dark"] .badge.warn{color:#d9b25f;background:rgba(217,178,95,.16);border-color:rgba(217,178,95,.35)}
-[data-theme="dark"] .badge.bad{color:#d97b72;background:rgba(217,123,114,.16);border-color:rgba(217,123,114,.35)}
-[data-theme="dark"] .cool-pill{color:#d9b25f;background:rgba(217,178,95,.18);border-color:rgba(217,178,95,.38)}
-[data-theme="dark"] .realm-badge-intl{color:#8ab4d9;background:rgba(106,155,204,.2);border-color:rgba(106,155,204,.4)}
-[data-theme="dark"] .realm-badge-cn{color:#e09a80;background:rgba(201,100,66,.22);border-color:rgba(201,100,66,.42)}
-[data-theme="dark"] .realm-badge-codearts{color:#c4b1f5;background:rgba(124,92,214,.24);border-color:rgba(124,92,214,.46)}
+[data-theme="dark"] .badge.ok{color:var(--accent2);background:var(--accent2-soft)}
+[data-theme="dark"] .badge.s{color:var(--accent);background:var(--accent-soft)}
+[data-theme="dark"] .badge.off{color:var(--dim);background:var(--panel2);border-color:var(--line)}
+[data-theme="dark"] .badge.warn{color:var(--warn);background:var(--warn-soft)}
+[data-theme="dark"] .badge.bad{color:var(--bad);background:var(--bad-soft)}
+[data-theme="dark"] .cool-pill{color:var(--warn);background:var(--warn-soft)}
+[data-theme="dark"] .realm-badge-intl{color:var(--accent);background:var(--accent-soft)}
+[data-theme="dark"] .realm-badge-cn{color:var(--bad);background:var(--bad-soft)}
 [data-theme="dark"] .realm-switch button.active#accountsRealmCn{color:var(--bad);border-color:var(--bad)}
 [data-theme="dark"] .modal-mask{background:rgba(0,0,0,.65)}
 /* The page sections are toggled by a class so the inline head script can
@@ -743,7 +740,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
 }
 .range-btn{background:transparent;border:none;color:var(--dim);padding:4px 12px;border-radius:6px;font-size:12px;font-weight:500;cursor:pointer;transition:all .15s ease}
 .range-btn:hover{color:var(--fg)}
-.range-btn.active{background:var(--accent);color:#fff;font-weight:600;box-shadow:var(--shadow-sm)}
+.range-btn.active{background:var(--accent-fill,var(--accent));color:var(--on-accent,#fff);font-weight:600;box-shadow:var(--shadow-sm)}
 #analyticsKpiCards{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
 #analyticsKpiCards .card{padding:12px 16px;min-width:0;overflow:hidden;border-radius:12px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow)}
 #analyticsKpiCards .card .v{font-size:19px;font-weight:700;white-space:nowrap}
@@ -1255,10 +1252,10 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
 #pageAnalytics .who b{font-weight:600;font-size:12px;display:flex;align-items:center;gap:5px}
 #pageAnalytics .who span{font-size:10.5px;color:var(--dim2)}
 #pageAnalytics .realm-tag{font-size:10px;font-weight:650;border-radius:5px;padding:1px 6px;line-height:15px;letter-spacing:.02em}
-#pageAnalytics .realm-intl{color:#17527e;background:#d9e9f7;border:1px solid #b3d0e8}
-#pageAnalytics .realm-cn{color:#8a3a22;background:#f7ded2;border:1px solid #eabfa9}
-[data-theme="dark"] #pageAnalytics .realm-intl{color:#b5d6f5;background:rgba(106,155,204,.32);border-color:rgba(106,155,204,.5)}
-[data-theme="dark"] #pageAnalytics .realm-cn{color:#f5bd9f;background:rgba(201,100,66,.32);border-color:rgba(201,100,66,.55)}
+#pageAnalytics .realm-intl{color:var(--accent);background:var(--accent-soft);border:1px solid color-mix(in srgb, currentColor 32%, transparent)}
+#pageAnalytics .realm-cn{color:var(--bad);background:var(--bad-soft);border:1px solid color-mix(in srgb, currentColor 32%, transparent)}
+[data-theme="dark"] #pageAnalytics .realm-intl{color:var(--accent);background:var(--accent-soft)}
+[data-theme="dark"] #pageAnalytics .realm-cn{color:var(--bad);background:var(--bad-soft)}
 #pageAnalytics .minibar{position:relative;height:6px;border-radius:3px;background:var(--panel2);overflow:hidden;min-width:70px}
 #pageAnalytics .minibar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--bar-color,var(--accent));opacity:.75}
 #pageAnalytics .tokcell{display:flex;flex-direction:column;gap:3px;min-width:100px}
@@ -1266,8 +1263,8 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
 #pageAnalytics .tokcell .sub{font-size:10px;color:var(--dim2)}
 #pageAnalytics .badge{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;border-radius:6px;padding:1.5px 7px}
 #pageAnalytics .badge.g{color:var(--green);background:var(--green-soft)}
-#pageAnalytics .badge.o{color:var(--gold);background:rgba(183,121,31,.10)}
-#pageAnalytics .badge.r{color:var(--red);background:rgba(181,71,59,.10)}
+#pageAnalytics .badge.o{color:var(--gold);background:var(--warn-soft)}
+#pageAnalytics .badge.r{color:var(--red);background:var(--bad-soft)}
 
 
 #pageAnalytics [data-tip]{cursor:default}
@@ -1383,41 +1380,36 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
 
 /* 用量页自带一套暖色变量（B 版），玻璃层统一覆盖为蓝青玻璃 */
 #pageAnalytics{
-  --bg:transparent; --panel:rgba(255,255,255,.66); --panel2:rgba(255,255,255,.48);
-  --panel3:rgba(255,255,255,.82); --line:rgba(90,120,160,.26); --line2:rgba(70,110,170,.45);
-  --fg:#0b1b2e; --fg2:#24384e; --dim:#43586e; --dim2:#6b8096;
-  --accent:#0071e3; --accent-2:#0a84ff; --accent-soft:rgba(0,113,227,.12);
-  --green:#00a37a; --green-soft:rgba(0,163,122,.14); --blue:#0071e3;
-  --gold:#b25e00; --red:#d92d20;
-  --chart-bar:#0a84ff; --chart-bar-soft:rgba(10,132,255,.35); --chart-line:#30b0c7;
-  --hm0:rgba(0,113,227,.08); --hm1:rgba(0,160,255,.30); --hm2:rgba(0,170,240,.50);
-  --hm3:rgba(0,130,230,.74); --hm4:#0071e3;
+  --bg:transparent; --panel:#ffffff; --panel2:#f5f5f7;
+  --panel3:#e8e8ed; --line:#d9d9de; --line2:#c4c4cc;
+  --fg:#1d1d1f; --fg2:#333336; --dim:#515154; --dim2:#6e6e73;
+  --accent:#0066cc; --accent-2:#0066cc; --accent-soft:rgba(0,102,204,.10);
+  --green:#146c43; --green-soft:rgba(20,108,67,.12); --blue:#0066cc;
+  --gold:#8f5700; --red:#b42318;
+  --chart-bar:#0066cc; --chart-bar-soft:rgba(0,102,204,.14); --chart-line:#7a8aa0;
+  --hm0:#e8e8ed; --hm1:#c7ddf5; --hm2:#8fbfef;
+  --hm3:#4a90d9; --hm4:#0066cc;
   background:transparent!important;
 }
 html[data-theme="dark"] #pageAnalytics{
-  --panel:rgba(15,27,47,.58); --panel2:rgba(23,39,64,.50); --panel3:rgba(33,53,84,.70);
-  --line:rgba(120,180,255,.18); --line2:rgba(130,200,255,.42);
-  --fg:#eaf4ff; --fg2:#c7d9ec; --dim:#9db4cc; --dim2:#6f87a3;
-  --accent:#38bdf8; --accent-2:#67d3ff; --accent-soft:rgba(56,189,248,.15);
-  --green:#2ee6a8; --green-soft:rgba(46,230,168,.14); --blue:#38bdf8;
-  --gold:#ffb454; --red:#ff6b6b;
-  --chart-bar:#38bdf8; --chart-bar-soft:rgba(56,189,248,.38); --chart-line:#2dd4bf;
-  --hm0:rgba(56,189,248,.08); --hm1:rgba(56,189,248,.30); --hm2:rgba(34,211,238,.50);
-  --hm3:rgba(45,212,191,.74); --hm4:#22d3ee;
+  --panel:#1c1c1e; --panel2:#2c2c2e; --panel3:#3a3a3c;
+  --line:#38383a; --line2:#48484a;
+  --fg:#f5f5f7; --fg2:#e8e8ed; --dim:#aeaeb2; --dim2:#98989f;
+  --accent:#409cff; --accent-2:#409cff; --accent-soft:rgba(64,156,255,.16);
+  --green:#30d158; --green-soft:rgba(48,209,88,.16); --blue:#409cff;
+  --gold:#ff9f0a; --red:#ff6961;
+  --chart-bar:#409cff; --chart-bar-soft:rgba(64,156,255,.20); --chart-line:#98989f;
+  --hm0:#2c2c2e; --hm1:#1d3a55; --hm2:#24507c;
+  --hm3:#2f6fb3; --hm4:#409cff;
 }
 #pageAnalytics .phead{background:transparent!important}
 #pageAnalytics .kpi, #pageAnalytics .panel{
-  background:linear-gradient(150deg, rgba(255,255,255,.20), var(--panel) 42%, var(--panel2))!important;
-}
-html[data-theme="dark"] #pageAnalytics .kpi, html[data-theme="dark"] #pageAnalytics .panel,
-html[data-theme="dark"] main section, html[data-theme="dark"] main .card{
-  background:linear-gradient(150deg, rgba(125,190,255,.14), rgba(13,24,43,.66) 45%, rgba(9,17,31,.72))!important;
+  background:var(--panel)!important;
 }
 .page-sidebar, .settings-cat-bar{
-  background:linear-gradient(160deg, var(--panel3), var(--panel))!important;
-  border:1px solid var(--line)!important; border-radius:18px!important;
-  -webkit-backdrop-filter:blur(18px) saturate(165%); backdrop-filter:blur(18px) saturate(165%);
-  box-shadow:var(--glass-shadow, var(--shadow)), inset 0 1px 0 var(--glass-spec, rgba(255,255,255,.3))!important;
+  background:var(--panel)!important;
+  border:1px solid var(--line)!important; border-radius:16px!important;
+  box-shadow:var(--shadow-sm)!important;
 }
 .board-heat i{height:11px}
 
@@ -1565,7 +1557,6 @@ table.account-cards .acct-actions .id-btn{padding:2px 5px;font-size:10px}
 .badge-effort{color:var(--think);background:var(--think-soft)}
 .realm-badge-intl{color:var(--think);background:var(--think-soft);border-color:transparent}
 .realm-badge-cn{color:var(--accent);background:var(--accent-soft);border-color:transparent}
-.realm-badge-codearts{color:var(--warn);background:var(--warn-soft);border-color:transparent}
 .credit-main b{color:var(--accent2)}
 
 /* Keep the panel usable at tablet/mobile widths after removing the sidebar. */
@@ -1859,14 +1850,14 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
   var THEME_KEY = 'wb-theme';
   var THEME_STYLE_KEY = 'wb-theme-style';
   var THEME_STYLES = {
-    glass: {label:'Liquid Glass', light:{"--bg":"#dfe9f5","--panel":"rgba(255,255,255,.72)","--panel2":"rgba(255,255,255,.55)","--panel3":"rgba(255,255,255,.85)","--line":"rgba(90,120,160,.28)","--line-hover":"rgba(70,110,170,.45)","--fg":"#0b1b2e","--dim":"#43586e","--dim-light":"#6b8096","--accent":"#0071e3","--accent-hover":"#005ec2","--accent-soft":"rgba(0,113,227,.12)","--accent-selected-bg":"rgba(0,113,227,.16)","--accent2":"#00a37a","--accent2-soft":"rgba(0,163,122,.14)","--warn":"#b25e00","--warn-soft":"rgba(255,159,10,.16)","--think":"#6e4bd8","--think-soft":"rgba(110,75,216,.12)","--bad":"#d92d20","--bad-soft":"rgba(217,45,32,.10)","--shadow-sm":"0 2px 10px rgba(20,60,110,.08)","--shadow":"0 10px 34px rgba(20,60,110,.13)","--shadow-md":"0 24px 60px rgba(20,60,110,.20)","--header-bg":"rgba(255,255,255,.55)","--hm0":"rgba(0,113,227,.08)","--hm1":"rgba(0,160,255,.28)","--hm2":"rgba(0,170,240,.48)","--hm3":"rgba(0,130,230,.72)","--hm4":"#0071e3"}, dark:{"--bg":"#050a14","--panel":"rgba(16,28,48,.62)","--panel2":"rgba(24,40,66,.55)","--panel3":"rgba(34,54,86,.72)","--line":"rgba(120,180,255,.20)","--line-hover":"rgba(130,200,255,.42)","--fg":"#eaf4ff","--dim":"#9db4cc","--dim-light":"#6f87a3","--accent":"#38bdf8","--accent-hover":"#67d3ff","--accent-soft":"rgba(56,189,248,.16)","--accent-selected-bg":"rgba(56,189,248,.22)","--accent2":"#2ee6a8","--accent2-soft":"rgba(46,230,168,.15)","--warn":"#ffb454","--warn-soft":"rgba(255,180,84,.16)","--think":"#a78bfa","--think-soft":"rgba(167,139,250,.16)","--bad":"#ff6b6b","--bad-soft":"rgba(255,107,107,.15)","--shadow-sm":"0 2px 12px rgba(0,0,0,.35)","--shadow":"0 14px 40px rgba(0,0,0,.42)","--shadow-md":"0 28px 70px rgba(0,0,0,.55)","--header-bg":"rgba(8,16,30,.55)","--hm0":"rgba(56,189,248,.08)","--hm1":"rgba(56,189,248,.28)","--hm2":"rgba(34,211,238,.48)","--hm3":"rgba(45,212,191,.72)","--hm4":"#22d3ee"}},
+    glass: {label:'Liquid Glass', light:{"--bg":"#f5f5f7","--panel":"#ffffff","--panel2":"#f5f5f7","--panel3":"#e8e8ed","--line":"#d9d9de","--line-hover":"#c4c4cc","--fg":"#1d1d1f","--dim":"#515154","--dim-light":"#6e6e73","--accent":"#0066cc","--accent-hover":"#0055aa","--accent-fill":"#0066cc","--accent-fill-hover":"#0055aa","--accent-soft":"rgba(0,102,204,.10)","--accent-selected-bg":"rgba(0,102,204,.12)","--accent2":"#146c43","--accent2-soft":"rgba(20,108,67,.12)","--warn":"#8f5700","--warn-soft":"rgba(143,87,0,.12)","--think":"#5b4a9e","--think-soft":"rgba(91,74,158,.12)","--bad":"#b42318","--bad-soft":"rgba(180,35,24,.10)","--shadow-sm":"0 1px 2px rgba(0,0,0,.04)","--shadow":"0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05)","--shadow-md":"0 4px 12px rgba(0,0,0,.08),0 16px 40px rgba(0,0,0,.10)","--header-bg":"rgba(251,251,253,.82)","--hm0":"#e8e8ed","--hm1":"#c7ddf5","--hm2":"#8fbfef","--hm3":"#4a90d9","--hm4":"#0066cc"}, dark:{"--bg":"#000000","--panel":"#1c1c1e","--panel2":"#2c2c2e","--panel3":"#3a3a3c","--line":"#38383a","--line-hover":"#48484a","--fg":"#f5f5f7","--dim":"#aeaeb2","--dim-light":"#98989f","--accent":"#409cff","--accent-hover":"#64b5ff","--accent-fill":"#0066cc","--accent-fill-hover":"#0071e3","--accent-soft":"rgba(64,156,255,.16)","--accent-selected-bg":"rgba(64,156,255,.16)","--accent2":"#30d158","--accent2-soft":"rgba(48,209,88,.16)","--warn":"#ff9f0a","--warn-soft":"rgba(255,159,10,.16)","--think":"#b18cff","--think-soft":"rgba(177,140,255,.16)","--bad":"#ff6961","--bad-soft":"rgba(255,105,97,.16)","--shadow-sm":"0 1px 2px rgba(0,0,0,.30)","--shadow":"0 1px 2px rgba(0,0,0,.30),0 8px 24px rgba(0,0,0,.28)","--shadow-md":"0 4px 12px rgba(0,0,0,.40),0 16px 40px rgba(0,0,0,.45)","--header-bg":"rgba(28,28,30,.82)","--hm0":"#2c2c2e","--hm1":"#1d3a55","--hm2":"#24507c","--hm3":"#2f6fb3","--hm4":"#409cff"}},
     claude: {label:'Claude', light:{"--bg":"#efebe0","--panel":"#ffffff","--panel2":"#e9e5d6","--panel3":"#e0dbc9","--line":"#d5cfbc","--line-hover":"#c5bfab","--fg":"#1f1e1b","--dim":"#625f57","--dim-light":"#87847a","--accent":"#a14427","--accent-hover":"#8a3a20","--accent-soft":"rgba(161,68,39,.09)","--accent-selected-bg":"rgba(161,68,39,.14)","--accent2":"#497035","--accent2-soft":"rgba(73,112,53,.12)","--warn":"#a0691c","--warn-soft":"rgba(183,121,31,.12)","--think":"#7d5c8a","--think-soft":"rgba(125,92,138,.10)","--bad":"#b5473b","--bad-soft":"rgba(181,71,59,.09)","--shadow-sm":"0 1px 2px 0 rgba(31,30,27,.05)","--shadow":"0 1px 2px 0 rgba(31,30,27,.05),0 4px 14px rgba(31,30,27,.04)","--shadow-md":"0 2px 6px 0 rgba(31,30,27,.06),0 12px 32px rgba(31,30,27,.09)","--header-bg":"rgba(239,235,224,.92)","--hm0":"#ece6db","--hm1":"#f3d5c1","--hm2":"#e8a98a","--hm3":"#d6846a","--hm4":"#b4533a"}, dark:{"--bg":"#1f1e1b","--panel":"#2d2c25","--panel2":"#38362f","--panel3":"#433f37","--line":"#4f4b42","--line-hover":"#5d584e","--fg":"#edebe3","--dim":"#a5a29a","--dim-light":"#9c9a90","--accent":"#e88a68","--accent-hover":"#f0967a","--accent-soft":"rgba(232,138,104,.14)","--accent-selected-bg":"rgba(232,138,104,.18)","--accent2":"#8fae78","--accent2-soft":"rgba(143,174,120,.15)","--warn":"#d9b25f","--warn-soft":"rgba(217,178,95,.15)","--think":"#bfa3cc","--think-soft":"rgba(191,163,204,.15)","--bad":"#d97b72","--bad-soft":"rgba(217,123,114,.15)","--shadow-sm":"0 1px 2px 0 rgba(0,0,0,.25)","--shadow":"0 1px 2px 0 rgba(0,0,0,.25),0 4px 14px rgba(0,0,0,.25)","--shadow-md":"0 2px 6px 0 rgba(0,0,0,.3),0 12px 32px rgba(0,0,0,.4)","--header-bg":"rgba(31,30,27,.92)","--hm0":"#2b2924","--hm1":"#3d352e","--hm2":"#5a3e30","--hm3":"#8a5a45","--hm4":"#c97250"}},
     alibaba: {label:'Alibaba', light:{"--bg":"#f5f7fa","--panel":"#ffffff","--panel2":"#f2f4f7","--panel3":"#e9edf2","--line":"#e3e8ef","--line-hover":"#c9d3e1","--fg":"#1d2129","--dim":"#4e5969","--dim-light":"#86909c","--accent":"#ff6a00","--accent-hover":"#e65f00","--accent-soft":"rgba(255,106,0,.10)","--accent-selected-bg":"rgba(255,106,0,.08)","--accent2":"#00a870","--accent2-soft":"rgba(0,168,112,.12)","--warn":"#ff9a2e","--warn-soft":"rgba(255,154,46,.14)","--think":"#1677ff","--think-soft":"rgba(22,119,255,.10)","--bad":"#d93026","--bad-soft":"rgba(217,48,38,.10)","--shadow-sm":"0 1px 2px rgba(29,33,41,.05)","--shadow":"0 1px 2px rgba(29,33,41,.04)","--shadow-md":"0 6px 16px rgba(29,33,41,.08)","--header-bg":"rgba(255,255,255,.92)","--hm0":"#fff3e8","--hm1":"#ffd9bf","--hm2":"#ffb27a","--hm3":"#ff8a3d","--hm4":"#ff6a00"}, dark:{"--bg":"#0f172a","--panel":"#151f32","--panel2":"#1b2940","--panel3":"#22334e","--line":"#2a3a50","--line-hover":"#3b4d66","--fg":"#f2f5fa","--dim":"#a9b7c9","--dim-light":"#8494a8","--accent":"#ff7a1a","--accent-hover":"#ff9440","--accent-soft":"rgba(255,122,26,.15)","--accent-selected-bg":"rgba(255,122,26,.18)","--accent2":"#2bd19a","--accent2-soft":"rgba(43,209,154,.16)","--warn":"#ffb454","--warn-soft":"rgba(255,180,84,.16)","--think":"#5b9cff","--think-soft":"rgba(91,156,255,.16)","--bad":"#ff6b6b","--bad-soft":"rgba(255,107,107,.16)","--shadow-sm":"0 1px 2px rgba(0,0,0,.35)","--shadow":"0 1px 2px rgba(0,0,0,.35)","--shadow-md":"0 8px 24px rgba(0,0,0,.45)","--header-bg":"rgba(15,23,42,.90)","--hm0":"#1b2940","--hm1":"#2a3a50","--hm2":"#6a3b1f","--hm3":"#b05a20","--hm4":"#ff7a1a"}},
     material: {label:'Material', light:{"--bg":"#fefbff","--panel":"#ffffff","--panel2":"#f5eff7","--panel3":"#ece6f0","--line":"#cac4d0","--line-hover":"#b4aab8","--fg":"#1d1b20","--dim":"#5b5b66","--dim-light":"#767680","--accent":"#6750a4","--accent-hover":"#4f378b","--accent-soft":"#eaddff","--accent-selected-bg":"#e8def8","--accent2":"#006a60","--accent2-soft":"#ccfbee","--warn":"#7e5260","--bad":"#b3261e","--bad-soft":"#f9dedc","--think":"#5e5891","--think-soft":"#e5dffa","--shadow-sm":"0 1px 2px 0 rgba(29,27,32,.15)","--shadow":"0 1px 2px 0 rgba(29,27,32,.18),0 1px 3px 1px rgba(29,27,32,.10)","--shadow-md":"0 2px 4px -1px rgba(29,27,32,.12),0 4px 6px 1px rgba(29,27,32,.10)","--header-bg":"rgba(254,251,255,.94)","--hm0":"#e8def8","--hm1":"#d3c2f1","--hm2":"#b8a1ec","--hm3":"#9a82e3","--hm4":"#6750a4"}, dark:{"--bg":"#141218","--panel":"#211f26","--panel2":"#2b2930","--panel3":"#36343b","--line":"#49454f","--line-hover":"#5b5963","--fg":"#e6e1e5","--dim":"#c4c5d0","--dim-light":"#928f9a","--accent":"#d0bcff","--accent-hover":"#b9a4fa","--accent-soft":"rgba(208,188,255,.24)","--accent-selected-bg":"rgba(208,188,255,.30)","--accent2":"#4ecdb4","--accent2-soft":"rgba(78,205,180,.24)","--warn":"#f2b8b4","--bad":"#f2b8b4","--bad-soft":"rgba(242,184,180,.24)","--think":"#cfc4f7","--think-soft":"rgba(207,196,247,.18)","--shadow-sm":"0 1px 2px 0 rgba(0,0,0,.30)","--shadow":"0 1px 2px 0 rgba(0,0,0,.40),0 1px 3px 1px rgba(0,0,0,.30)","--shadow-md":"0 2px 4px -1px rgba(0,0,0,.45),0 4px 6px 1px rgba(0,0,0,.32)","--header-bg":"rgba(20,18,24,.88)","--hm0":"#2b2930","--hm1":"#332e44","--hm2":"#3d3460","--hm3":"#4d4080","--hm4":"#d0bcff"}},
     miuix: {label:'MiuiX', light:{"--bg":"#f6f7fa","--panel":"#ffffff","--panel2":"#eef0f4","--panel3":"#e2e6ee","--line":"#dde1e8","--line-hover":"#c9d0db","--fg":"#1f2024","--dim":"#5f6671","--dim-light":"#8c93a0","--accent":"#ff5c00","--accent-hover":"#ff7a33","--accent-soft":"rgba(255,92,0,.10)","--accent-selected-bg":"rgba(255,92,0,.18)","--accent2":"#07c160","--accent2-soft":"rgba(7,193,96,.12)","--warn":"#d48200","--bad":"#e53935","--bad-soft":"rgba(229,57,53,.10)","--think":"#7c4dff","--think-soft":"rgba(124,77,255,.10)","--shadow-sm":"0 1px 2px 0 rgba(31,32,36,.05)","--shadow":"0 2px 6px 0 rgba(31,32,36,.08)","--shadow-md":"0 6px 16px 0 rgba(31,32,36,.10)","--header-bg":"rgba(255,255,255,.85)","--hm0":"#ffece0","--hm1":"#ffd0b8","--hm2":"#ffb085","--hm3":"#ff8c4a","--hm4":"#ff5c00"}, dark:{"--bg":"#0e0f12","--panel":"#191b1f","--panel2":"#22252b","--panel3":"#2a2d34","--line":"#2e3239","--line-hover":"#3a3f48","--fg":"#f0f1f4","--dim":"#9aa0aa","--dim-light":"#7a8090","--accent":"#ff7a33","--accent-hover":"#ff9056","--accent-soft":"rgba(255,122,51,.18)","--accent-selected-bg":"rgba(255,122,51,.26)","--accent2":"#3ed984","--accent2-soft":"rgba(62,217,132,.20)","--warn":"#ffb852","--bad":"#ff6f6f","--bad-soft":"rgba(255,111,111,.16)","--think":"#a78bff","--think-soft":"rgba(167,139,255,.18)","--shadow-sm":"0 1px 2px 0 rgba(0,0,0,.40)","--shadow":"0 2px 6px 0 rgba(0,0,0,.55)","--shadow-md":"0 6px 18px 0 rgba(0,0,0,.60)","--header-bg":"rgba(14,15,18,.78)","--hm0":"#22252b","--hm1":"#332820","--hm2":"#4a2c20","--hm3":"#5c3220","--hm4":"#ff7a33"}}
   };
   window.__WB_THEME_STYLES__ = THEME_STYLES;
-  var STYLE_GEOMETRY = {glass:20, claude:12, alibaba:10, material:14, miuix:20};
+  var STYLE_GEOMETRY = {glass:16, claude:12, alibaba:10, material:14, miuix:20};
   Object.keys(THEME_STYLES).forEach(function(id){
     ['light','dark'].forEach(function(mode){
       var v=THEME_STYLES[id][mode];
@@ -2035,7 +2026,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
   };
 
   // 3. Tab 初始化（与下方主脚本的 MAIN_TABS 保持一致）
-  var TABS = ['overview','gateway','accounts','tasks','media','analytics','agents','settings','logs'];
+  var TABS = ['overview','gateway','connect','accounts','tasks','media','analytics','agents','settings','logs'];
   var fallback = window.__NEXT_UI__ ? 'overview' : 'gateway';
   var pick = null;
   try {
@@ -2090,15 +2081,19 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     'Token 占比': 'Token share',
     'Token 占比 · 含出口': 'Token share · with realm',
     '出口、账号健康和最近请求一屏看完。': 'Realms, account health and recent requests at a glance.',
-    'WorkBuddy 与 CodeArts 账号、积分和签到记录。': 'WorkBuddy and CodeArts accounts, credits and check-ins.',
     'Token、请求、缓存、成本和剩余额度。': 'Tokens, requests, cache, cost and remaining quota.',
     '每日活跃、成长任务和后台调度器。': 'Daily activity, growth tasks and the background scheduler.',
     '把本机 AI 客户端一键指向当前网关。': 'Point local AI clients at this gateway in one click.',
     '图片与视频生成任务、额度、价格和账号分配。': 'Image and video jobs, quotas, pricing and account assignment.',
     '实时运行日志、筛选、导出和落库状态。': 'Live logs, filters, export and persistence status.',
+    '接入': 'Connect',
+    '协议端点': 'Endpoints',
+    '常用客户端配置': 'Client configuration',
     '媒体': 'Media',
     '媒体生成': 'Media generation',
-    '生图 / 生视频的开关在「设置」页；这里看模型约束和最近任务。每次生成都会真实扣账号积分。': 'The image / video switches live on the Settings page; this page shows model limits and recent tasks. Every generation really spends account credits.',
+    '生图 / 生视频的开关与限额只在本页设置，能力以模型目录为准：目录里有带媒体标签的模型才有对应能力。每次生成都会真实扣账号积分。': 'Image / video switches and limits live only on this page, and capability follows the model catalogue: a capability exists only when a media-tagged model is listed. Every generation really spends account credits.',
+    '无可用媒体模型': 'No media models available',
+    '未开启（只读预览）': 'Off (read-only preview)',
     '可用媒体模型': 'Available media models',
     '该区目录里带媒体标签的模型，以及各自的时长与分辨率约束。只读，不发上游。': 'Media-tagged models in this realm\'s catalogue, with their duration and resolution limits. Read-only; no upstream request.',
     '最近任务': 'Recent tasks',
@@ -2443,7 +2438,6 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '回收密钥': 'Recover key',
     '导入密钥': 'Import key',
     '固定国内版出口': 'China exit only',
-    '固定 CodeArts 出口': 'CodeArts exit only',
     '固定国际版出口': 'Global exit only',
     '国内版': 'China',
     '功能菜单显示': 'Navigation visibility',
@@ -2499,15 +2493,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '国际版 (Global) · www.workbuddy.ai': 'Global · www.workbuddy.ai',
     '国际版每日活跃': 'Global daily activity',
     '国际版每日活跃打卡': 'Global daily activity check-in',
-    // CodeArts 第三出口
-    'CodeArts': 'CodeArts',
-    'CodeArts (华为云)': 'CodeArts (Huawei Cloud)',
-    'CodeArts 账号': 'CodeArts accounts',
-    'CodeArts 接入': 'CodeArts',
-    'CodeArts 出口': 'CodeArts exit',
-    '启用 CodeArts 出口': 'Enable the CodeArts exit',
     '每天自动签到': 'Daily auto check-in',
-    '添加 CodeArts 账号': 'Add a CodeArts account',
     '+ 添加账号 (OAuth)': '+ Add account (OAuth)',
     '全员签到': 'Check in all',
     '保活': 'Keep alive',
@@ -2521,13 +2507,11 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '管理超时（秒）': 'Admin timeout (s)',
     '流式超时（秒）': 'Stream timeout (s)',
     '模型缓存（秒）': 'Model cache (s)',
-    '保存 CodeArts 设置': 'Save CodeArts settings',
     '测试连接': 'Test connection',
     'API Key 已设置；留空保存不会覆盖。': 'An API key is set; leave the field blank to keep it.',
     '还没有设置 API Key。': 'No API key set yet.',
     '健康账号': 'Healthy accounts',
     '积分': 'Credits',
-    'CodeArts 积分': 'CodeArts credits',
     '剩余 / 总 ': 'Remaining / total ',
     '模型': 'Models',
     '冷却': 'Cooling',
@@ -2542,11 +2526,6 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '操作': 'Actions',
     '状态': 'Status',
     '并发': 'Concurrency',
-    '还没有 CodeArts 账号。点「+ 添加账号 (OAuth)」开始。': 'No CodeArts accounts yet. Start with + Add account (OAuth).',
-    '检查「设置 → CodeArts 接入」的 Base URL 和 API Key。': 'Check the Base URL and API key under Settings → CodeArts.',
-    'CodeArts 设置已保存': 'CodeArts settings saved',
-    'CodeArts 连接正常（': 'CodeArts connection OK (',
-    'CodeArts 连接失败: ': 'CodeArts connection failed: ',
     '保存失败: ': 'Save failed: ',
     '操作失败: ': 'Action failed: ',
     '签到失败: ': 'Check-in failed: ',
@@ -4967,18 +4946,16 @@ html[data-ui="next"] .realm-card.active{
 html[data-ui="next"] .realm-card .credit-summary span[style*="font-size:22px"]{font-size:21px!important}
 html[data-ui="next"] .realm-badge-intl,
 html[data-ui="next"] .realm-badge-cn,
-html[data-ui="next"] .realm-badge-codearts{
   border-radius:999px!important;padding:3px 8px!important;font-size:9.5px!important;font-weight:700!important;
 }
-html[data-ui="next"] .realm-badge-intl{background:var(--accent-soft)!important;color:var(--accent)!important;border:1px solid rgba(79,70,229,.18)!important}
-html[data-ui="next"] .realm-badge-cn{background:var(--warn-soft)!important;color:var(--warn)!important;border:1px solid rgba(247,144,9,.2)!important}
-html[data-ui="next"] .realm-badge-codearts{background:var(--accent2-soft)!important;color:#047857!important;border:1px solid rgba(18,183,106,.2)!important}
+html[data-ui="next"] .realm-badge-intl{background:var(--accent-soft)!important;color:var(--accent)!important}
+html[data-ui="next"] .realm-badge-cn{background:var(--bad-soft)!important;color:var(--bad)!important}
 html[data-ui="next"] .badge{
   border-radius:999px!important;font-size:9.5px!important;padding:3px 7px!important;font-weight:650!important;
 }
-html[data-ui="next"] .badge.ok{background:var(--accent2-soft)!important;color:#047857!important;border-color:rgba(18,183,106,.2)!important}
-html[data-ui="next"] .badge.warn{background:var(--warn-soft)!important;color:#b54708!important;border-color:rgba(247,144,9,.2)!important}
-html[data-ui="next"] .badge.bad{background:var(--bad-soft)!important;color:#b42318!important;border-color:rgba(240,68,56,.2)!important}
+html[data-ui="next"] .badge.ok{background:var(--accent2-soft)!important;color:var(--accent2)!important}
+html[data-ui="next"] .badge.warn{background:var(--warn-soft)!important;color:var(--warn)!important}
+html[data-ui="next"] .badge.bad{background:var(--bad-soft)!important;color:var(--bad)!important}
 html[data-ui="next"] .pill,
 html[data-ui="next"] .chip,
 html[data-ui="next"] .range-btn,
@@ -5871,6 +5848,367 @@ html[data-ui="next"] #panelGate > div{
   .next-status-dot,.dot{animation:none}
 }
 </style>
+<style id="wb-glass-v4">
+/* ============================================================
+   第四轮视觉修复（2026-12-17 真机截图反馈）
+   「浅色里面套的深色，文字看不清，AI 味很重」——根因是 v2/v3
+   的海军蓝玻璃渐变 + 极光 + 发光描边在浅色下形成深色嵌套，
+   徽标小字压在半透明蓝底上对比不足。本层只做三件事：
+   1. 主题一致：所有表面改走同一套中性灰阶令牌（不透明），
+      嵌套容器/表头/行/弹窗/下拉/输入/徽标同主题，不再有
+      深海军蓝块嵌在浅色里（反之亦然）；用量页 scoped 变量
+      与根令牌逐项对齐，不再自带一套蓝青玻璃。
+   2. 对比度：正文/次级/徽标/表头/占位符深浅均 >= WCAG AA
+      4.5:1（数值由 tests/_test_panel_v4_theme_contrast.py
+      解析本层令牌逐项计算钉住）。
+   3. 去 AI 味：极光/网格/渐变字/光晕阴影/蓝紫渐变全部收掉；
+      中性灰阶 + 单一蓝 accent，纯色粗体标题，扁平发丝线
+      表格，圆角/间距/字阶统一。液态玻璃只保留 Dock 侧栏、
+      顶栏、移动底栏、弹窗遮罩四类小表面（blur 数量与 v3
+      相同，不新增），且为细腻的中性半透明。
+   保留的硬编码色（有意）：图表分类色走 --chart-* 令牌；
+   状态色（成功/警告/错误/思考）走语义令牌；其余预设主题
+   （Claude/Alibaba/Material/MiuiX）是用户自选调色板，不动。
+   ============================================================ */
+/* ---- 令牌：中性灰阶 + 单一蓝 accent（Apple 系统设置式） ---- */
+html[data-ui="next"]{
+  --bg:#f5f5f7; --panel:#ffffff; --panel2:#f5f5f7; --panel3:#e8e8ed;
+  --line:#d9d9de; --line-hover:#c4c4cc;
+  --fg:#1d1d1f; --dim:#515154; --dim-light:#6e6e73;
+  --accent:#0066cc; --accent-hover:#0055aa; --accent-fill:#0066cc; --accent-fill-hover:#0055aa;
+  --accent-soft:rgba(0,102,204,.10); --accent-selected-bg:rgba(0,102,204,.12);
+  --bad-selected-bg:rgba(180,35,24,.10);
+  --accent2:#146c43; --accent2-soft:rgba(20,108,67,.12);
+  --warn:#8f5700; --warn-soft:rgba(143,87,0,.12);
+  --think:#5b4a9e; --think-soft:rgba(91,74,158,.12);
+  --bad:#b42318; --bad-soft:rgba(180,35,24,.10);
+  --on-accent:#ffffff;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.04);
+  --shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05);
+  --shadow-md:0 4px 12px rgba(0,0,0,.08),0 16px 40px rgba(0,0,0,.10);
+  --header-bg:rgba(251,251,253,.82);
+  --overlay-mask:rgba(0,0,0,.40);
+  --terminal-bg:#f5f5f7; --terminal-head:#ececf0; --terminal-border:#d9d9de;
+  --terminal-fg:#1d1d1f; --terminal-dim:#515154;
+  --terminal-error:#b42318; --terminal-warn:#8f5700; --terminal-ok:#146c43;
+  --chart-bar:#0066cc; --chart-bar-soft:rgba(0,102,204,.14);
+  --chart-line:#7a8aa0; --chart-axis:#aeaeb2; --chart-text:#515154;
+  --chart-1:#0066cc; --chart-2:#7a8aa0; --chart-3:#146c43; --chart-4:#8f5700;
+  --hm0:#e8e8ed; --hm1:#c7ddf5; --hm2:#8fbfef; --hm3:#4a90d9; --hm4:#0066cc;
+  --green:#146c43; --gold:#8f5700; --red:#b42318; --blue:#0066cc;
+  --radius-card:16px; --radius-control:10px; --radius-pill:999px;
+  --glass-edge:rgba(0,0,0,.06); --glass-spec:rgba(255,255,255,.65);
+  --glass-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05);
+  --glass-grad:#ffffff; --glass-surface:rgba(251,251,253,.80);
+  --row-bg:#ffffff; --field-bg:#f5f5f7;
+  --summary-row-bg:rgba(0,102,204,.06);
+  color-scheme:light;
+}
+html[data-ui="next"][data-theme="dark"]{
+  --bg:#000000; --panel:#1c1c1e; --panel2:#2c2c2e; --panel3:#3a3a3c;
+  --line:#38383a; --line-hover:#48484a;
+  --fg:#f5f5f7; --dim:#aeaeb2; --dim-light:#98989f;
+  --accent:#409cff; --accent-hover:#64b5ff; --accent-fill:#0066cc; --accent-fill-hover:#0071e3;
+  --accent-soft:rgba(64,156,255,.16); --accent-selected-bg:rgba(64,156,255,.16);
+  --bad-selected-bg:rgba(255,105,97,.16);
+  --accent2:#30d158; --accent2-soft:rgba(48,209,88,.16);
+  --warn:#ff9f0a; --warn-soft:rgba(255,159,10,.16);
+  --think:#b18cff; --think-soft:rgba(177,140,255,.16);
+  --bad:#ff6961; --bad-soft:rgba(255,105,97,.16);
+  --on-accent:#ffffff;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.30);
+  --shadow:0 1px 2px rgba(0,0,0,.30),0 8px 24px rgba(0,0,0,.28);
+  --shadow-md:0 4px 12px rgba(0,0,0,.40),0 16px 40px rgba(0,0,0,.45);
+  --header-bg:rgba(28,28,30,.82);
+  --overlay-mask:rgba(0,0,0,.55);
+  --terminal-bg:#141416; --terminal-head:#1c1c1e; --terminal-border:#38383a;
+  --terminal-fg:#f5f5f7; --terminal-dim:#aeaeb2;
+  --terminal-error:#ff6961; --terminal-warn:#ff9f0a; --terminal-ok:#30d158;
+  --chart-bar:#409cff; --chart-bar-soft:rgba(64,156,255,.20);
+  --chart-line:#98989f; --chart-axis:#636366; --chart-text:#aeaeb2;
+  --chart-1:#409cff; --chart-2:#98989f; --chart-3:#30d158; --chart-4:#ff9f0a;
+  --hm0:#2c2c2e; --hm1:#1d3a55; --hm2:#24507c; --hm3:#2f6fb3; --hm4:#409cff;
+  --green:#30d158; --gold:#ff9f0a; --red:#ff6961; --blue:#409cff;
+  --glass-edge:rgba(255,255,255,.08); --glass-spec:rgba(255,255,255,.08);
+  --glass-shadow:0 1px 2px rgba(0,0,0,.30),0 8px 24px rgba(0,0,0,.28);
+  --glass-grad:#1c1c1e; --glass-surface:rgba(28,28,30,.80);
+  --row-bg:#1c1c1e; --field-bg:#2c2c2e;
+  --summary-row-bg:rgba(64,156,255,.10);
+  color-scheme:dark;
+}
+/* 用量页 scoped 变量与根令牌对齐（此前自带蓝青玻璃，是嵌套异色源头） */
+html[data-ui="next"] #pageAnalytics{
+  --bg:transparent; --panel:#ffffff; --panel2:#f5f5f7; --panel3:#e8e8ed;
+  --line:#d9d9de; --line2:#c4c4cc;
+  --fg:#1d1d1f; --fg2:#333336; --dim:#515154; --dim2:#6e6e73;
+  --accent:#0066cc; --accent-2:#0066cc; --accent-soft:rgba(0,102,204,.10);
+  --green:#146c43; --green-soft:rgba(20,108,67,.12); --blue:#0066cc;
+  --gold:#8f5700; --red:#b42318;
+  --chart-bar:#0066cc; --chart-bar-soft:rgba(0,102,204,.14); --chart-line:#7a8aa0;
+  --hm0:#e8e8ed; --hm1:#c7ddf5; --hm2:#8fbfef; --hm3:#4a90d9; --hm4:#0066cc;
+}
+html[data-ui="next"][data-theme="dark"] #pageAnalytics{
+  --panel:#1c1c1e; --panel2:#2c2c2e; --panel3:#3a3a3c;
+  --line:#38383a; --line2:#48484a;
+  --fg:#f5f5f7; --fg2:#e8e8ed; --dim:#aeaeb2; --dim2:#98989f;
+  --accent:#409cff; --accent-2:#409cff; --accent-soft:rgba(64,156,255,.16);
+  --green:#30d158; --green-soft:rgba(48,209,88,.16); --blue:#409cff;
+  --gold:#ff9f0a; --red:#ff6961;
+  --chart-bar:#409cff; --chart-bar-soft:rgba(64,156,255,.20); --chart-line:#98989f;
+  --hm0:#2c2c2e; --hm1:#1d3a55; --hm2:#24507c; --hm3:#2f6fb3; --hm4:#409cff;
+}
+/* ---- 背景：纯色底，极光与网格退场 ---- */
+html[data-ui="next"] body, html[data-ui="next"][data-theme="dark"] body{
+  background:var(--bg); background-attachment:scroll;
+}
+html[data-ui="next"] body::before, html[data-ui="next"] body::after{
+  display:none!important; animation:none!important;
+}
+/* ---- 表面：不透明中性卡片，发丝边框，克制阴影 ---- */
+html[data-ui="next"] main section, html[data-ui="next"] main .card,
+html[data-ui="next"] #pageAnalytics .panel, html[data-ui="next"] #pageAnalytics .kpi,
+html[data-ui="next"] .modal, html[data-ui="next"] details.fold,
+html[data-ui="next"] .gw-summary, html[data-ui="next"] .realm-card,
+html[data-ui="next"] .console-insight, html[data-ui="next"] .board-cell{
+  background:var(--panel)!important;
+  border:1px solid var(--line)!important;
+  border-radius:16px!important;
+  box-shadow:var(--shadow-sm)!important;
+}
+html[data-ui="next"] .board-cell, html[data-ui="next"] .quota-card{
+  background:var(--panel2)!important; border-radius:12px!important; box-shadow:none!important;
+}
+html[data-ui="next"] .page-sidebar, html[data-ui="next"] .settings-cat-bar{
+  background:var(--panel)!important; border:1px solid var(--line)!important;
+  border-radius:16px!important; box-shadow:var(--shadow-sm)!important;
+}
+/* 液态玻璃只留 Dock / 顶栏 / 移动底栏：中性半透明 + 既有 blur（不新增） */
+html[data-ui="next"] #nextSidebar, html[data-ui="next"] #nextTopbar{
+  background:var(--glass-surface)!important;
+  border:1px solid var(--line)!important;
+  box-shadow:var(--shadow)!important;
+}
+html[data-ui="next"] #nextSidebar{border-radius:20px!important}
+html[data-ui="next"] #nextTopbar{border-radius:16px!important}
+html[data-ui="next"] .next-brand-mark{
+  background:var(--accent-fill)!important; color:#fff!important;
+  border-radius:10px!important; box-shadow:none!important;
+}
+html[data-ui="next"] .next-nav-item{border-radius:10px!important}
+html[data-ui="next"] .next-nav-item svg{
+  background:transparent; border-color:transparent; box-shadow:none;
+}
+html[data-ui="next"] .next-nav-item:hover{background:var(--panel2); transform:none}
+html[data-ui="next"] .next-nav-item.active{
+  background:var(--accent-selected-bg)!important; color:var(--accent)!important;
+  font-weight:650; box-shadow:none!important;
+}
+html[data-ui="next"] .next-nav-item.active svg{
+  background:transparent; color:var(--accent); border-color:transparent; box-shadow:none;
+}
+html[data-ui="next"] #nextPageTitle{font-size:15px; font-weight:650; color:var(--fg)}
+/* ---- 标题：纯色粗体，去渐变字；字阶收敛 ---- */
+.wb-hero{padding:6px 2px 18px}
+.wb-hero-eyebrow{
+  background:transparent; border-color:transparent; box-shadow:none;
+  padding:0; margin-bottom:6px; color:var(--dim-light);
+  font-size:11px; letter-spacing:.08em;
+}
+.wb-hero h1, html[data-ui="next"] .next-page-intro h2,
+html[data-ui="next"] .next-settings-head h2{
+  background:none!important; -webkit-background-clip:initial; background-clip:initial;
+  -webkit-text-fill-color:currentColor; color:var(--fg)!important;
+  font-size:28px; font-weight:700; letter-spacing:-.02em; line-height:1.15;
+}
+.wb-hero p, html[data-ui="next"] .next-page-intro p,
+html[data-ui="next"] .next-settings-head p{font-size:13px; color:var(--dim)}
+.wb-hero-pill{
+  background:var(--panel); border:1px solid var(--line); box-shadow:var(--shadow-sm);
+  -webkit-backdrop-filter:none!important; backdrop-filter:none!important;
+}
+html[data-ui="next"] main section h2{
+  font-size:15px; font-weight:650; letter-spacing:-.01em; color:var(--fg);
+  text-transform:none;
+}
+html[data-ui="next"] #pageAnalytics .phead h2{font-size:15px; font-weight:650; color:var(--fg)}
+html[data-ui="next"] .realm-card.active{
+  border-color:var(--accent)!important; box-shadow:none!important;
+}
+html[data-ui="next"] #cards .card .v, html[data-ui="next"] #pageAnalytics .kpi .v,
+.board-big, .quota-card .q-big{
+  font-family:inherit; font-weight:700; letter-spacing:-.02em; color:var(--fg);
+}
+html[data-ui="next"] #pageAnalytics .kpi:first-child .v, .board-ttft b{
+  background:none!important; -webkit-background-clip:initial; background-clip:initial;
+  -webkit-text-fill-color:currentColor; color:var(--fg)!important;
+}
+html[data-ui="next"] #pageAnalytics .kpi:hover,
+html[data-ui="next"] main .card:hover{transform:none}
+html[data-ui="next"] #pageAnalytics canvas{filter:none}
+/* ---- 表格：扁平发丝线，表头/行与外层同主题（模型清单重点） ---- */
+@media (min-width:641px){
+  html[data-ui="next"] main table{
+    border-collapse:collapse!important; border-spacing:0!important;
+  }
+  html[data-ui="next"] main thead th{
+    background:transparent!important; color:var(--dim)!important;
+    font-size:12px; font-weight:600; letter-spacing:0; text-transform:none;
+    border:0!important; border-bottom:1px solid var(--line)!important;
+    padding:8px 12px;
+  }
+  html[data-ui="next"] main tbody td{
+    background:transparent!important; border:0!important;
+    border-bottom:1px solid var(--line)!important;
+    border-radius:0!important; padding:10px 12px; box-shadow:none!important;
+    color:var(--fg);
+  }
+  html[data-ui="next"] main tbody tr:last-child td{border-bottom:0!important}
+  html[data-ui="next"] main tbody tr:hover td{background:var(--panel2)!important}
+}
+html[data-ui="next"] #modelsTable td{font-size:13px}
+html[data-ui="next"] #modelsTable .model-id-cell b{font-weight:600; color:var(--fg)}
+/* ---- 徽标：语义令牌小字，深浅均可读 ---- */
+html[data-ui="next"] .badge, html[data-ui="next"] .tag,
+html[data-ui="next"] .pill, html[data-ui="next"] .next-pill,
+html[data-ui="next"] .badge-effort, html[data-ui="next"] .cool-pill{
+  border-radius:999px!important; font-size:11px; font-weight:600;
+  padding:2px 8px; line-height:1.5; box-shadow:none;
+  background:var(--panel2); color:var(--dim);
+  border:1px solid var(--line);
+  border-color:color-mix(in srgb, currentColor 32%, transparent);
+}
+html[data-ui="next"] .badge.ok{background:var(--accent2-soft); color:var(--accent2)}
+html[data-ui="next"] .badge.s{background:var(--accent-soft); color:var(--accent)}
+html[data-ui="next"] .badge.warn, html[data-ui="next"] .cool-pill{
+  background:var(--warn-soft); color:var(--warn);
+}
+html[data-ui="next"] .badge.bad{background:var(--bad-soft); color:var(--bad)}
+html[data-ui="next"] .badge.off{background:var(--panel2); color:var(--dim)}
+html[data-ui="next"] .badge-effort{background:var(--think-soft); color:var(--think)}
+html[data-ui="next"] .realm-badge-intl{background:var(--accent-soft); color:var(--accent)}
+html[data-ui="next"] .realm-badge-cn{background:var(--bad-soft); color:var(--bad)}
+html[data-ui="next"] #pageAnalytics .realm-intl{background:var(--accent-soft); color:var(--accent); border-color:color-mix(in srgb, currentColor 32%, transparent)}
+html[data-ui="next"] #pageAnalytics .realm-cn{background:var(--bad-soft); color:var(--bad); border-color:color-mix(in srgb, currentColor 32%, transparent)}
+/* ---- 控件：单一蓝 accent，纯色按钮，无光晕 ---- */
+html[data-ui="next"] button, html[data-ui="next"] .btn,
+html[data-ui="next"] .chip, html[data-ui="next"] .range-btn,
+html[data-ui="next"] .tbtn{border-radius:10px!important}
+html[data-ui="next"] button.primary, html[data-ui="next"] .btn-primary{
+  background:var(--accent-fill)!important; border-color:transparent!important;
+  color:#fff!important; box-shadow:none!important;
+}
+html[data-ui="next"] .seg, html[data-ui="next"] .chiprow,
+html[data-ui="next"] .dimtabs, html[data-ui="next"] .next-realm-switch,
+html[data-ui="next"] .next-settings-groups{
+  background:var(--panel2)!important; border:1px solid var(--line)!important;
+  border-radius:12px!important; box-shadow:none!important;
+  -webkit-backdrop-filter:none!important; backdrop-filter:none!important;
+}
+html[data-ui="next"] .seg button, html[data-ui="next"] .chiprow button,
+html[data-ui="next"] .dimtabs button,
+html[data-ui="next"] .next-realm-switch button,
+html[data-ui="next"] .next-settings-group{border-radius:9px!important; color:var(--dim)}
+.seg-thumb{background:var(--accent-fill)!important; box-shadow:none!important; border-radius:9px}
+html[data-ui="next"] .next-settings-group.active{
+  background:var(--accent-fill)!important; color:#fff!important; box-shadow:none!important;
+}
+html[data-ui="next"] input:not([type="checkbox"]):not([type="radio"]),
+html[data-ui="next"] select, html[data-ui="next"] textarea{
+  background:var(--field-bg)!important; border:1px solid var(--line)!important;
+  border-radius:10px!important; color:var(--fg)!important; box-shadow:none!important;
+}
+html[data-ui="next"] input::placeholder, html[data-ui="next"] textarea::placeholder{
+  color:var(--dim-light); opacity:1;
+}
+html[data-ui="next"] input:focus, html[data-ui="next"] select:focus,
+html[data-ui="next"] textarea:focus, html[data-ui="next"] button:focus-visible{
+  outline:none!important; border-color:var(--accent)!important;
+  box-shadow:0 0 0 3px var(--accent-soft)!important;
+}
+html[data-ui="next"] select option{background:var(--panel); color:var(--fg)}
+html[data-ui="next"] input[type="checkbox"], html[data-ui="next"] input[type="radio"]{
+  accent-color:var(--accent-fill);
+}
+/* ---- 下拉 / 弹窗 / 提示：与主题同色不透明 ---- */
+html[data-ui="next"] .theme-dropdown, html[data-ui="next"] .cs-panel,
+html[data-ui="next"] #costTip, html[data-ui="next"] #tunerBox{
+  background:var(--panel)!important; border:1px solid var(--line)!important;
+  border-radius:12px!important; box-shadow:var(--shadow-md)!important;
+  color:var(--fg); -webkit-backdrop-filter:none!important; backdrop-filter:none!important;
+}
+html[data-ui="next"] .modal{border-radius:20px!important; overflow:hidden}
+html[data-ui="next"] .modal-mask{background:var(--overlay-mask)!important}
+/* ---- 图表与分布条：分类色令牌，纯色无发光 ---- */
+.board-bar, .dist-track{background:var(--panel3); box-shadow:none}
+.board-bar i{background:var(--chart-1)!important; box-shadow:none!important}
+.board-heat i{background:var(--chart-1)!important; box-shadow:none!important}
+.dist-fill{background:var(--chart-1)!important; box-shadow:none!important}
+.dist-row:nth-child(2) .dist-fill{background:var(--chart-2)!important}
+.dist-row:nth-child(3) .dist-fill{background:var(--chart-3)!important}
+.dist-row:nth-child(4) .dist-fill{background:var(--chart-4)!important}
+body.wb-board-editing #boardModules > [data-board-module]{
+  outline:1.5px dashed var(--accent); outline-offset:3px;
+}
+.board-label, .dist-name span, .dist-val span, .board-ttft i,
+.quota-card .q-realm{color:var(--dim)}
+.board-src{color:var(--dim-light)}
+/* ---- 日志终端：跟随主题，不再浅色里嵌黑块 ---- */
+html[data-ui="next"] .log-line:hover{background:var(--panel2)}
+html[data-ui="next"] .log-lvl.lvl-INFO{background:var(--accent-soft); color:var(--accent)}
+html[data-ui="next"] .log-lvl.lvl-WARN{background:var(--warn-soft); color:var(--warn)}
+html[data-ui="next"] .log-lvl.lvl-ERROR{background:var(--bad-soft); color:var(--bad)}
+html[data-ui="next"] .log-lvl.lvl-DEBUG{background:var(--panel3); color:var(--dim)}
+html[data-ui="next"] .log-tag{background:var(--panel3); color:var(--dim)}
+html[data-ui="next"] .log-tag.tag-chat{color:var(--think)}
+html[data-ui="next"] .log-tag.tag-scheduler, html[data-ui="next"] .log-tag.tag-usage{color:var(--accent2)}
+html[data-ui="next"] .log-tag.tag-tasks, html[data-ui="next"] .log-tag.tag-pricing{color:var(--warn)}
+html[data-ui="next"] .log-tag.tag-accounts, html[data-ui="next"] .log-tag.tag-catalog,
+html[data-ui="next"] .log-tag.tag-egress, html[data-ui="next"] .log-tag.tag-update{color:var(--accent)}
+html[data-ui="next"] .log-tag.tag-auth, html[data-ui="next"] .log-tag.tag-upstream{color:var(--bad)}
+html[data-ui="next"] .log-tag.tag-agents, html[data-ui="next"] .log-tag.tag-webtools{color:var(--think)}
+/* ---- 登录闸门：纯色不透明底 + 中性卡片（不透底不变） ---- */
+html[data-ui="next"] #panelGate, #panelGate{
+  background:#f5f5f7!important; background-color:#f5f5f7!important;
+  -webkit-backdrop-filter:none!important; backdrop-filter:none!important;
+}
+html[data-ui="next"][data-theme="dark"] #panelGate, html[data-theme="dark"] #panelGate{
+  background:#000000!important; background-color:#000000!important;
+}
+html[data-ui="next"] #panelGate > div{
+  background:var(--panel)!important; border:1px solid var(--line)!important;
+  border-radius:20px!important; box-shadow:var(--shadow)!important;
+  -webkit-backdrop-filter:none!important; backdrop-filter:none!important;
+}
+/* ---- 移动端底栏：中性玻璃，无渐变选中 ---- */
+@media (max-width:860px){
+  .wb-hero h1, html[data-ui="next"] .next-page-intro h2,
+  html[data-ui="next"] .next-settings-head h2{font-size:24px}
+  html[data-ui="next"] #nextBottomNav{
+    background:var(--glass-surface)!important; border:1px solid var(--line)!important;
+    border-radius:20px!important; box-shadow:var(--shadow)!important;
+  }
+  html[data-ui="next"] .next-bottom-item{border-radius:12px!important}
+  html[data-ui="next"] .next-bottom-item.active{
+    background:var(--accent-selected-bg)!important; color:var(--accent)!important;
+    box-shadow:none!important;
+  }
+}
+@media (prefers-reduced-motion:reduce){
+  html[data-ui="next"] body::before{animation:none!important}
+}
+
+/* 设置页卡片按内容收高：两列等高拉伸会让短卡下半截整片空白。 */
+@media (min-width:1180px){
+  html[data-ui="next"] #pageSettings .page-nav-body{align-items:start}
+}
+/* 接入页代码块：跟随主题的中性底，不嵌深色终端块。 */
+.connect-code{white-space:pre-wrap;word-break:break-all;background:var(--panel2);
+  border:1px solid var(--line);border-radius:10px;padding:12px 14px;color:var(--fg);
+  font-size:12px;line-height:1.6;margin:0}
+.connect-row{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.connect-row:first-of-type{border-top:none}
+</style>
 </head>
 <body>
 <header>
@@ -6011,6 +6349,10 @@ html[data-ui="next"] #panelGate > div{
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>
         <span>网关</span>
       </button>
+      <button type="button" class="next-nav-item" data-next-tab="connect" onclick="nextGo('connect')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7zM12 16v5"/></svg>
+        <span>接入</span>
+      </button>
       <button type="button" class="next-nav-item" data-next-tab="accounts" onclick="nextGo('accounts')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c.4-3.2 2.4-5 5.5-5s5.1 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.5c2.7.2 4.3 1.8 4.8 4.5"/></svg>
         <span>账号</span>
@@ -6069,7 +6411,7 @@ html[data-ui="next"] #panelGate > div{
         </div>
       </div>
       <div class="next-topbar-actions" id="nextTopbarActions">
-        <span id="nextRealmPill" class="next-pill"><span class="next-status-dot"></span><span id="nextRealmName">CodeArts</span></span>
+        <span id="nextRealmPill" class="next-pill"><span class="next-status-dot"></span><span id="nextRealmName">国际版</span></span>
       </div>
     </div>
     <div id="nextContent">
@@ -6084,6 +6426,7 @@ html[data-ui="next"] #panelGate > div{
     <div class="console-nav-group">
       <div class="console-nav-caption">工作台</div>
       <button class="main-nav-btn active" id="btnNavGateway" aria-current="page" onclick="switchMainTab('gateway')"><span id="navGatewayLabel">网关</span></button>
+      <button class="main-nav-btn" id="btnNavConnect" onclick="switchMainTab('connect')">接入</button>
     </div>
     <div class="console-nav-group">
       <div class="console-nav-caption">资源管理</div>
@@ -6166,25 +6509,7 @@ html[data-ui="next"] #panelGate > div{
       </div>
     </div>
 
-    <!-- 卡片 3: CodeArts (华为云) -->
-    <div id="tabCodearts" class="realm-card" onclick="switchViewRealm('codearts')" style="display:none">
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-        <span class="realm-badge-codearts">CodeArts (华为云)</span>
-        <span id="tabCodeartsHost" class="mono" style="font-size:11px;color:var(--dim)">华为云</span>
-        <span id="tabCodeartsDefaultBadge" class="badge ok mini" style="font-weight:600;display:none">默认出口</span>
-        <span id="tabCodeartsViewBadge" class="badge s mini" style="display:none">当前视图</span>
-        <span id="tabCodeartsOffline" class="badge bad mini" style="display:none">离线</span>
-      </div>
-      <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex-wrap:wrap">
-        <div class="credit-summary" style="display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;min-width:0">
-          <span id="tabCodeartsHealthy" style="font-size:22px;font-weight:700;color:var(--accent);letter-spacing:-.5px" title="健康账号数 / 账号总数">—</span>
-          <span style="font-size:12px;color:var(--dim)">/ <span id="tabCodeartsTotal" style="color:var(--fg);font-weight:600">0</span> 账号 · <span id="tabCodeartsModels" style="color:var(--fg);font-weight:600">0</span> 模型 · <span id="tabCodeartsCredits" style="color:var(--fg);font-weight:600">—</span> 积分</span>
-        </div>
-        <span id="tabCodeartsKeyBadge" class="badge s mini" style="font-weight:600">0 个 Key</span>
-      </div>
-    </div>
-
-    <!-- 卡片 4: 网关出口控制 -->
+    <!-- 卡片 3: 网关出口控制 -->
     <div id="cardGatewayCtrl" class="realm-card gateway-ctrl" style="cursor:default">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
         <span style="font-size:11px;font-weight:700;color:var(--dim);text-transform:uppercase;letter-spacing:.5px">网关默认出口</span>
@@ -6218,11 +6543,6 @@ html[data-ui="next"] #panelGate > div{
       </div>
     </div>
   </div>
-  <!-- CodeArts 视图的统计条：WorkBuddy 的积分/调度口径不适用，单独一块。 -->
-  <div id="codeartsSummary" style="display:none;margin-bottom:18px">
-    <div class="cards" id="codeartsCards"></div>
-  </div>
-
   <div class="console-insights" id="consoleInsights">
     <div class="console-insight">
       <div class="console-insight-head"><h2>请求 Token 分布</h2><span class="console-insight-note" id="consoleUsageNote">当前页请求</span></div>
@@ -6287,7 +6607,6 @@ html[data-ui="next"] #panelGate > div{
         <div class="next-realm-switch" id="nextGatewayRealmSwitch">
           <button type="button" data-realm="intl" onclick="switchViewRealm('intl')">国际版</button>
           <button type="button" data-realm="cn" onclick="switchViewRealm('cn')">国内版</button>
-          <button type="button" data-realm="codearts" id="nextGatewayRealmCodearts" onclick="switchViewRealm('codearts')">CodeArts</button>
         </div>
       </div>
     </div>
@@ -6338,6 +6657,60 @@ html[data-ui="next"] #panelGate > div{
   </section>
 
   </div><!-- /pageGateway -->
+
+  <div id="pageConnect" class="main-page">
+    <div style="margin-bottom:16px">
+      <h2 style="margin:0;font-size:17px;color:var(--fg);font-weight:600">接入</h2>
+      <div style="font-size:12px;color:var(--dim);margin-top:4px">把任意 OpenAI / Anthropic 兼容客户端指向本网关：地址、Key 与端点都在这里，复制即可用。想一键写入本机客户端配置，去「智能体」页。</div>
+    </div>
+
+    <section>
+      <h2 style="margin:0 0 6px">Base URL 与 API Key</h2>
+      <div style="font-size:12px;color:var(--dim);margin-bottom:12px">Base URL 是当前面板地址加 <code>/v1</code>；鉴权统一使用 <code>Authorization: Bearer &lt;API_KEY&gt;</code>。Key 在设置页创建与绑定出口。</div>
+      <div class="connect-row">
+        <span class="mono" id="connectBaseUrl" style="color:var(--fg);word-break:break-all"></span>
+        <span style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="sec mini" type="button" onclick="copyApiKeyExample('base', this)">复制 Base URL</button>
+          <button class="sec mini" type="button" onclick="switchMainTab('settings')">管理 API Key</button>
+        </span>
+      </div>
+      <div style="font-size:12px;color:var(--dim);margin-top:10px">LAN 模式下把 Base URL 换成其他设备可访问的网关地址，端口与路径保持不变。</div>
+    </section>
+
+    <section>
+      <h2 style="margin:0 0 6px">协议端点</h2>
+      <div style="font-size:12px;color:var(--dim);margin-bottom:8px">同一 Base URL 下的四条协议入口，按客户端支持的协议选一条。</div>
+      <div class="connect-row"><span><code>GET /v1/models</code></span><span style="font-size:12px;color:var(--dim)">模型清单</span></div>
+      <div class="connect-row"><span><code>POST /v1/chat/completions</code></span><span style="font-size:12px;color:var(--dim)">OpenAI Chat Completions</span></div>
+      <div class="connect-row"><span><code>POST /v1/responses</code></span><span style="font-size:12px;color:var(--dim)">OpenAI Responses</span></div>
+      <div class="connect-row"><span><code>POST /v1/messages</code></span><span style="font-size:12px;color:var(--dim)">Anthropic Messages（需先在「智能体接入」中开启）</span></div>
+    </section>
+
+    <section>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+        <h2 style="margin:0">cURL 示例</h2>
+        <button class="sec mini" type="button" onclick="copyApiKeyExample('curl', this)">复制 cURL</button>
+      </div>
+      <pre id="connectCurl" class="connect-code mono"></pre>
+    </section>
+
+    <section>
+      <h2 style="margin:0 0 6px">常用客户端配置</h2>
+      <div style="font-size:12px;color:var(--dim);margin-bottom:12px">手动配置时粘贴对应片段；本机客户端也可以在「智能体」页一键写入，不用手改文件。</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+        <span style="font-size:13px;font-weight:600;color:var(--fg)">OpenAI 兼容（环境变量）</span>
+        <button class="sec mini" type="button" onclick="copyApiKeyExample('openai-env', this)">复制</button>
+      </div>
+      <pre id="connectOpenaiEnv" class="connect-code mono" style="margin-bottom:16px"></pre>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+        <span style="font-size:13px;font-weight:600;color:var(--fg)">Anthropic 兼容（环境变量）</span>
+        <button class="sec mini" type="button" onclick="copyApiKeyExample('anthropic-env', this)">复制</button>
+      </div>
+      <pre id="connectAnthropicEnv" class="connect-code mono" style="margin-bottom:16px"></pre>
+      <button type="button" class="sec" onclick="switchMainTab('agents')">去智能体页一键配置</button>
+    </section>
+  </div><!-- /pageConnect -->
+
   
   <div id="pageAccounts" class="main-page">
   <!-- 页面头部：标题 + 一行说明，与其它页面的头部结构保持一致；右侧是本页的
@@ -6355,26 +6728,10 @@ html[data-ui="next"] #panelGate > div{
     <div id="accountsRealmSwitch" class="realm-switch" role="group" aria-label="版本视图">
       <button type="button" id="accountsRealmIntl" onclick="switchViewRealm('intl')" aria-pressed="false">国际版</button>
       <button type="button" id="accountsRealmCn" onclick="switchViewRealm('cn')" aria-pressed="false">国内版</button>
-      <button type="button" id="accountsRealmCodearts" onclick="switchViewRealm('codearts')" aria-pressed="false" style="display:none">CodeArts</button>
     </div>
   </div>
   <!-- 拆分模式下三个区块的落点（页头之后、原顺序）；合并模式搬走之后这里就空着 -->
   <span id="accountsHomeAnchor" hidden></span>
-  <!-- CodeArts 视图：账号池由本进程直接管理。 -->
-  <section id="codeartsAccountsSection" style="display:none">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
-      <h2 style="margin:0">CodeArts 账号<em id="codeartsAcctCount"></em></h2>
-      <div class="legend" style="margin:0">账号、token 续期、模型发现、冷却与签到都由本进程直接完成。</div>
-    </div>
-    <div class="toolbar">
-      <button onclick="openCodeartsOauthModal()">+ 添加账号 (OAuth)</button>
-      <button class="sec" onclick="codeartsCheckinAll(this)">全员签到</button>
-      <button class="sec" onclick="refreshCodeartsCredits(this)">刷新积分</button>
-      <button class="sec" onclick="codeartsKeepalive(this)">保活</button>
-      <button class="sec" onclick="loadCodeartsOverview(true)">刷新</button>
-    </div>
-    <div id="codeartsAccounts"></div>
-  </section>
   <section id="workbuddyAccountsSection">
     <h2 title="多个账号按会话粘性 + 轮询使用；某个账号被上游拒绝时自动切到下一个">
       <!-- 折叠开关：真按钮，所以键盘可达；aria-expanded、chevron
@@ -6609,7 +6966,7 @@ html[data-ui="next"] #panelGate > div{
   <div id="pageMedia" class="main-page">
     <div style="margin-bottom:16px">
       <h2 style="margin:0;font-size:17px;color:var(--fg);font-family:var(--serif);font-weight:600;letter-spacing:.02em">媒体生成</h2>
-      <div style="font-size:12px;color:var(--dim);margin-top:4px">生图 / 生视频的开关在「设置」页；这里看模型约束和最近任务。每次生成都会真实扣账号积分。</div>
+      <div style="font-size:12px;color:var(--dim);margin-top:4px">生图 / 生视频的开关与限额只在本页设置，能力以模型目录为准：目录里有带媒体标签的模型才有对应能力。每次生成都会真实扣账号积分。</div>
     </div>
 
     <section>
@@ -6620,6 +6977,8 @@ html[data-ui="next"] #panelGate > div{
         </div>
         <button class="sec mini" onclick="loadMediaModels(true)">重新读取</button>
       </div>
+      <div id="mediaCaps" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
+      <div id="mediaOtherRealm" style="font-size:12px;color:var(--dim);margin-bottom:12px"></div>
       <div id="mediaModelsList" class="table-wrap"></div>
     </section>
 
@@ -6646,9 +7005,10 @@ html[data-ui="next"] #panelGate > div{
           <input id="setMediaEnabled" type="checkbox" style="width:16px;height:16px">
           开启生图 / 生视频路由
         </label>
+        <div id="mediaEnableHint" style="flex-basis:100%;font-size:12px;color:var(--warn);display:none"></div>
         <div style="min-width:150px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">媒体出口</div>
-          <select id="setMediaRealm" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          <select id="setMediaRealm" onchange="renderMediaCatalog()" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
             <option value="cn">国内版</option>
             <option value="intl">国际版</option>
           </select>
@@ -7009,7 +7369,7 @@ html[data-ui="next"] #panelGate > div{
     </div>
     <div style="margin-bottom:16px">
       <h2 style="margin:0;font-size:17px;color:var(--fg);font-family:var(--serif);font-weight:600;letter-spacing:.02em">网关设置</h2>
-      <div style="font-size:12px;color:var(--dim);margin-top:4px">面板密码与界面语言、API Key 与出口绑定、代理槽与限额、价格估算、出站身份与本地网络工具。</div>
+      <div style="font-size:12px;color:var(--dim);margin-top:4px">面板密码与界面语言、API Key 与出口绑定、代理槽与限额、价格估算、出站身份与本地网络工具。媒体（生图 / 生视频）的开关与限额在「媒体」页，不在这里重复设置。<button type="button" class="sec mini" style="margin-left:8px" onclick="switchMainTab('media')">去媒体页</button></div>
     </div>
     <!-- 二级分类胶囊导航 -->
     <div id="settingsCatBar" class="settings-cat-bar">
@@ -7115,74 +7475,13 @@ html[data-ui="next"] #panelGate > div{
         <button onclick="addApiKeyRow()">+ 添加 API Key</button>
       </div>
       <div id="keyList"></div>
-      <details id="apiKeyExamples" style="margin-top:14px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);padding:10px 12px">
-        <summary style="cursor:pointer;font-size:13px;font-weight:600;color:var(--fg)">配置示例（Base URL / cURL / 各协议端点）</summary>
-        <div style="font-size:12px;color:var(--dim);margin-top:8px">
-          Base URL 固定为当前面板地址加 <code>/v1</code>；鉴权统一使用 <code>Authorization: Bearer &lt;API_KEY&gt;</code>。
-          <div id="apiKeyExampleBase" class="mono" style="margin:6px 0;color:var(--fg);word-break:break-all"></div>
-          <pre id="apiKeyExampleCurl" class="mono" style="white-space:pre-wrap;word-break:break-all;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;color:var(--fg);font-size:11px;line-height:1.55"></pre>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-            <button class="sec mini" type="button" onclick="copyApiKeyExample('base', this)">复制 Base URL</button>
-            <button class="sec mini" type="button" onclick="copyApiKeyExample('curl', this)">复制 cURL</button>
-          </div>
-          <div style="margin-top:10px;line-height:1.75">
-            <div><code>GET /v1/models</code> · 模型清单</div>
-            <div><code>POST /v1/chat/completions</code> · OpenAI Chat Completions</div>
-            <div><code>POST /v1/responses</code> · OpenAI Responses</div>
-            <div><code>POST /v1/messages</code> · Anthropic Messages（需先在「智能体接入」中开启）</div>
-          </div>
-          <div style="font-size:11px;color:var(--dim);margin-top:8px">
-            LAN 模式下把 Base URL 换成其他设备可访问的网关地址，端口与路径保持不变。
-          </div>
-        </div>
-      </details>
+      <div style="margin-top:14px;font-size:12px;color:var(--dim)">
+        Base URL、cURL 示例与各协议端点已独立到「接入」页。
+        <button type="button" class="sec mini" style="margin-left:8px" onclick="switchMainTab('connect')">去接入页</button>
+      </div>
       <!-- 已删除的 Key 只留名字和日期：密钥已抹掉，所以这里没有「复制」。
            历史用量按 id 记账，删掉这一行会让那些请求变成「未知 key」。 -->
       <div id="deletedKeySection"></div>
-    </section>
-
-    <section data-cat="network">
-      <h2>CodeArts 接入 <em id="setCodeartsState"></em></h2>
-      <div style="font-size:12px;color:var(--dim);margin-bottom:12px">
-        第三个出口直接连华为云 CodeArts：OAuth 登录、token 续期、模型发现、
-        冷却与签到都在本进程内完成，不需要再跑独立的 codearts2api 服务。
-      </div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
-        <label style="display:flex;align-items:center;gap:8px;font-size:13px;min-height:40px">
-          <input id="setCodeartsEnabled" type="checkbox" style="width:16px;height:16px">
-          启用 CodeArts 出口
-        </label>
-        <label style="display:flex;align-items:center;gap:8px;font-size:13px;min-height:40px"
-               title="跟随国内版签到时段；只对已启用账号执行">
-          <input id="setCodeartsAutoCheckin" type="checkbox" style="width:16px;height:16px">
-          每天自动签到
-        </label>
-        <div>
-          <div style="font-size:12px;color:var(--dim);margin-bottom:4px">单账号并发</div>
-          <input id="setCodeartsMaxConcurrent" type="number" min="1" max="20" value="1"
-                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
-        </div>
-        <div>
-          <div style="font-size:12px;color:var(--dim);margin-bottom:4px">管理超时（秒）</div>
-          <input id="setCodeartsTimeout" type="number" min="1" max="600"
-                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
-        </div>
-        <div>
-          <div style="font-size:12px;color:var(--dim);margin-bottom:4px">流式超时（秒）</div>
-          <input id="setCodeartsStreamTimeout" type="number" min="1" max="3600"
-                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
-        </div>
-        <div>
-          <div style="font-size:12px;color:var(--dim);margin-bottom:4px">模型缓存（秒）</div>
-          <input id="setCodeartsModelsTtl" type="number" min="1" max="3600"
-                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
-        </div>
-      </div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px">
-        <button onclick="saveCodeartsSettings(this)">保存 CodeArts 设置</button>
-        <button class="sec" onclick="testCodeartsConnection(this)">测试连接</button>
-        <span id="setCodeartsHint" style="font-size:12px;color:var(--dim)"></span>
-      </div>
     </section>
 
     <section data-cat="network">
@@ -8112,7 +8411,7 @@ html[data-ui="next"] #panelGate > div{
   <div id="pageAgents" class="main-page">
     <div style="margin-bottom:16px">
       <h2 style="margin:0;font-size:17px;color:var(--fg);font-family:var(--serif);font-weight:600;letter-spacing:.02em">智能体配置</h2>
-      <div style="font-size:12px;color:var(--dim);margin-top:4px">检测本机已安装的 AI 编程客户端，一键把它们的配置指向本网关；原始文件会先备份，随时可一键还原。</div>
+      <div style="font-size:12px;color:var(--dim);margin-top:4px">检测本机已安装的 AI 编程客户端，一键把它们的配置指向本网关；原始文件会先备份，随时可一键还原。只想手动填地址与协议端点，看「接入」页。<button type="button" class="sec mini" style="margin-left:8px" onclick="switchMainTab('connect')">去接入页</button></div>
     </div>
 
     <!-- 远程 / 容器部署（看板不是从网关所在机器打开的）时一键配置没有落点：apply
@@ -8277,6 +8576,10 @@ html[data-ui="next"] #panelGate > div{
     <div class="next-more-handle"></div>
     <div class="next-more-title">更多</div>
     <div class="next-more-grid">
+      <button type="button" class="next-more-item" data-next-tab="connect" onclick="nextGo('connect')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7zM12 16v5"/></svg>
+        <span>接入</span>
+      </button>
       <button type="button" class="next-more-item" data-next-tab="tasks" onclick="nextGo('tasks')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>
         <span>自动化</span>
@@ -8301,37 +8604,6 @@ html[data-ui="next"] #panelGate > div{
     <div class="next-more-sep"></div>
     <button type="button" class="next-more-system" onclick="nextOpenMore(false); toggleConsoleWindow()">在新窗口打开运行日志</button>
     <button type="button" class="next-more-system next-more-danger" onclick="nextOpenMore(false); shutdownGateway()">关闭网关服务</button>
-  </div>
-</div>
-
-<div class="modal-mask" id="codeartsOauthModal">
-  <div class="modal" role="dialog" aria-modal="true" style="width:min(640px,100%)">
-    <div class="modal-hd">
-      <h2>添加 CodeArts 账号</h2>
-      <button class="modal-x" onclick="closeCodeartsOauthModal()" aria-label="关闭">×</button>
-    </div>
-    <div class="modal-bd">
-      <div style="font-size:12px;color:var(--dim);margin-bottom:10px">
-        用华为云账号完成授权。浏览器和本网关不在同一台机器时，回调地址会打不开；
-        把地址栏里的完整地址粘贴到下面，点「中转回调」。
-      </div>
-      <div style="font-size:12px;color:var(--dim);margin-bottom:4px">授权链接</div>
-      <div id="codeartsOauthUrl" class="mono" style="word-break:break-all;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:38px"></div>
-      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-        <button class="sec" onclick="openCodeartsAuthUrl()">打开授权页</button>
-        <button class="sec" onclick="pollCodeartsOAuth(false)">我已授权</button>
-      </div>
-      <div style="font-size:12px;color:var(--dim);margin:14px 0 4px">远端回调（可选）</div>
-      <input id="codeartsOauthCallback" type="text" placeholder="http://127.0.0.1:.../oauth/callback?..."
-             style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
-      <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
-        <button class="sec" onclick="importCodeartsCallback(this)">中转回调</button>
-      </div>
-      <div id="codeartsOauthStatus" style="font-size:12px;color:var(--dim);margin-top:12px;min-height:18px"></div>
-    </div>
-    <div class="modal-ft">
-      <button onclick="closeCodeartsOauthModal()">关闭</button>
-    </div>
   </div>
 </div>
 
@@ -8762,6 +9034,7 @@ async function pollLogin(){
 
 
 window.ACTIVE_GATEWAY_REALM = "intl";
+window.REALM_OPTIONS = ["intl", "cn"];
 window.VIEW_REALM = "intl";
 window.REALM_FILTER = "all";
 window.MODELS_DATA = [];
@@ -8770,23 +9043,14 @@ window.ACCOUNTS = [];
 function updateUI(){
   const isIntlView = (window.VIEW_REALM === "intl");
   const isCnView = (window.VIEW_REALM === "cn");
-  const isCodeartsView = (window.VIEW_REALM === "codearts");
-  const caEnabled = (window.REALM_OPTIONS || []).includes("codearts");
   const tIntl = document.getElementById("tabIntl");
   const tCn = document.getElementById("tabCn");
-  const tCa = document.getElementById("tabCodearts");
   if(tIntl) tIntl.className = "realm-card" + (isIntlView ? " active" : "");
   if(tCn) tCn.className = "realm-card" + (isCnView ? " active" : "");
-  if(tCa){
-    tCa.style.display = caEnabled ? "" : "none";
-    tCa.className = "realm-card" + (isCodeartsView ? " active" : "");
-  }
   const vbIntl = document.getElementById("tabIntlViewBadge");
   if(vbIntl) vbIntl.style.display = isIntlView ? "inline-block" : "none";
   const vbCn = document.getElementById("tabCnViewBadge");
   if(vbCn) vbCn.style.display = isCnView ? "inline-block" : "none";
-  const vbCa = document.getElementById("tabCodeartsViewBadge");
-  if(vbCa) vbCa.style.display = isCodeartsView ? "inline-block" : "none";
 
   // 账号页页头的版本切换与上面两张卡片同一份状态（VIEW_REALM），所以两边永远
   // 一起亮：在账号页切过去，回网关页看到的就是刚切的那一版，反之亦然。
@@ -8800,17 +9064,11 @@ function updateUI(){
     rsCn.classList.toggle("active", isCnView);
     rsCn.setAttribute("aria-pressed", isCnView ? "true" : "false");
   }
-  const rsCa = document.getElementById("accountsRealmCodearts");
-  if(rsCa){
-    rsCa.style.display = caEnabled ? "" : "none";
-    rsCa.classList.toggle("active", isCodeartsView);
-    rsCa.setAttribute("aria-pressed", isCodeartsView ? "true" : "false");
-  }
 
   // 区块标题上的出口标签：这几个区块的内容都按当前视图区域取（账号、禁用汇总、
   // 最近请求、模型清单），标出来免得把国际版的数字看成全局的。用 <em> 承载：
   // 侧栏导航由 h2 生成时会剥掉 <em>，所以标签不会串进导航项。
-  const sectionRealm = isIntlView ? "（国际版）" : (isCnView ? "（国内版）" : "（CodeArts）");
+  const sectionRealm = isIntlView ? "（国际版）" : "（国内版）";
   ["disabledRealmTag", "recentRealmTag", "modelsRealmTag"].forEach(function(id){
     const el = document.getElementById(id);
     if(el) el.textContent = sectionRealm;
@@ -8823,44 +9081,36 @@ function updateUI(){
   const gwRealm = window.ACTIVE_GATEWAY_REALM || "intl";
   const isIntlGw = (gwRealm === "intl");
   const isCnGw = (gwRealm === "cn");
-  const isCaGw = (gwRealm === "codearts");
   const dbIntl = document.getElementById("tabIntlDefaultBadge");
   if(dbIntl) dbIntl.style.display = isIntlGw ? "inline-block" : "none";
   const dbCn = document.getElementById("tabCnDefaultBadge");
   if(dbCn) dbCn.style.display = isCnGw ? "inline-block" : "none";
-  const dbCa = document.getElementById("tabCodeartsDefaultBadge");
-  if(dbCa) dbCa.style.display = isCaGw ? "inline-block" : "none";
 
   const gwName = document.getElementById("activeGatewayName");
   if(gwName) {
-    gwName.textContent = isIntlGw ? "国际版 (Global)"
-      : (isCnGw ? "国内版 (China)" : "CodeArts (华为云)");
-    gwName.style.color = isIntlGw ? "var(--accent)"
-      : (isCnGw ? "var(--bad)" : "#5b3fa0");
+    gwName.textContent = isIntlGw ? "国际版 (Global)" : "国内版 (China)";
+    gwName.style.color = isIntlGw ? "var(--accent)" : "var(--bad)";
   }
   const ep = document.getElementById("activeEndpoint");
   if(ep) ep.textContent = isIntlGw ? "https://www.workbuddy.ai/v2"
-    : (isCnGw ? "https://copilot.tencent.com/v2"
-              : ((window.CODEARTS_OVERVIEW || {}).base_url || "华为云 CodeArts"));
+    : "https://copilot.tencent.com/v2";
 
   const gwOptions = (window.REALM_OPTIONS && window.REALM_OPTIONS.length)
     ? window.REALM_OPTIONS : ["intl", "cn"];
   let gwIdx = gwOptions.indexOf(gwRealm);
   if(gwIdx < 0) gwIdx = 0;
   const nextGw = gwOptions[(gwIdx + 1) % gwOptions.length];
-  const nextGwName = (nextGw === "intl") ? "国际版" : (nextGw === "cn" ? "国内版" : "CodeArts");
+  const nextGwName = (nextGw === "intl") ? "国际版" : "国内版";
   const btnToggle = document.getElementById("btnToggleRealm");
   if(btnToggle) {
     btnToggle.textContent = "切换默认出口为【" + nextGwName + "】";
-    btnToggle.style.borderColor = isIntlGw ? "var(--accent)" : (isCnGw ? "var(--bad)" : "#5b3fa0");
-    btnToggle.style.color = isIntlGw ? "var(--accent)" : (isCnGw ? "var(--bad)" : "#5b3fa0");
+    btnToggle.style.borderColor = isIntlGw ? "var(--accent)" : "var(--bad)";
+    btnToggle.style.color = isIntlGw ? "var(--accent)" : "var(--bad)";
   }
   const cardGw = document.getElementById("cardGatewayCtrl");
   if(cardGw){
-    cardGw.style.borderColor = isIntlGw ? "rgba(37,99,235,.28)"
-      : (isCnGw ? "rgba(220,38,38,.28)" : "rgba(124,92,214,.30)");
-    cardGw.style.background = isIntlGw ? "rgba(37,99,235,.03)"
-      : (isCnGw ? "rgba(220,38,38,.03)" : "rgba(124,92,214,.04)");
+    cardGw.style.borderColor = "var(--line)";
+    cardGw.style.background = isIntlGw ? "var(--accent-soft)" : "var(--bad-soft)";
   }
 
   const btnCheckin = document.getElementById("btnCheckin");
@@ -8873,10 +9123,8 @@ function updateUI(){
   const keys = (typeof API_KEY_ROWS !== 'undefined' && API_KEY_ROWS.length) ? API_KEY_ROWS : (window.API_KEY_ROWS || []);
   const intlKeys = keys.filter(k => k.enabled !== false && k.realm === 'intl').length;
   const cnKeys = keys.filter(k => k.enabled !== false && k.realm === 'cn').length;
-  const caKeys = keys.filter(k => k.enabled !== false && k.realm === 'codearts').length;
   const followKeys = keys.filter(k => k.enabled !== false && !k.realm).length;
-  const activeKeysTotal = isIntlGw ? (intlKeys + followKeys)
-    : (isCnGw ? (cnKeys + followKeys) : (caKeys + followKeys));
+  const activeKeysTotal = isIntlGw ? (intlKeys + followKeys) : (cnKeys + followKeys);
 
   const elGwKeyBadge = document.getElementById("activeGatewayKeyCount");
   if(elGwKeyBadge) elGwKeyBadge.textContent = activeKeysTotal + ' 个 Key 生效';
@@ -8886,8 +9134,6 @@ function updateUI(){
 
   const elCnKey = document.getElementById("tabCnKeyBadge");
   if(elCnKey) elCnKey.textContent = cnKeys + ' 个 Key';
-  const elCaKey = document.getElementById("tabCodeartsKeyBadge");
-  if(elCaKey) elCaKey.textContent = caKeys + ' 个 Key';
 
   // 左侧卡片账号数与积分统计：大数字是「总剩余」（含停用账号），副行的
   // 「可用」只算 isAcctActive（启用且未触发保留/限额护栏）的账号——与旁边
@@ -8933,43 +9179,6 @@ function updateUI(){
   const elCnAcct = document.getElementById("tabCnAccts");
   if(elCnAcct) elCnAcct.innerHTML = '<b style="color:var(--accent)">' + cnActive + '</b>/' + cnAccts.length + ' 账号';
 
-  // CodeArts 卡片：健康/总数、模型数、离线标记。没有积分——codearts2api 的
-  // stats.credits 实际是健康账号数，不是余额。
-  const ca = window.CODEARTS_OVERVIEW || {};
-  const caStats = ca.stats || {};
-  const caHealthy = (caStats.healthy != null) ? caStats.healthy : "—";
-  const caTotal = (caStats.total != null) ? caStats.total : 0;
-  const caModels = (ca.models || []).length;
-  const elCaHealthy = document.getElementById("tabCodeartsHealthy");
-  if(elCaHealthy) elCaHealthy.textContent = caHealthy;
-  const elCaTotal = document.getElementById("tabCodeartsTotal");
-  if(elCaTotal) elCaTotal.textContent = caTotal;
-  const elCaModels = document.getElementById("tabCodeartsModels");
-  if(elCaModels) elCaModels.textContent = caModels;
-  const elCaCredits = document.getElementById("tabCodeartsCredits");
-  if(elCaCredits) elCaCredits.textContent = fmtCredits(caStats.credits);
-  const elCaOffline = document.getElementById("tabCodeartsOffline");
-  if(elCaOffline) elCaOffline.style.display = (ca.online === false) ? "inline-block" : "none";
-  const elCaHost = document.getElementById("tabCodeartsHost");
-  if(elCaHost && ca.base_url){
-    try { elCaHost.textContent = new URL(ca.base_url).host; }
-    catch(e) { elCaHost.textContent = ca.base_url; }
-  }
-
-  // CodeArts 视图隐藏 WorkBuddy 专属区块，避免把两套账号/积分读混。
-  ["workbuddyAccountsSection", "workbuddyDisabledSection",
-   "workbuddyActivitySection"].forEach(function(id){
-    const el = document.getElementById(id);
-    if(el) el.style.display = isCodeartsView ? "none" : "";
-  });
-  const caSection = document.getElementById("codeartsAccountsSection");
-  if(caSection) caSection.style.display = isCodeartsView ? "" : "none";
-  const caSummary = document.getElementById("codeartsSummary");
-  if(caSummary) caSummary.style.display = isCodeartsView ? "" : "none";
-  const wbCards = document.getElementById("cards");
-  if(wbCards) wbCards.style.display = isCodeartsView ? "none" : "";
-  const wbSched = document.getElementById("schedulerBar");
-  if(wbSched) wbSched.style.display = isCodeartsView ? "none" : "";
 };
 
 // 切换视图的唯一入口：改完 VIEW_REALM 立刻用**已经加载好的**全量 window.ACCOUNTS
@@ -8987,12 +9196,6 @@ async function switchViewRealm(r){
   setViewRealm(r);
   RECENT_PAGE = 1;
   window.updateUI();
-  if(r === "codearts"){
-    // CodeArts 没有 WorkBuddy 的账号池/成长任务/调度器，别拿空数据去刷那些接口。
-    await Promise.all([loadCodeartsOverview(true), loadModels(),
-                       loadAnalytics(), refresh()]);
-    return;
-  }
   // 并行发起，不要逐个 await：国内版的成长任务一次要约 2 秒（上游两个接口），
   // 串行排队时后面那些毫秒级的用量接口全被它堵着，切过去看着就是"过几秒才刷新"。
   await Promise.all([loadAccounts(), loadModels(), loadGrowthTasks(),
@@ -9000,7 +9203,7 @@ async function switchViewRealm(r){
 };
 
 function realmLabel(r){
-  return r === "intl" ? "国际版" : (r === "cn" ? "国内版" : "CodeArts");
+  return r === "cn" ? "国内版" : "国际版";
 }
 
 async function toggleActiveGatewayRealm(){
@@ -9015,395 +9218,12 @@ async function toggleActiveGatewayRealm(){
     toast("网关默认上游已切换并永久保存为: " + realmLabel(window.ACTIVE_GATEWAY_REALM));
     setViewRealm(window.ACTIVE_GATEWAY_REALM);
     window.updateUI();
-    if(window.ACTIVE_GATEWAY_REALM === "codearts"){
-      await Promise.all([loadCodeartsOverview(true), loadModels(),
-                         loadAnalytics(), refresh()]);
-    }else{
-      await Promise.all([loadAccounts(), loadModels(), loadGrowthTasks(),
-                         loadSchedulerStatus(), loadAnalytics(), refresh()]);
-    }
+    await Promise.all([loadAccounts(), loadModels(), loadGrowthTasks(),
+                       loadSchedulerStatus(), loadAnalytics(), refresh()]);
   }catch(e){
     alert("切换失败: " + e.message);
   }
 };
-
-/* ---- CodeArts 第三出口 ---- */
-window.CODEARTS_OVERVIEW = null;
-window.REALM_OPTIONS = ["intl", "cn"];
-
-async function loadCodeartsOverview(force){
-  const box = document.getElementById("codeartsAccounts");
-  try{
-    const r = await getJSON("/codearts/overview");
-    window.CODEARTS_OVERVIEW = r;
-    await loadProxySlots();
-    renderCodeartsCards(r);
-    renderCodeartsAccounts(r);
-    window.updateUI();
-  }catch(e){
-    if(box){
-      box.innerHTML = '<div style="padding:24px;text-align:center;color:var(--bad)">'
-        + escapeHtml(e.message || "读取 CodeArts 失败")
-        + '<div style="margin-top:8px;color:var(--dim);font-size:12px">检查「设置 → CodeArts 接入」的 Base URL 和 API Key。</div></div>';
-    }
-    window.updateUI();
-  }
-}
-
-function fmtCredits(value){
-  if(value == null || value === "" || isNaN(Number(value))) return "—";
-  return Number(value).toLocaleString(undefined, {maximumFractionDigits: 2});
-}
-
-function renderCodeartsCards(r){
-  const box = document.getElementById("codeartsCards");
-  if(!box) return;
-  const st = r.stats || {};
-  const healthy = (st.healthy != null) ? st.healthy : "—";
-  const total = (st.total != null) ? st.total : 0;
-  const credits = (st.credits != null) ? st.credits : null;
-  const creditsTotal = (st.credits_total != null) ? st.credits_total : null;
-  const creditsUsed = (st.credits_used != null) ? st.credits_used : null;
-  const creditSub = (creditsTotal != null)
-    ? ("剩余 / 总 " + fmtCredits(creditsTotal)
-       + (creditsUsed != null ? " · 已用 " + fmtCredits(creditsUsed) : ""))
-    : "CodeArts 积分";
-  box.innerHTML =
-    card("健康账号", healthy + "/" + total, "由本进程直接管理")
-    + card("积分", fmtCredits(credits), creditSub)
-    + card("模型", (r.models || []).length, "CodeArts 目录")
-    + card("冷却", (st.cooling != null) ? st.cooling : 0, "到点自动恢复")
-    + card("停用", (st.disabled != null) ? st.disabled : 0, "手动/上游");
-}
-
-function codeartsSlotSelectHtml(a){
-  const current = a.proxy_slot || '';
-  const opts = ['<option value=""' + (current ? '' : ' selected') + '>直连</option>'];
-  const known = PROXY_SLOTS.some(s => s.id === current);
-  if(current && !known){
-    opts.push('<option value="" selected>已删除的槽位（直连）</option>');
-  }
-  opts.push.apply(opts, PROXY_SLOTS.map(s =>
-    '<option value="' + esc(s.id) + '"' + (s.id === current ? ' selected' : '') + '>'
-    + esc(s.label || s.name || s.id) + (s.enabled === false ? '（停用）' : '') + '</option>'));
-  const uidAttr = esc(String(a.uid || '').replace(/[^\w.@-]/g, ''));
-  return '<select class="slot-select" onchange="codeartsSetProxy(&quot;' + uidAttr + '&quot;, this.value, this)">'
-    + opts.join('') + '</select>';
-}
-
-async function codeartsSetProxy(uid, slotId, el){
-  if(el) el.disabled = true;
-  try{
-    await postJSON('/codearts/accounts/proxy', {uid: uid, slot_id: slotId});
-    toast('出口已更新', 'ok');
-    await loadCodeartsOverview(true);
-  }catch(e){
-    toast('出口更新失败: ' + e.message, 'bad');
-  }finally{
-    if(el) el.disabled = false;
-  }
-}
-
-function renderCodeartsAccounts(r){
-  const box = document.getElementById("codeartsAccounts");
-  const count = document.getElementById("codeartsAcctCount");
-  const accounts = r.accounts || [];
-  if(count) count.textContent = accounts.length ? (" · " + accounts.length) : "";
-  if(!box) return;
-  if(!accounts.length){
-    box.innerHTML = '<div style="padding:24px;text-align:center;color:var(--dim)">还没有 CodeArts 账号。点「+ 添加账号 (OAuth)」开始。</div>';
-    return;
-  }
-  let html = '<div class="table-wrap"><table><thead><tr>'
-    + '<th>账号</th><th>状态</th><th>Token</th><th>出口</th><th>积分</th><th>并发</th><th>签到</th><th>操作</th>'
-    + '</tr></thead><tbody>';
-  accounts.forEach(function(a){
-    const uid = escapeHtml(a.uid || "");
-    const uidSafe = esc(String(a.uid || "").replace(/[^\w.@-]/g, ""));
-    const name = escapeHtml(a.nickname || a.user_name || a.uid || "");
-    const note = a.note
-      ? '<div style="font-size:11px;color:var(--dim)">' + escapeHtml(a.note) + '</div>'
-      : '';
-    let status = '<span class="badge ok mini">正常</span>';
-    if(a.disabled) status = '<span class="badge bad mini">已停用</span>';
-    else if(a.cooling) status = '<span class="badge warn mini">冷却中</span>';
-    const token = escapeHtml((a.token_remaining || "—") + (a.expires_at ? " · " + a.expires_at : ""));
-    const credits = (a.credits && a.credits.remain != null)
-      ? (fmtCredits(a.credits.remain)
-         + (a.credits.used ? '<div style="font-size:11px;color:var(--dim)">已用 ' + fmtCredits(a.credits.used) + '</div>' : ''))
-      : "—";
-    const conc = (a.active_concurrent != null ? a.active_concurrent : 0)
-      + "/" + (a.max_concurrent != null ? a.max_concurrent : "—");
-    let checkin = "—";
-    if(a.checkin && a.checkin.ok) checkin = "已签到";
-    else if(a.checkin && a.checkin.message) checkin = escapeHtml(a.checkin.message);
-    const actions = [];
-    if(a.disabled){
-      actions.push('<button class="sec mini" onclick="codeartsAccountAction(\'enable\',\'' + uidSafe + '\')">启用</button>');
-    }else{
-      actions.push('<button class="sec mini" onclick="codeartsAccountAction(\'disable\',\'' + uidSafe + '\')">停用</button>');
-    }
-    actions.push('<button class="sec mini" onclick="codeartsRelogin(\'' + uidSafe + '\')">重新登录</button>');
-    actions.push('<button class="sec mini" onclick="codeartsAccountAction(\'clear-cooldown\',\'' + uidSafe + '\')">清冷却</button>');
-    actions.push('<button class="sec mini" onclick="codeartsAccountAction(\'test\',\'' + uidSafe + '\')">测试</button>');
-    actions.push('<button class="sec mini" onclick="codeartsAccountAction(\'tasks\',\'' + uidSafe + '\',' + (!a.tasks_enabled) + ')">' + (a.tasks_enabled ? '停任务' : '开任务') + '</button>');
-    actions.push('<button class="sec mini" onclick="codeartsEditNote(\'' + uidSafe + '\')">备注</button>');
-    actions.push('<button class="sec mini" onclick="codeartsAccountAction(\'checkin\',\'' + uidSafe + '\')">签到</button>');
-    actions.push('<button class="sec mini" onclick="codeartsAccountAction(\'delete\',\'' + uidSafe + '\')">删除</button>');
-    html += '<tr><td><b>' + name + '</b>' + note + '<div class="mono" style="color:var(--dim);font-size:11px">' + uid + '</div></td>'
-      + '<td>' + status + (a.reason ? '<div style="font-size:11px;color:var(--dim)">' + escapeHtml(a.reason) + '</div>' : '') + '</td>'
-      + '<td class="mono" style="font-size:11px">' + token + '</td>'
-      + '<td>' + codeartsSlotSelectHtml(a) + '</td>'
-      + '<td>' + credits + '</td>'
-      + '<td>' + conc + '</td><td>' + checkin + '</td>'
-      + '<td style="white-space:nowrap">' + actions.join(" ") + '</td></tr>';
-  });
-  html += '</tbody></table></div>';
-  box.innerHTML = html;
-}
-
-async function codeartsAccountAction(action, uid, extra){
-  if(action === "delete"){
-    if(!confirm("删除 CodeArts 账号 " + uid + "？\n\n会删除凭据并移出账号池，不可恢复。")) return;
-  }
-  const payload = {uid: uid};
-  if(action === "tasks") payload.enabled = !!extra;
-  if(action === "note") payload.note = String(extra == null ? "" : extra);
-  try{
-    const r = await postJSON("/codearts/accounts/" + action, payload);
-    if(action === "test" && r && r.ok === false){
-      toast("测试失败: " + (r.message || "未知错误"), "bad");
-      return;
-    }
-    toast((r && r.message) || "操作成功", "ok");
-    await loadCodeartsOverview(true);
-  }catch(e){
-    toast("操作失败: " + e.message, "bad");
-  }
-}
-
-function codeartsRelogin(uid){
-  openCodeartsOauthModal();
-  setTimeout(function(){
-    setCodeartsOauthStatus("请用账号 " + uid + " 完成授权；同 UID 会更新现有账号。", null);
-  }, 50);
-}
-
-function codeartsEditNote(uid){
-  const acct = ((window.CODEARTS_OVERVIEW || {}).accounts || [])
-    .find(a => a.uid === uid) || {};
-  const note = prompt("备注", acct.note || "");
-  if(note === null) return;
-  codeartsAccountAction("note", uid, note);
-}
-
-async function refreshCodeartsCredits(btn){
-  if(btn) btn.disabled = true;
-  try{
-    const r = await postJSON("/codearts/credits/refresh", {});
-    toast((r && r.message) || "已刷新积分", "ok");
-    await loadCodeartsOverview(true);
-  }catch(e){
-    toast("刷新积分失败: " + e.message, "bad");
-  }finally{
-    if(btn) btn.disabled = false;
-  }
-}
-
-async function codeartsCheckinAll(btn){
-  if(btn) btn.disabled = true;
-  try{
-    const r = await postJSON("/codearts/accounts/checkin", {});
-    toast((r && r.message) || "已发起签到", "ok");
-    await loadCodeartsOverview(true);
-  }catch(e){
-    toast("签到失败: " + e.message, "bad");
-  }finally{
-    if(btn) btn.disabled = false;
-  }
-}
-
-async function codeartsKeepalive(btn){
-  if(btn) btn.disabled = true;
-  try{
-    const r = await postJSON("/codearts/keepalive", {});
-    toast((r && r.message) || "已发起保活", "ok");
-    await loadCodeartsOverview(true);
-  }catch(e){
-    toast("保活失败: " + e.message, "bad");
-  }finally{
-    if(btn) btn.disabled = false;
-  }
-}
-
-function openCodeartsConsole(){
-  const base = (window.CODEARTS_OVERVIEW || {}).base_url || "";
-  if(!base){ toast("CodeArts 还没有配置 Base URL", "warn"); return; }
-  window.open(base, "_blank", "noopener,noreferrer");
-}
-
-let CODEARTS_OAUTH_SESSION = "";
-let CODEARTS_OAUTH_TIMER = null;
-
-function setCodeartsOauthStatus(msg, ok){
-  const el = document.getElementById("codeartsOauthStatus");
-  if(!el) return;
-  el.textContent = msg || "";
-  el.style.color = (ok === true) ? "var(--accent2)" : (ok === false ? "var(--bad)" : "var(--dim)");
-}
-
-function openCodeartsOauthModal(){
-  const modal = document.getElementById("codeartsOauthModal");
-  if(modal) modal.classList.add("show");
-  const url = document.getElementById("codeartsOauthUrl");
-  if(url) url.textContent = "";
-  const cb = document.getElementById("codeartsOauthCallback");
-  if(cb) cb.value = "";
-  startCodeartsOAuth();
-}
-
-function closeCodeartsOauthModal(){
-  if(CODEARTS_OAUTH_TIMER){ clearInterval(CODEARTS_OAUTH_TIMER); CODEARTS_OAUTH_TIMER = null; }
-  CODEARTS_OAUTH_SESSION = "";
-  const modal = document.getElementById("codeartsOauthModal");
-  if(modal) modal.classList.remove("show");
-}
-
-async function startCodeartsOAuth(){
-  try{
-    const r = await postJSON("/codearts/accounts/oauth/start", {});
-    CODEARTS_OAUTH_SESSION = r.session_id || "";
-    const url = document.getElementById("codeartsOauthUrl");
-    if(url) url.textContent = r.auth_url || "";
-    setCodeartsOauthStatus("已生成链接，正在等待授权…", null);
-    if(r.auth_url) window.open(r.auth_url, "_blank", "noopener,noreferrer");
-    if(CODEARTS_OAUTH_TIMER) clearInterval(CODEARTS_OAUTH_TIMER);
-    CODEARTS_OAUTH_TIMER = setInterval(function(){ pollCodeartsOAuth(true); }, 2500);
-  }catch(e){
-    setCodeartsOauthStatus("发起失败: " + e.message, false);
-  }
-}
-
-async function pollCodeartsOAuth(silent){
-  if(!CODEARTS_OAUTH_SESSION) return;
-  try{
-    const r = await postJSON("/codearts/accounts/oauth/poll",
-                             {session_id: CODEARTS_OAUTH_SESSION});
-    if(r.status === "pending"){
-      setCodeartsOauthStatus(r.message || "等待浏览器完成授权…", null);
-      return;
-    }
-    if(r.status === "done" && r.ok){
-      setCodeartsOauthStatus("✓ " + (r.message || "登录成功"), true);
-      if(CODEARTS_OAUTH_TIMER){ clearInterval(CODEARTS_OAUTH_TIMER); CODEARTS_OAUTH_TIMER = null; }
-      CODEARTS_OAUTH_SESSION = "";
-      await loadCodeartsOverview(true);
-      setTimeout(closeCodeartsOauthModal, 900);
-      return;
-    }
-    setCodeartsOauthStatus("✗ " + (r.message || "授权失败"), false);
-    if(CODEARTS_OAUTH_TIMER){ clearInterval(CODEARTS_OAUTH_TIMER); CODEARTS_OAUTH_TIMER = null; }
-  }catch(e){
-    if(!silent) setCodeartsOauthStatus("查询失败: " + e.message, false);
-  }
-}
-
-async function importCodeartsCallback(btn){
-  const input = document.getElementById("codeartsOauthCallback");
-  const callbackUrl = input ? input.value.trim() : "";
-  if(!CODEARTS_OAUTH_SESSION || !callbackUrl){
-    setCodeartsOauthStatus("请先发起授权，再粘贴完整回调地址", false);
-    return;
-  }
-  if(btn) btn.disabled = true;
-  try{
-    const r = await postJSON("/codearts/accounts/oauth/callback", {
-      session_id: CODEARTS_OAUTH_SESSION,
-      callback_url: callbackUrl,
-    });
-    if(input) input.value = "";
-    setCodeartsOauthStatus(r.message || "回调已接收，继续等待授权…", null);
-    if(r.next_url){
-      const url = document.getElementById("codeartsOauthUrl");
-      if(url) url.textContent = r.next_url;
-      window.open(r.next_url, "_blank", "noopener,noreferrer");
-    }
-    setTimeout(function(){ pollCodeartsOAuth(true); }, 500);
-  }catch(e){
-    setCodeartsOauthStatus("中转失败: " + e.message, false);
-  }finally{
-    if(btn) btn.disabled = false;
-  }
-}
-
-function openCodeartsAuthUrl(){
-  const el = document.getElementById("codeartsOauthUrl");
-  const url = el ? el.textContent.trim() : "";
-  if(url) window.open(url, "_blank", "noopener,noreferrer");
-}
-
-function renderCodeartsSettings(cfg){
-  if(!cfg) return;
-  const enabled = document.getElementById("setCodeartsEnabled");
-  if(enabled) enabled.checked = cfg.enabled === true;
-  const auto = document.getElementById("setCodeartsAutoCheckin");
-  if(auto) auto.checked = cfg.credits_auto_claim === true;
-  const conc = document.getElementById("setCodeartsMaxConcurrent");
-  if(conc) conc.value = cfg.max_concurrent || 1;
-  const timeout = document.getElementById("setCodeartsTimeout");
-  if(timeout) timeout.value = cfg.timeout_seconds || 30;
-  const stream = document.getElementById("setCodeartsStreamTimeout");
-  if(stream) stream.value = cfg.stream_timeout_seconds || 600;
-  const ttl = document.getElementById("setCodeartsModelsTtl");
-  if(ttl) ttl.value = cfg.models_ttl_seconds || 300;
-  const state = document.getElementById("setCodeartsState");
-  if(state){
-    state.textContent = cfg.configured ? "(已启用)" : "(未启用)";
-    state.style.color = cfg.configured ? "var(--accent2)" : "var(--dim)";
-  }
-  const hint = document.getElementById("setCodeartsHint");
-  if(hint){
-    hint.textContent = (cfg.accounts || 0) + " 个账号，"
-      + (cfg.healthy || 0) + " 个健康；账号在「账号」页的 CodeArts 视图管理。";
-  }
-}
-
-async function saveCodeartsSettings(btn){
-  const val = id => { const el = document.getElementById(id); return el ? el.value : ""; };
-  const payload = {
-    enabled: !!(document.getElementById("setCodeartsEnabled") || {}).checked,
-    credits_auto_claim: !!(document.getElementById("setCodeartsAutoCheckin") || {}).checked,
-    max_concurrent: parseInt(val("setCodeartsMaxConcurrent"), 10) || 1,
-    timeout_seconds: parseFloat(val("setCodeartsTimeout")) || 30,
-    stream_timeout_seconds: parseFloat(val("setCodeartsStreamTimeout")) || 600,
-    models_ttl_seconds: parseFloat(val("setCodeartsModelsTtl")) || 300,
-  };
-  if(btn) btn.disabled = true;
-  try{
-    const r = await postJSON("/settings/save", {codearts: payload});
-    if(r && r.warning) toast(r.warning, "warn");
-    else toast("CodeArts 设置已保存", "ok");
-    if(r && r.codearts) renderCodeartsSettings(r.codearts);
-    await refreshActiveRealm();
-    window.updateUI();
-  }catch(e){
-    toast("保存失败: " + e.message, "bad");
-  }finally{
-    if(btn) btn.disabled = false;
-  }
-}
-
-async function testCodeartsConnection(btn){
-  if(btn) btn.disabled = true;
-  try{
-    const r = await postJSON("/codearts/test", {});
-    toast("CodeArts 连接正常（" + ((r.models != null) ? r.models : 0) + " 个模型）", "ok");
-  }catch(e){
-    toast("CodeArts 连接失败: " + e.message, "bad");
-  }finally{
-    if(btn) btn.disabled = false;
-  }
-}
 
 async function refreshActiveRealm(){
   // Refresh which exit the gateway is switched to. Deliberately does NOT touch
@@ -9425,32 +9245,16 @@ async function initRealm(){
   await refreshActiveRealm();
   window.VIEW_REALM = window.ACTIVE_GATEWAY_REALM;
   const viewFromUrl = new URLSearchParams(window.location.search).get('view');
-  if(viewFromUrl && ['intl', 'cn', 'codearts'].includes(viewFromUrl)) window.VIEW_REALM = viewFromUrl;
+  if(viewFromUrl && ['intl', 'cn'].includes(viewFromUrl)) window.VIEW_REALM = viewFromUrl;
   const limitFromUrl = new URLSearchParams(window.location.search).get('limit');
   if(limitFromUrl && [10, 20, 50, 100].includes(parseInt(limitFromUrl, 10))) RECENT_LIMIT = parseInt(limitFromUrl, 10);
   window.updateUI();
-  if(window.VIEW_REALM === 'codearts') loadCodeartsOverview(true);
 }
 
 async function refreshModelCatalog(btn){
   // 手动刷新模型清单：强制走一次上游 /v3/config（服务端执行，绕过 300s 缓存），
   // 只刷当前视图版本——这张表显示的是哪个版本，刷新按钮就只拉哪个版本，绝
   // 不跨区（服务端会挑该版本自己的账号发请求）。完成后立即重载表格。
-  if(window.VIEW_REALM === 'codearts'){
-    if(btn) btn.disabled = true;
-    const prevText = btn ? btn.textContent : '';
-    if(btn) btn.textContent = '刷新中...';
-    try{
-      const r = await postJSON('/codearts/models/refresh', {});
-      toast('CodeArts 模型目录：' + ((r && r.models) || 0) + ' 个模型', 'ok');
-      await loadModels();
-    }catch(e){
-      toast('CodeArts 模型目录刷新失败：' + e.message, 'bad');
-    }finally{
-      if(btn){ btn.disabled = false; btn.textContent = prevText; }
-    }
-    return;
-  }
   const realm = window.VIEW_REALM === 'cn' ? 'cn' : 'intl';
   const label = realm === 'cn' ? '国内版' : '国际版';
   if(btn) btn.disabled = true;
@@ -9742,16 +9546,6 @@ function renderModelsSourceLine(meta){
   const isApi = (meta.source === 'remote' || meta.source === 'endpoint');
   const at = fmtCatalogStamp(meta.fetched_at);
   el.title = tip;
-  if(meta.source === 'codearts'){
-    el.style.cssText = CATALOG_BANNER_BASE
-      + 'background:var(--accent2-soft);border:1px solid rgba(94,140,79,.28);color:var(--accent2)';
-    el.title = 'CodeArts 模型目录来自本进程的 agent-center / builtin / 福利三路发现；缓存过期后自动重取，失败时回退到上次成功的目录。';
-    el.innerHTML = '<b>✓ 当前为 CodeArts 模型目录</b>'
-      + '<span style="color:var(--dim)">刷新时间 ' + esc(at || '—')
-      + (meta.stale ? ' · 上游暂时不可达，显示上次成功的目录' : '')
-      + '</span>';
-    return;
-  }
   if(isApi){
     el.style.cssText = CATALOG_BANNER_BASE
       + 'background:var(--accent2-soft);border:1px solid rgba(94,140,79,.28);color:var(--accent2)';
@@ -9771,7 +9565,7 @@ function renderModelsSourceLine(meta){
   }
   el.style.cssText = CATALOG_BANNER_BASE
     + 'flex-direction:column;align-items:flex-start;gap:2px;'
-    + 'background:var(--warn-soft);border:1px solid rgba(183,121,31,.35);color:var(--warn)';
+    + 'background:var(--warn-soft);border:1px solid color-mix(in srgb, var(--warn) 35%, transparent);color:var(--warn)';
   el.innerHTML = '<b>⚠ 当前为项目默认模型信息（未经 API 刷新）：模型、倍率数据可能不一致</b>'
     + '<span style="color:var(--dim)">数据出处：' + esc(origin)
     + ' · 建议点击「刷新模型清单」获取最新数据</span>';
@@ -9831,7 +9625,7 @@ function renderAvailableModels(){
            + ' · 免费账号的请求会被本地拦下，不发往上游 · 仅标记不可用，未标记不代表可用')
         : ('上游 ' + ent.code + ' · ' + (ent.userType ? ('user type ' + ent.userType) : '免费账号')
            + (when ? (' · ' + when) : '') + ' · 仅标记不可用，未标记不代表可用');
-      credBadge += ' <span class="badge warn" style="font-size:11px;background:var(--warn-soft);color:var(--warn);border-color:rgba(183,121,31,.35)" title="'
+      credBadge += ' <span class="badge warn" style="font-size:11px" title="'
         + esc(tip) + '">Pro Only</span>';
     }
 
@@ -9842,7 +9636,7 @@ function renderAvailableModels(){
       caps.push('<span class="badge ok" style="font-size:11px">视觉</span>');
     } else if(m.id === 'glm-5.3-flash' || m.vision_note){
       const tip = m.vision_note || '上游配置宣告支持多模态，但实际后端未接入视觉通道，已强制修正为纯文本';
-      caps.push('<span class="badge warn" style="font-size:11px;background:var(--warn-soft);color:var(--warn);border-color:rgba(183,121,31,.35)" title="' + esc(tip) + '">文本 (实测无视觉)</span>');
+      caps.push('<span class="badge warn" style="font-size:11px" title="' + esc(tip) + '">文本 (实测无视觉)</span>');
     } else {
       caps.push('<span class="badge" style="color:var(--dim);font-size:11px">文本</span>');
     }
@@ -9852,7 +9646,7 @@ function renderAvailableModels(){
     }
     const hasReasoning = m.supports_reasoning || m.reasoning_fixed_effort || (m.reasoning_efforts && m.reasoning_efforts.length);
     if(hasReasoning){
-      caps.push('<span class="badge" style="background:rgba(124,58,237,.12);color:var(--think);border-color:rgba(124,58,237,.3);font-size:11px;font-weight:600">推理</span>');
+      caps.push('<span class="badge" style="background:var(--think-soft);color:var(--think);font-size:11px">推理</span>');
     }
     const capHtml = caps.join(' ');
 
@@ -12069,12 +11863,11 @@ let ACTIVITY_LOADING = false;
 
 const ACTIVITY_TASK_LABEL = {checkin: '国内版签到', daily_chat: '国际版每日活跃'};
 function activityTaskLabel(r){
-  if(r && r.task === 'checkin' && r.realm === 'codearts') return 'CodeArts 签到';
   return ACTIVITY_TASK_LABEL[r.task] || r.task || '—';
 }
 const ACTIVITY_TRIGGER_LABEL = {scheduler: '定时', manual: '手动', account_add: '添加账号',
                                 account_import: '导入', unknown: '未知'};
-const ACTIVITY_REALM_LABEL = {cn: '国内版', intl: '国际版', codearts: 'CodeArts'};
+const ACTIVITY_REALM_LABEL = {cn: '国内版', intl: '国际版'};
 
 function activityValue(id){
   const el = document.getElementById(id);
@@ -13818,14 +13611,8 @@ let CONSOLE_INSIGHT_ROWS = [];
 function renderConsoleAccountHealth(accts){
   const box = document.getElementById('consoleAccountHealth');
   if(!box) return;
-  const isCodearts = window.VIEW_REALM === 'codearts';
-  const all = isCodearts ? [] : accountsInView();
-  const groups = isCodearts ? (() => {
-    const st = (window.CODEARTS_OVERVIEW || {}).stats || {};
-    return [
-      {label: 'CodeArts', total: Number(st.total || 0), ok: Number(st.healthy || 0)}
-    ];
-  })() : [
+  const all = accountsInView();
+  const groups = [
     {label: '国际版', total: (accts || []).filter(a => a.realm === 'intl').length, ok: (accts || []).filter(a => a.realm === 'intl' && accountIsHealthy(a)).length},
     {label: '国内版', total: (accts || []).filter(a => a.realm === 'cn').length, ok: (accts || []).filter(a => a.realm === 'cn' && accountIsHealthy(a)).length}
   ];
@@ -14210,7 +13997,7 @@ function generatePageList(current, total){
 
 // Tab ids in nav order. One list so the restore path and the nav cannot
 // drift apart.
-const MAIN_TABS = ['overview', 'gateway', 'accounts', 'tasks', 'media', 'analytics', 'agents', 'settings', 'logs'];
+const MAIN_TABS = ['overview', 'gateway', 'connect', 'accounts', 'tasks', 'media', 'analytics', 'agents', 'settings', 'logs'];
 const MAIN_TAB_STORE = 'wb-proxy-main-tab';
 let currentMainTab = 'gateway';
 let analyticsRange = 'today';
@@ -14264,7 +14051,7 @@ function panelRememberChanged(el){
    视觉保证，这里再把数据从 DOM 里摘掉，重新登录由 startDashboard
    全量重拉。只清数据容器与表格体/画布，不动控件结构。 */
 function clearPanelData(){
-  const containers = ['cards', 'codeartsCards', 'distModelList', 'distAccountList',
+  const containers = ['cards', 'distModelList', 'distAccountList',
     'quotaWall', 'recentList', 'hmGrid', 'hmStats', 'boardHeat', 'disabledList',
     'keyList', 'activityList', 'mediaTasksList', 'consoleModelShare',
     'consoleAccountHealth', 'remainingBudgetsIntl', 'remainingBudgetsCn',
@@ -14921,7 +14708,7 @@ function navPageLabel(row){
   // 设置里的「顶部页签显示」要跟着新壳走，不能把旧标签又露出来。
   if(window.__NEXT_UI__){
     const nextLabels = {
-      gateway: '网关', accounts: '账号', tasks: '自动化', analytics: '用量',
+      gateway: '网关', connect: '接入', accounts: '账号', tasks: '自动化', analytics: '用量',
       agents: '智能体', settings: '设置', logs: '日志'
     };
     if(nextLabels[row.key]) return nextLabels[row.key];
@@ -15185,8 +14972,18 @@ const MEDIA_STATUS_BADGE = {
   completed: 'ok', failed: 'bad'
 };
 
+/* 媒体单一事实源：能力只认模型目录（/v1/media/models 的 capabilities），
+   开关只认 media 配置；页面所有状态文案由 renderMediaCatalog() 把两者
+   合成一份，不许各处自己判断。双出口目录分别缓存，互不冒充。 */
+window.MEDIA_CFG = window.MEDIA_CFG || {};
+window.MEDIA_CATALOG = window.MEDIA_CATALOG || {};
+const MEDIA_CAP_LABEL = {'text-to-image': '文生图', 'image-to-image': '改图',
+                         'text-to-video': '文生视频', 'image-to-video': '图生视频'};
+const MEDIA_REALM_LABEL = {cn: '国内版', intl: '国际版'};
+
 function applyMediaSettings(media){
   const cfg = media || {};
+  window.MEDIA_CFG = cfg;
   const enabled = document.getElementById('setMediaEnabled');
   if(enabled) enabled.checked = cfg.enabled === true;
   const realm = document.getElementById('setMediaRealm');
@@ -15201,11 +14998,7 @@ function applyMediaSettings(media){
   if(credits && cfg.daily_credits_per_key != null) credits.value = cfg.daily_credits_per_key;
   const conc = document.getElementById('setMediaVideoConcurrency');
   if(conc && cfg.video_concurrency != null) conc.value = cfg.video_concurrency;
-  const state = document.getElementById('setMediaState');
-  if(state){
-    state.textContent = cfg.enabled === true ? '(已开启)' : '(已关闭)';
-    state.style.color = cfg.enabled === true ? 'var(--accent2)' : 'var(--dim)';
-  }
+  renderMediaCatalog();
 }
 
 async function saveMediaConfig(btn){
@@ -15231,6 +15024,7 @@ async function saveMediaConfig(btn){
     if(res && res.media) applyMediaSettings(res.media);
     toast(payload.media.enabled ? '已开启：媒体路由可用' : '已关闭：媒体路由不再存在');
     loadSettings();
+    loadMediaModels(true);
   }catch(e){
     toast('保存失败: ' + e.message, 'bad');
   }finally{
@@ -15249,42 +15043,136 @@ async function loadMediaModels(force){
   if(!box) return;
   if(state){ state.textContent = '(读取中…)'; state.style.color = 'var(--dim)'; }
   try{
-    const data = await getJSON('/v1/media/models');
-    const models = (data && data.models) || [];
-    if(state){
-      state.textContent = '(' + models.length + ' 个 · ' + (data.realm || '-')
-        + (data.enabled ? ' · 已开启' : ' · 未开启') + ')';
-      state.style.color = data.enabled ? 'var(--accent2)' : 'var(--warn)';
-    }
-    if(!models.length){
-      box.innerHTML = '<div style="font-size:12px;color:var(--dim)">该区目录里没有媒体模型——账号可能没有生图 / 生视频权限。</div>';
-      return;
-    }
-    box.innerHTML = '<table><thead><tr><th>模型</th><th>能力</th><th>时长</th>'
-      + '<th>分辨率</th><th>比例</th><th>prompt 上限</th></tr></thead><tbody>'
-      + models.map(m => {
-          const g = m.videoGeneration || {};
-          const tags = (m.tags || []).map(t => {
-            const label = {'text-to-image': '文生图', 'image-to-image': '改图',
-                           'text-to-video': '文生视频', 'image-to-video': '图生视频'}[t];
-            return '<span class="badge s mini">' + esc(label || t) + '</span>';
-          }).join(' ');
-          const span = (g.minSeconds != null && g.maxSeconds != null)
-            ? (g.minSeconds + '–' + g.maxSeconds + ' 秒') : '-';
-          const res = (g.resolutions || []).length ? g.resolutions.join(' / ') : '-';
-          const ratios = (g.aspectRatios || []).length ? g.aspectRatios.join(' / ') : '-';
-          const prompt = g.maxPromptLength != null ? (g.maxPromptLength + ' 字符') : '-';
-          return '<tr><td class="mono">' + esc(m.id) + '</td>'
-               + '<td>' + tags + '</td><td>' + esc(span) + '</td>'
-               + '<td class="mono">' + esc(res) + '</td>'
-               + '<td class="mono">' + esc(ratios) + '</td>'
-               + '<td>' + esc(prompt) + '</td></tr>';
-        }).join('')
-      + '</tbody></table>';
+    // 双出口各读各的目录：cn 的模型不能证明 intl 有能力，反之亦然。
+    const results = await Promise.all(['cn', 'intl'].map(realm =>
+      getJSON('/v1/media/models?realm=' + realm).catch(e => ({realm, models: [], capabilities: null, catalog_reason: e.message}))));
+    results.forEach(data => { if(data && data.realm) window.MEDIA_CATALOG[data.realm] = data; });
+    renderMediaCatalog();
   }catch(e){
     if(state){ state.textContent = '(读取失败)'; state.style.color = 'var(--bad)'; }
     box.innerHTML = '<div style="font-size:12px;color:var(--bad)">' + esc(e.message) + '</div>';
   }
+}
+
+function renderMediaCatalog(){
+  const box = document.getElementById('mediaModelsList');
+  const state = document.getElementById('mediaModelsState');
+  const capsBox = document.getElementById('mediaCaps');
+  const otherBox = document.getElementById('mediaOtherRealm');
+  if(!box) return;
+  const cfg = window.MEDIA_CFG || {};
+  const realmEl = document.getElementById('setMediaRealm');
+  const realm = (realmEl && realmEl.value) || cfg.realm || 'cn';
+  const data = window.MEDIA_CATALOG[realm];
+  const otherRealm = realm === 'cn' ? 'intl' : 'cn';
+  const other = window.MEDIA_CATALOG[otherRealm];
+  const caps = (data && data.capabilities) || null;
+  const models = (data && data.models) || [];
+  const configuredHere = cfg.realm === realm;
+  const live = (data && data.routes_live) || {images: false, videos: false};
+
+  // 能力 chips：逐项呈现，有模型才亮，没有明确写无。
+  if(capsBox){
+    capsBox.innerHTML = Object.keys(MEDIA_CAP_LABEL).map(tag => {
+      const cap = caps && caps[tag];
+      const on = !!(cap && cap.available);
+      return '<span class="badge ' + (on ? 'ok' : 'off') + '" style="font-size:12px;padding:4px 12px">'
+        + MEDIA_CAP_LABEL[tag] + (on ? ' · ' + cap.models.length + ' 个模型' : ' · 无可用模型') + '</span>';
+    }).join('');
+  }
+  if(otherBox){
+    if(other && other.capabilities){
+      const oc = other.capabilities;
+      otherBox.textContent = MEDIA_REALM_LABEL[otherRealm] + '目录：'
+        + (oc.any ? ('有 ' + (other.models || []).length + ' 个媒体模型（'
+            + Object.keys(MEDIA_CAP_LABEL).filter(t => oc[t].available)
+                .map(t => MEDIA_CAP_LABEL[t]).join('、') + '）')
+                  : '无可用媒体模型')
+        + '。切换上方「媒体出口」可预览该区清单。';
+    } else {
+      otherBox.textContent = '';
+    }
+  }
+
+  // 状态文案与开关同源：routes_live 已含「开关 + 出口 + 目录」三条件。
+  const statusText = !data ? '读取中…'
+    : !caps || !caps.any ? '无可用媒体模型'
+    : live.images || live.videos
+        ? '已开启：' + [live.images ? '生图' : '', live.videos ? '生视频' : '']
+            .filter(Boolean).join(' / ') + '路由可用'
+    : cfg.enabled && !configuredHere ? '已开启（出口为' + MEDIA_REALM_LABEL[cfg.realm] + '，当前预览' + MEDIA_REALM_LABEL[realm] + '）'
+    : cfg.enabled ? '已开启但目录无对应模型，路由不可用'
+    : '未开启（只读预览）';
+  if(state){
+    state.textContent = '(' + models.length + ' 个 · ' + MEDIA_REALM_LABEL[realm]
+      + ' · ' + statusText + ')';
+    state.style.color = (live.images || live.videos) ? 'var(--accent2)'
+      : (!caps || !caps.any) ? 'var(--bad)' : 'var(--warn)';
+  }
+  const setState = document.getElementById('setMediaState');
+  if(setState){
+    setState.textContent = '(' + statusText + ')';
+    setState.style.color = (live.images || live.videos) ? 'var(--accent2)'
+      : (!caps || !caps.any) ? 'var(--bad)' : 'var(--dim)';
+  }
+
+  // 开关与限额随目录禁用：没有模型不许开；已开启时保留可关。
+  const enabledEl = document.getElementById('setMediaEnabled');
+  const hint = document.getElementById('mediaEnableHint');
+  const noModels = !caps || !caps.any;
+  if(enabledEl){
+    enabledEl.disabled = noModels && !enabledEl.checked;
+    enabledEl.title = noModels ? '该出口目录里没有媒体模型，不能开启' : '';
+  }
+  if(hint){
+    if(noModels && data){
+      hint.style.display = '';
+      hint.textContent = MEDIA_REALM_LABEL[realm] + '目录里没有可用媒体模型'
+        + (data.catalog_reason ? '（' + data.catalog_reason + '）' : '')
+        + '，开关已禁用；换一个有媒体模型的出口，或先给该区账号开通生图 / 生视频权限。';
+    } else if(caps && (!caps.image || !caps.video)){
+      hint.style.display = '';
+      hint.textContent = MEDIA_REALM_LABEL[realm] + '目录只有'
+        + (caps.image ? '生图' : '生视频') + '模型，'
+        + (caps.image ? '生视频' : '生图') + '路由不会存在，相关限额已禁用。';
+    } else {
+      hint.style.display = 'none';
+      hint.textContent = '';
+    }
+  }
+  const setDisabled = (id, off) => { const el = document.getElementById(id); if(el) el.disabled = !!off; };
+  setDisabled('setMediaImageRate', !caps || !caps.image);
+  setDisabled('setMediaVideoSeconds', !caps || !caps.video);
+  setDisabled('setMediaVideoConcurrency', !caps || !caps.video);
+
+  if(!data){
+    box.innerHTML = '<div style="font-size:12px;color:var(--dim)">正在读取模型目录…</div>';
+    return;
+  }
+  if(!models.length){
+    box.innerHTML = '<div style="font-size:12px;color:var(--dim)">'
+      + MEDIA_REALM_LABEL[realm] + '目录里没有可用媒体模型'
+      + (data.catalog_reason ? '——' + esc(data.catalog_reason) : '') + '。</div>';
+    return;
+  }
+  box.innerHTML = '<table><thead><tr><th>模型</th><th>能力</th><th>时长</th>'
+    + '<th>分辨率</th><th>比例</th><th>prompt 上限</th></tr></thead><tbody>'
+    + models.map(m => {
+        const g = m.videoGeneration || {};
+        const tags = (m.tags || []).filter(t => MEDIA_CAP_LABEL[t]).map(t =>
+          '<span class="badge s mini">' + esc(MEDIA_CAP_LABEL[t]) + '</span>').join(' ');
+        const span = (g.minSeconds != null && g.maxSeconds != null)
+          ? (g.minSeconds + '–' + g.maxSeconds + ' 秒') : '-';
+        const res = (g.resolutions || []).length ? g.resolutions.join(' / ') : '-';
+        const ratios = (g.aspectRatios || []).length ? g.aspectRatios.join(' / ') : '-';
+        const prompt = g.maxPromptLength != null ? (g.maxPromptLength + ' 字符') : '-';
+        return '<tr><td class="mono">' + esc(m.id) + '</td>'
+             + '<td>' + tags + '</td><td>' + esc(span) + '</td>'
+             + '<td class="mono">' + esc(res) + '</td>'
+             + '<td class="mono">' + esc(ratios) + '</td>'
+             + '<td>' + esc(prompt) + '</td></tr>';
+      }).join('')
+    + '</tbody></table>';
 }
 
 async function loadMediaTasks(force){
@@ -15436,7 +15324,7 @@ function toggleConsoleLayout(evt){
 const CONSOLE_COLLAPSE_KEY = 'wb-console-nav-collapsed';
 const CONSOLE_PAGE_LABELS = {
   gateway: '运行概览', accounts: '账号管理', tasks: '任务与福利',
-  media: '媒体', analytics: '数据看板', logs: '运行日志', settings: '网关设置', agents: '智能体接入'
+  media: '媒体', analytics: '数据看板', logs: '运行日志', settings: '网关设置', agents: '智能体接入', connect: '接入方式'
 };
 function consoleNavIsMobile(){
   return !!(window.matchMedia && window.matchMedia('(max-width:760px)').matches);
@@ -15577,7 +15465,7 @@ function applyConsoleView(view){
       else if(CONSOLE_VIEW === 'requests') keep = el.id === 'recentRequestsSection' || el.id === 'accountsRealmSwitch' || el === head;
       // 概览：模型清单与请求记录各自成页，不在这里重复出现。
       else keep = el.id !== 'gatewayModelsSection' && el.id !== 'recentRequestsSection';
-      // 用类而不是内联 display：其它代码（CodeArts 视图、账号分区等）也在管
+      // 用类而不是内联 display：其它代码（账号分区等）也在管
       // 这些元素的显隐，直接写 style.display 会把它们的判断覆盖掉。
       el.classList.toggle('console-view-hidden', !keep);
     });
@@ -16070,7 +15958,6 @@ async function loadSettings(showToast){
       deleted_at: k.deleted_at || '',
     }));
     renderKeyRows();
-    renderCodeartsSettings(data.codearts);
     updateUI();
     const set = (id, value) => { const el = document.getElementById(id); if(el) el.textContent = value || '-'; };
     set('setProject', data.project);
@@ -17924,8 +17811,7 @@ function renderDeletedKeyRows(){
   if(!DELETED_KEY_ROWS.length){ box.innerHTML = ''; return; }
   const rows = DELETED_KEY_ROWS.map(k => {
     const realmLbl = (k.realm === 'intl') ? '固定国际版出口'
-      : ((k.realm === 'cn') ? '固定国内版出口'
-        : ((k.realm === 'codearts') ? '固定 CodeArts 出口' : '跟随面板切换'));
+      : ((k.realm === 'cn') ? '固定国内版出口' : '跟随面板切换');
     return '<div style="font-size:12px;color:var(--dim);display:flex;gap:14px;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--line)">'
       + '<span style="color:var(--fg);font-weight:600">' + esc(k.name || '未命名') + '</span>'
       + '<span>' + esc(realmLbl) + '</span>'
@@ -17943,19 +17829,17 @@ function renderDeletedKeyRows(){
     + '</div></details>';
 }
 
-/* 出口徽章的单一来源：Key 卡片与编辑态提示都走这里。以前卡片自己写三目，
-   只认 intl / cn，codearts 落进兜底分支被画成「跟随面板切换」（#801）。 */
+/* 出口徽章的单一来源：Key 卡片与编辑态提示都走这里。 */
 function keyRealmBadge(realm, px){
   const size = 'font-size:' + (px || 11) + 'px';
   if(realm === 'intl') return '<span class="realm-badge-intl" style="' + size + '">固定国际版出口</span>';
   if(realm === 'cn') return '<span class="realm-badge-cn" style="' + size + '">固定国内版出口</span>';
-  if(realm === 'codearts') return '<span class="realm-badge-codearts" style="' + size + '">固定 CodeArts 出口</span>';
   return '<span class="badge s" style="' + size + '">跟随面板切换</span>';
 }
 
 function renderKeyRows(){
   renderDeletedKeyRows();
-  renderApiKeyExamples();
+  renderConnectPage();
   const box = document.getElementById('keyList');
   if(!box) return;
   if(!API_KEY_ROWS.length){
@@ -17964,9 +17848,7 @@ function renderKeyRows(){
   }
   box.innerHTML = API_KEY_ROWS.map((row, i) => {
     if(row._editing){
-      const realmChoices = REALM_CHOICES.concat(
-        (window.REALM_OPTIONS || []).includes('codearts')
-          ? [['codearts', '固定 CodeArts 出口']] : []);
+      const realmChoices = REALM_CHOICES;
       const options = realmChoices.map(([val, lbl]) =>
         '<option value="' + val + '"' + ((row.realm || '') === val ? ' selected' : '') + '>' + lbl + '</option>'
       ).join('');
@@ -18044,10 +17926,7 @@ function renderKeyRows(){
       ? '<span class="badge ok" style="font-size:11px;font-weight:600;padding:2px 10px">已启用</span>'
       : '<span class="badge off" style="font-size:11px;font-weight:600;padding:2px 10px">已禁用</span>';
 
-    // 出口徽章要覆盖所有可绑定的出口：codearts 落进最后的兜底分支时会被画成
-    // 「跟随面板切换」，与实际绑定（settings.json 里 realm:"codearts"）不一致，
-    // 看起来像没绑上（#801）。统一走 keyRealmBadge()，与已删除 Key 列表的口径
-    // 一致，并复用已有的 .realm-badge-codearts 样式。
+    // 出口徽章统一走 keyRealmBadge()，与已删除 Key 列表的口径一致。
     const realmBadge = keyRealmBadge(row.realm);
 
     const concBadge = (row.concurrency_limit && row.concurrency_limit > 0)
@@ -18096,23 +17975,30 @@ function apiKeyExampleText(kind){
   if(kind === 'base') return base;
   const enabled = API_KEY_ROWS.find(row => row.enabled !== false && row.key);
   const key = (enabled && enabled.key) || API_KEY_ROWS[0] && API_KEY_ROWS[0].key || '<API_KEY>';
+  if(kind === 'openai-env') return 'OPENAI_BASE_URL=' + base + '\nOPENAI_API_KEY=' + key;
+  if(kind === 'anthropic-env') return 'ANTHROPIC_BASE_URL=' + base.replace(/\/v1$/, '')
+    + '\nANTHROPIC_AUTH_TOKEN=' + key;
   return 'curl ' + base + '/chat/completions \\\n'
     + '  -H "Authorization: Bearer ' + key + '" \\\n'
     + '  -H "Content-Type: application/json" \\\n'
     + '  -d \'{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"hi"}]}\'';
 }
 
-function renderApiKeyExamples(){
-  const base = document.getElementById('apiKeyExampleBase');
-  if(base) base.textContent = apiKeyExampleText('base');
-  const curl = document.getElementById('apiKeyExampleCurl');
-  if(curl) curl.textContent = apiKeyExampleText('curl');
+function renderConnectPage(){
+  const set = (id, kind) => {
+    const el = document.getElementById(id);
+    if(el) el.textContent = apiKeyExampleText(kind);
+  };
+  set('connectBaseUrl', 'base');
+  set('connectCurl', 'curl');
+  set('connectOpenaiEnv', 'openai-env');
+  set('connectAnthropicEnv', 'anthropic-env');
 }
 
 async function copyApiKeyExample(kind, btn){
   try{
     await writeClipboard(apiKeyExampleText(kind));
-    toast(kind === 'base' ? 'Base URL 已复制' : 'cURL 示例已复制', 'ok');
+    toast(kind === 'base' ? 'Base URL 已复制' : kind === 'curl' ? 'cURL 示例已复制' : '配置片段已复制', 'ok');
   }catch(e){
     toast('复制失败: ' + e.message, 'bad');
   }
@@ -18152,16 +18038,10 @@ function toggleKeyPicker(kind, i){
 }
 /* 模型准入的候选清单（#802）。
  *
- * 目录按出口分区：`/v1/models?realm=codearts` 的 13 个模型与 intl / cn 的目录
- * 完全不交集，所以「只遍历 intl / cn」会让绑定 CodeArts 出口的 Key 根本选不到
- * 自己的模型。口径：
- *   - Key 绑定了出口 → 只取该出口的目录（不混入用不上的模型，与设置页
- *     「按账号自己的区域取模型清单」一致）；那一次调用失败才退回全量清单，
- *     picker 不会因此空白。
- *   - 未绑定出口（跟随面板切换）→ 面板会跟着切区域，所以取全量：不带 realm 的
- *     清单 + intl / cn + （CodeArts 已启用时）codearts。
- * 结果按分区分别缓存：以前只有一个全局缓存，先打开的 Key 决定了后面所有 Key
- * 的清单。
+ * 目录按出口分区（intl / cn 不交集）。口径：
+ *   - Key 绑定了出口 → 只取该出口的目录；失败才退回全量清单。
+ *   - 未绑定出口（跟随面板切换）→ 取 intl + cn 全量。
+ * 结果按分区分别缓存。
  */
 async function loadKeyModelCatalog(row){
   const bound = String((row && row.realm) || '');
@@ -18179,10 +18059,7 @@ async function loadKeyModelCatalog(row){
       }
     }
   };
-  const codeartsOn = bound === 'codearts'
-    || (window.REALM_OPTIONS || []).indexOf('codearts') >= 0;
-  const realms = bound ? [bound] : ['intl', 'cn'];
-  if(!bound && codeartsOn) realms.push('codearts');
+  const realms = (bound === 'intl' || bound === 'cn') ? [bound] : ['intl', 'cn'];
   // 分区目录是主口径；单个分区失败只丢它自己，不把整个 picker 弄空。
   for(const realm of realms){
     try {
@@ -18223,9 +18100,7 @@ async function renderKeyPickers(i){
         const id = String((m && m.id) || '');
         if(!id) return '';
         const checked = keyModelExact(row).indexOf(id) >= 0 ? ' checked' : '';
-        const tag = (m && m._realm === 'codearts')
-          ? '<span class="realm-badge-codearts" style="font-size:10px;padding:0 5px;margin-left:4px">CodeArts</span>'
-          : '';
+        const tag = '';
         return '<label class="key-pick-row" data-search="' + esc(id.toLowerCase()) + '" style="display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 4px"><input type="checkbox" value="' + esc(id) + '"' + checked + ' onchange="toggleKeyModel(' + i + ',this)">' + modelLabelHtml(id, m && m.name) + tag + '</label>';
       }).join('');
     }
@@ -18955,6 +18830,7 @@ function switchMainTab(tab){
   const btnAgents = document.getElementById('btnNavAgents');
   const pageOverview = document.getElementById('pageOverview');
   const btnMedia = document.getElementById('btnNavMedia');
+  const btnConnect = document.getElementById('btnNavConnect');
   const pageGateway = document.getElementById('pageGateway');
   const pageTasks = document.getElementById('pageTasks');
   const pageAccounts = document.getElementById('pageAccounts');
@@ -18963,9 +18839,11 @@ function switchMainTab(tab){
   const pageSettings = document.getElementById('pageSettings');
   const pageAgents = document.getElementById('pageAgents');
   const pageMedia = document.getElementById('pageMedia');
+  const pageConnect = document.getElementById('pageConnect');
   const tabs = [
     ['overview', btnOverview, pageOverview],
     ['gateway', btnGateway, pageGateway],
+    ['connect', btnConnect, pageConnect],
     ['accounts', btnAccounts, pageAccounts],
     ['tasks', btnTasks, pageTasks],
     ['analytics', btnAnalytics, pageAnalytics],
@@ -18996,6 +18874,7 @@ function switchMainTab(tab){
   if(tab === 'settings'){ loadSettings(); loadProxySlots(); }
   if(tab === 'agents'){ loadAgents(); }
   if(tab === 'media'){ loadMediaPage(); }
+  if(tab === 'connect'){ renderConnectPage(); }
   if(tab === 'logs'){
     startLogPolling();
     fetchNewLogs(true);
@@ -20038,7 +19917,7 @@ function renderPerfMatrix(usage, perf){
       totWall = wallN ? ms(wallW / wallN) : "-";
       totCache = cacheN ? ((cacheW / cacheN).toFixed(1) + "%") : "-";
     }
-    const summaryRow = '<tr style="background:rgba(37,99,235,.06);font-weight:600">'
+    const summaryRow = '<tr style="background:var(--summary-row-bg);font-weight:600">'
       + '<td style="text-align:left" data-label="模型"><b>' + (filtering ? '筛选结果合计 (Filtered)' : '全部模型合计 (Total)') + '</b></td>'
       + '<td style="text-align:center" data-label="区域"><span style="color:var(--dim)">—</span></td>'
       + '<td style="text-align:left" data-label="账号"><span style="color:var(--dim)">' + (filtering ? '已筛选' : '全部账号') + '</span></td>'
@@ -20242,9 +20121,11 @@ async function loadBoardExtras(){
       if(vals.length >= 2){
         const X = i => W * i / (pts.length - 1);
         const Y = v => H - 4 - Math.min(100, v) / 100 * (H - 10);
+        const rootStyle = getComputedStyle(document.documentElement);
+        const lineColor = rootStyle.getPropertyValue('--chart-bar').trim() || '#0066cc';
         const grad = cx.createLinearGradient(0, 0, 0, H);
-        grad.addColorStop(0, 'rgba(45,212,191,.42)');
-        grad.addColorStop(1, 'rgba(45,212,191,.02)');
+        grad.addColorStop(0, rootStyle.getPropertyValue('--chart-bar-soft').trim() || 'rgba(0,102,204,.14)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
         cx.beginPath();
         let started = false;
         pts.forEach((v, i) => { if(v == null) return;
@@ -20254,9 +20135,8 @@ async function loadBoardExtras(){
         cx.beginPath(); started = false;
         pts.forEach((v, i) => { if(v == null) return;
           started ? cx.lineTo(X(i), Y(v)) : cx.moveTo(X(i), Y(v)); started = true; });
-        cx.strokeStyle = '#2dd4bf'; cx.lineWidth = 1.8; cx.lineJoin = 'round';
-        cx.shadowColor = 'rgba(45,212,191,.65)'; cx.shadowBlur = 6;
-        cx.stroke(); cx.shadowBlur = 0;
+        cx.strokeStyle = lineColor; cx.lineWidth = 1.8; cx.lineJoin = 'round';
+        cx.stroke();
       }
     }
   } catch(err) {
@@ -21121,15 +21001,14 @@ function drawSpark(id, vals, colorVar){
   ctx.beginPath();
   vals.forEach((v, i) => { i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)); });
   ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.closePath();
-  ctx.globalAlpha = .30; ctx.fillStyle = grad; ctx.fill(); ctx.globalAlpha = 1;
+  ctx.globalAlpha = .16; ctx.fillStyle = grad; ctx.fill(); ctx.globalAlpha = 1;
   ctx.beginPath();
   vals.forEach((v, i) => { i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)); });
   ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  ctx.shadowColor = color; ctx.shadowBlur = 7;
-  ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.stroke();
   ctx.beginPath(); ctx.arc(X(vals.length - 1), Y(vals[vals.length - 1]), 3, 0, Math.PI * 2);
   ctx.fillStyle = color; ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.strokeStyle = root.getPropertyValue('--panel').trim() || '#fff'; ctx.lineWidth = 1.2; ctx.stroke();
 }
 function drawSparks(){
   const s = state.series;
@@ -21473,16 +21352,15 @@ function drawSeries(){
     ctx.lineTo(padL + gap / 2, padT + ih); ctx.closePath();
     const areaGrad = ctx.createLinearGradient(0, padT, 0, padT + ih);
     areaGrad.addColorStop(0, lineC); areaGrad.addColorStop(1, 'transparent');
-    ctx.globalAlpha = .22; ctx.fillStyle = areaGrad; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.globalAlpha = .14; ctx.fillStyle = areaGrad; ctx.fill(); ctx.globalAlpha = 1;
     ctx.strokeStyle = lineC; ctx.lineWidth = 2.1; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    ctx.shadowColor = lineC; ctx.shadowBlur = 8;
     ctx.beginPath();
     for (let i = 0; i < n; i++){
       const x = padL + gap * i + gap / 2;
       const y = padT + ih - lineVals[i] / lineMax * ih * .92;
       i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
     }
-    ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.stroke();
   }
 
   // x 轴标签：均匀取 6 个
@@ -22705,7 +22583,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
   'use strict';
 
   var NEXT = !!window.__NEXT_UI__;
-  var MORE_TABS = ['tasks', 'agents', 'media', 'settings', 'logs'];
+  var MORE_TABS = ['connect', 'tasks', 'agents', 'media', 'settings', 'logs'];
 
   function nextCurrentTab(){
     var page = document.querySelector('.main-page.active');
@@ -22713,6 +22591,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     var id = page.id || '';
     if(id === 'pageOverview') return 'overview';
     if(id === 'pageGateway') return 'gateway';
+    if(id === 'pageConnect') return 'connect';
     if(id === 'pageAccounts') return 'accounts';
     if(id === 'pageTasks') return 'tasks';
     if(id === 'pageAnalytics') return 'analytics';
@@ -22725,7 +22604,6 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
 
   function nextRealmLabel(){
     var realm = window.VIEW_REALM || 'intl';
-    if(realm === 'codearts') return 'CodeArts';
     if(realm === 'cn') return '国内版';
     return '国际版';
   }
@@ -22733,7 +22611,8 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
   var NEXT_META = {
     overview: { title: '总览', desc: '出口、账号健康和最近请求一屏看完。' },
     gateway: { title: '网关', desc: '模型目录、能力、思考档位与在售倍率。' },
-    accounts: { title: '账号', desc: 'WorkBuddy 与 CodeArts 账号、积分和签到记录。' },
+    connect: { title: '接入', desc: 'Base URL、API Key 与各协议端点，复制即可用。' },
+    accounts: { title: '账号', desc: 'WorkBuddy 账号、积分和签到记录。' },
     analytics: { title: '用量', desc: 'Token、请求、缓存、成本和剩余额度。' },
     tasks: { title: '自动化', desc: '每日活跃、成长任务和后台调度器。' },
     agents: { title: '智能体', desc: '把本机 AI 客户端一键指向当前网关。' },
@@ -22751,7 +22630,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
   }
 
   function nextHideLegacyHeaders(){
-    [['pageSettings', '网关设置'], ['pageTasks', '任务与福利'], ['pageAgents', '智能体配置']].forEach(function(pair){
+    [['pageSettings', '网关设置'], ['pageTasks', '任务与福利'], ['pageAgents', '智能体配置'], ['pageConnect', '接入']].forEach(function(pair){
       var page = document.getElementById(pair[0]);
       if(!page) return;
       var heads = page.querySelectorAll('h2');
@@ -22770,7 +22649,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     try {
       if(typeof _hiddenPages !== 'undefined' && Array.isArray(_hiddenPages)) hidden = _hiddenPages;
     } catch(e){}
-    var order = ['overview', 'gateway', 'accounts', 'analytics', 'tasks', 'agents', 'media', 'settings', 'logs'];
+    var order = ['overview', 'gateway', 'connect', 'accounts', 'analytics', 'tasks', 'agents', 'media', 'settings', 'logs'];
     var firstVisible = '';
     order.forEach(function(key){
       var off = hidden.indexOf(key) >= 0;
@@ -22824,12 +22703,6 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     Array.prototype.forEach.call(document.querySelectorAll('#nextGatewayRealmSwitch [data-realm]'), function(btn){
       btn.classList.toggle('active', btn.getAttribute('data-realm') === realmKey);
     });
-    var caBtn = document.getElementById('nextGatewayRealmCodearts');
-    var caCard = document.getElementById('tabCodearts');
-    if(caBtn){
-      var caVisible = !!(caCard && getComputedStyle(caCard).display !== 'none');
-      caBtn.hidden = !caVisible;
-    }
     Array.prototype.forEach.call(document.querySelectorAll('[data-next-tab="agents"]'), function(el){
       el.classList.remove('next-disabled');
       el.removeAttribute('title');
@@ -22876,8 +22749,8 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     },
     api: {
       title: 'API 与出口',
-      desc: 'API Key、CodeArts、代理槽、账号限额和出站身份。',
-      items: ['API Key', 'CodeArts 接入', '账号代理槽', '账号限额', '自动切换出站身份', '出站身份版本号', '跨出口回退']
+      desc: 'API Key、代理槽、账号限额和出站身份。',
+      items: ['API Key', '账号代理槽', '账号限额', '自动切换出站身份', '出站身份版本号', '跨出口回退']
     },
     model: {
       title: '模型与定价',
@@ -23090,9 +22963,10 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
   if(!window.__NEXT_UI__) return;
   var HERO = {
     pageOverview:{t:'总览', d:'出口、账号健康和最近请求一屏看完。', e:'Overview'},
-    pageAccounts:{t:'账号', d:'WorkBuddy 与 CodeArts 账号、积分和签到记录。', e:'Accounts'},
+    pageAccounts:{t:'账号', d:'WorkBuddy 账号、积分和签到记录。', e:'Accounts'},
     pageAnalytics:{t:'用量', d:'Token、请求、缓存、成本和剩余额度。', e:'Usage Board'},
     pageTasks:{t:'自动化', d:'每日活跃、成长任务和后台调度器。', e:'Automation'},
+    pageConnect:{t:'接入', d:'Base URL、API Key 与各协议端点，复制即可用。', e:'Connect'},
     pageAgents:{t:'智能体', d:'把本机 AI 客户端一键指向当前网关。', e:'Agents'},
     pageMedia:{t:'媒体', d:'图片与视频生成任务、额度、价格和账号分配。', e:'Media'},
     pageLogs:{t:'日志', d:'实时运行日志、筛选、导出和落库状态。', e:'Logs'}
@@ -23393,24 +23267,20 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
       ctx.fillText(fmtN(max * g / 3), padL - 7, y);
     }
     var grad = ctx.createLinearGradient(0, padT, 0, padT + ih);
-    grad.addColorStop(0, 'rgba(56,189,248,.46)');
-    grad.addColorStop(.6, 'rgba(45,212,191,.16)');
-    grad.addColorStop(1, 'rgba(124,92,255,.02)');
+    grad.addColorStop(0, root.getPropertyValue('--chart-bar-soft').trim() || 'rgba(0,102,204,.14)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.beginPath();
     vals.forEach(function(v, i){ i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)); });
     ctx.lineTo(X(vals.length - 1), padT + ih); ctx.lineTo(X(0), padT + ih); ctx.closePath();
     ctx.fillStyle = grad; ctx.fill();
-    var lineGrad = ctx.createLinearGradient(padL, 0, W - padR, 0);
-    lineGrad.addColorStop(0, '#38bdf8'); lineGrad.addColorStop(.6, '#2dd4bf');
-    lineGrad.addColorStop(1, '#a78bfa');
+    var lineGrad = root.getPropertyValue('--chart-bar').trim() || '#0066cc';
     ctx.beginPath();
     vals.forEach(function(v, i){ i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v)); });
-    ctx.strokeStyle = lineGrad; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    ctx.shadowColor = 'rgba(56,189,248,.65)'; ctx.shadowBlur = 9;
-    ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.strokeStyle = lineGrad; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.stroke();
     var last = vals.length - 1;
     ctx.beginPath(); ctx.arc(X(last), Y(vals[last]), 3.6, 0, Math.PI * 2);
-    ctx.fillStyle = '#2dd4bf'; ctx.fill();
+    ctx.fillStyle = lineGrad; ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.4; ctx.stroke();
     ctx.fillStyle = root.getPropertyValue('--chart-text').trim() || '#8aa6c2';
     ctx.textAlign = 'center'; ctx.textBaseline = 'top';
@@ -23442,7 +23312,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     models.sort(function(a, b){
       return (b.total_remaining || 0) - (a.total_remaining || 0);
     });
-    var realmName = {intl:'国际版', cn:'国内版', codearts:'CodeArts'};
+    var realmName = {intl:'国际版', cn:'国内版'};
     var cards = models.slice(0, 8).map(function(m){
       var budget = budgets[m.realm + '\u0000' + m.model];
       var cap = budget && budget.avg && m.available ? budget.avg * m.available : 0;
@@ -23511,7 +23381,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
                   + fmtN(w.requests || 0) + ' 次请求'};
       });
       renderDist('distModelList', modelRows);
-      var realmName = {intl:'国际版', cn:'国内版', codearts:'CodeArts'};
+      var realmName = {intl:'国际版', cn:'国内版'};
       renderDist('distAccountList', (a.accounts || []).map(function(acc){
         var w = acc.window || {};
         return {name:acc.nickname || String(acc.uid || '').slice(0, 8),

@@ -2462,9 +2462,10 @@ def cost_for_row(row, details=True, enabled=None):
         return cost
     model = row.get("model")
     pid = row.get("cost_policy")
-    if pid == "codearts:unpriced":
-        # CodeArts 没有 WorkBuddy 的积分/价目口径，显式标成不可计价；
-        # 不能让未知 pid 回退到内置价表把同名模型估出一个假价格。
+    if isinstance(pid, str) and pid.endswith(":unpriced"):
+        # Historical rows from a removed exit carry an explicit
+        # unpriced marker; never fall back to the builtin price table
+        # and invent a price for them.
         cost = {"cny": 0.0, "known": False, "band": None,
                 "source": pid, "source_at": None, "backfilled": False}
         if details:

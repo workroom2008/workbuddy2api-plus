@@ -37,7 +37,7 @@ class AliasTests(unittest.TestCase):
         self.assertEqual(P.intl_model_alias(RENAMED, "intl"), RENAMED)
 
     def test_other_realms_keep_the_id(self):
-        for realm in ("cn", "codearts"):
+        for realm in ("cn",):
             self.assertEqual(P.intl_model_alias(LEGACY, realm), LEGACY)
 
     def test_apply_rewrites_the_body(self):

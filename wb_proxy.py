@@ -71,7 +71,6 @@ import wb_accounts
 import wb_activity
 import wb_atrest
 import wb_catalog
-import wb_codearts
 import wb_egress
 import wb_ipintel
 import wb_logstore
@@ -1171,8 +1170,7 @@ CORS_PATH_PREFIXES = ("/v1", "/chat", "/completions", "/models", "/responses")
 # Management paths that happen to live under /v1 must not be treated as API:
 # /v1/usage reports account-level spend and is gated by the panel session.
 MANAGEMENT_PATH_PREFIXES = ("/v1/usage", "/usage", "/accounts", "/settings",
-                            "/tasks", "/scheduler", "/panel", "/logs",
-                            "/codearts")
+                            "/tasks", "/scheduler", "/panel", "/logs")
 def cors_origin_allowed(path):
     """True when the OpenAI-style API path should advertise CORS."""
     path = (path or "").split("?")[0]
@@ -1702,8 +1700,7 @@ def record_usage(model, usage, stream=None, elapsed_ms=None, ttft_ms=None, gen_m
         # 那会让「按价目表统计」把媒体请求算进某个 chat 策略的样本里。
         row["cost_policy"] = "media"
     else:
-        row["cost_policy"] = ("codearts:unpriced" if realm == "codearts"
-                              else wb_pricing.current_policy_id(model))
+        row["cost_policy"] = wb_pricing.current_policy_id(model)
     # Only when the request had one: the panel shows a chip for rows that carry
     # the field, and a model without reasoning controls has nothing to report.
     if effort:
@@ -6925,39 +6922,13 @@ def realm_state_file():
 
 
 def _realm_selectable(realm):
-    """这个出口现在能不能被选中。
-
-    intl/cn 永远可用；codearts 只有配置完整时才可用，避免持久化了一个已经
-    被删掉/关闭的出口，进程起来后所有未绑定 Key 都打到 503。
-    """
-    if realm in ("intl", "cn"):
-        return True
-    if realm == "codearts":
-        try:
-            return wb_settings.codearts_configured(ACCOUNTS_DIR)
-        except Exception:
-            return False
-    return False
+    """这个出口现在能不能被选中。WorkBuddy 只有国际/国内两出口。"""
+    return realm in ("intl", "cn")
 
 
 def realm_options():
-    """看板/`/realm` 的出口选项。CodeArts 未配置时不出现在列表里。"""
-    options = ["intl", "cn"]
-    if _realm_selectable("codearts"):
-        options.append("codearts")
-    return options
-
-
-def reconcile_codearts_realm():
-    """CodeArts 被关闭/删配置后，把默认出口从 codearts 收敛回 intl。
-
-    返回 True 表示真的发生了收敛；调用方（设置保存）据此给看板带一条 warning。
-    """
-    if CURRENT_REALM == "codearts" and not _realm_selectable("codearts"):
-        save_persisted_realm("intl")
-        log("codearts realm disabled; default exit reset to intl")
-        return True
-    return False
+    """看板/`/realm` 的出口选项：国际版与国内版。"""
+    return ["intl", "cn"]
 
 
 def load_persisted_realm():
@@ -6968,21 +6939,21 @@ def load_persisted_realm():
             with open(path, "r", encoding="utf-8") as fh:
                 d = json.load(fh)
                 r = d.get("realm")
-                if r in ("intl", "cn", "codearts"):
-                    if r == "codearts" and not _realm_selectable(r):
-                        log("persisted realm 'codearts' is not configured; "
-                            "falling back to intl")
-                        return CURRENT_REALM
+                if r in ("intl", "cn"):
                     CURRENT_REALM = r
                     return CURRENT_REALM
+                if r:
+                    # Migration: a persisted exit this build no longer
+                    # offers falls back to the default instead of
+                    # stranding every unbound key on a dead realm.
+                    log("persisted realm %r is not available; "
+                        "falling back to %s" % (r, CURRENT_REALM))
         except Exception as e:
             log("could not load active realm: %s" % e)
     return CURRENT_REALM
 def save_persisted_realm(realm):
     global CURRENT_REALM
-    if realm in ("intl", "cn", "codearts"):
-        if realm == "codearts" and not _realm_selectable(realm):
-            return CURRENT_REALM
+    if realm in ("intl", "cn"):
         CURRENT_REALM = realm
         try:
             os.makedirs(ACCOUNTS_DIR, exist_ok=True)
@@ -7361,15 +7332,6 @@ def proxy_slots_view():
             slot_id = account.proxy_slot
             if slot_id and account.enabled:
                 counts[slot_id] = counts.get(slot_id, 0) + 1
-    try:
-        for account in wb_codearts.pool_for(ACCOUNTS_DIR).accounts:
-            slot_id = account.proxy_slot
-            if slot_id and not account.disabled:
-                counts[slot_id] = counts.get(slot_id, 0) + 1
-    except Exception:
-        # CodeArts is optional; a broken account file must not take down the
-        # WorkBuddy proxy-slot panel.
-        pass
     out = []
     for entry in wb_settings.proxy_slots(ACCOUNTS_DIR):
         item = dict(entry)
@@ -11421,7 +11383,6 @@ def runtime_settings_view():
         "models_only_available": wb_settings.models_only_available(ACCOUNTS_DIR),
         "identity": wb_settings.identity_config(ACCOUNTS_DIR),
         "identity_version_defaults": wb_identity.default_versions(),
-        "codearts": wb_codearts.masked_config(ACCOUNTS_DIR),
         "daily_activity": wb_settings.daily_activity_enabled(ACCOUNTS_DIR),
         "daily_chat_web": wb_settings.daily_chat_web(ACCOUNTS_DIR),
         "daily_chat_web_timeout":
@@ -20720,7 +20681,7 @@ class Handler(BaseHTTPRequestHandler):
             error["gateway_hint"] = hint
         epoch = _usable_reset_epoch(reset_at) if code == 429 else None
         if epoch is None and code == 429:
-            # 透传路径（CodeArts、上游裸 429）手头只有正文：正文里若写了墙钟
+            # 透传路径（上游裸 429）手头只有正文：正文里若写了墙钟
             # （6004 措辞、UTC±N 搭配），照样能给客户端一个恢复时刻。
             epoch = _usable_reset_epoch(parse_rate_limit_reset(message or ""))
         if epoch is not None:
@@ -20902,11 +20863,6 @@ class Handler(BaseHTTPRequestHandler):
         """
         if not realm or not model:
             return ""
-        if realm == "codearts":
-            # CodeArts 的模型名和 WorkBuddy 大量重叠（GLM-5.2、
-            # deepseek-v4-pro-0813…），按模型名猜出口在这里必然误判。出口已经
-            # 由 Key/面板显式选定，直接放行。
-            return ""
         owner = exclusive_realm(model)
         if not owner or owner == realm:
             return ""
@@ -20957,18 +20913,22 @@ class Handler(BaseHTTPRequestHandler):
         global switch. Returning None lets open_upstream() fall back to
         model-based detection.
         """
-        if explicit:
+        # Only the two WorkBuddy exits are honoured. A stale binding or
+        # header naming a removed exit falls back to the default realm
+        # instead of failing every request that key makes.
+        if explicit in ("intl", "cn"):
             return explicit
         bound = self._key_realm()
-        if bound:
+        if bound in ("intl", "cn"):
             return bound
         header = self.headers.get("X-Realm")
-        if header:
+        if header in ("intl", "cn"):
             return header
         try:
-            return parse_qs(urlparse(self.path).query).get("realm", [None])[0]
+            realm = parse_qs(urlparse(self.path).query).get("realm", [None])[0]
         except Exception:
             return None
+        return realm if realm in ("intl", "cn") else None
     def _authorized(self):
         if self._key_ok():
             return True
@@ -21026,8 +20986,6 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/pricing"):
             return True
         if path.startswith("/agents"):
-            return True
-        if path.startswith("/codearts"):
             return True
         return False
     def _strip_pinned_prefix_only(self):
@@ -21091,9 +21049,6 @@ class Handler(BaseHTTPRequestHandler):
         # same wb_agents.py shipped in the repository, no secrets inside).
         if path == "/agents/cli":
             return self._get_agents_cli()
-        if path == "/oauth/callback":
-            # 华为云 OAuth 浏览器回调：不带面板会话，靠 ticket_id/secret 匹配会话。
-            return self._get_codearts_oauth_callback(query)
         if self._is_panel_route(path) and not self._panel_ok():
             return self._error(401, "panel password required", "invalid_request_error")
         if path in ("/", "/dashboard", "/ui"):
@@ -21106,10 +21061,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._get_health()
         if path == "/realm":
             return self._get_realm()
-        if path == "/codearts/overview":
-            return self._get_codearts_overview()
-        if path == "/codearts/accounts":
-            return self._get_codearts_accounts()
         if path == "/v1/balance-summary":
             return self._get_v1_balance_summary()
         if path in ("/v1/models", "/models"):
@@ -21254,17 +21205,6 @@ class Handler(BaseHTTPRequestHandler):
         # are actually servable (issue #667).
         info.update(pool_readiness())
         info["api_key_required"] = auth_required()
-        try:
-            cfg = wb_codearts.load_config(ACCOUNTS_DIR)
-            codearts = {"configured": wb_codearts.configured_config(cfg),
-                        "base_url": wb_codearts.SNAP_HOST}
-            if codearts["configured"]:
-                codearts.update(wb_codearts.health(cfg))
-            info["codearts"] = codearts
-        except Exception as exc:
-            # CodeArts 只是子字段：它掉线不能把整体 /health 变红。
-            info["codearts"] = {"configured": False, "ok": False,
-                                "error": str(exc)[:200]}
         # 媒体能力：`/health` 是运维第一眼看的地方，早给比晚给好。队列深度等视频
         # 任务表落地后再补（生图是同步请求，没有队列可报）。
         media_cfg = wb_settings.media_config(ACCOUNTS_DIR)
@@ -21301,36 +21241,10 @@ class Handler(BaseHTTPRequestHandler):
             save_persisted_realm("intl")
         return self._json(200, {"current": CURRENT_REALM, "options": options})
 
-    def _get_codearts_models(self):
-        """CodeArts 出口的模型目录：实时拉 codearts2api，失败回退缓存。"""
-        cfg = wb_codearts.load_config(ACCOUNTS_DIR)
-        if not wb_codearts.configured_config(cfg):
-            return self._error(
-                503, "CodeArts 出口未启用：请到设置页填写 Base URL 和 API Key。",
-                "invalid_request_error")
-        try:
-            data = wb_codearts.model_entries(cfg)
-        except wb_codearts.CodeArtsAuthError as exc:
-            return self._error(502, str(exc), "invalid_request_error")
-        except wb_codearts.CodeArtsError as exc:
-            return self._error(502, str(exc), "invalid_request_error")
-        if wb_settings.filter_models_by_key(ACCOUNTS_DIR) and self.key_entry:
-            data = [m for m in data
-                    if wb_settings.key_allows_model(self.key_entry, m.get("id"))]
-        payload = {
-            "object": "list",
-            "data": data,
-            "realm": "codearts",
-            "catalog": wb_codearts.models_meta(cfg),
-        }
-        return self._json(200, payload)
-
     def _get_v1_models(self):
         if not self._authorized():
             return
         req_realm = self._request_realm() or CURRENT_REALM
-        if req_realm == "codearts":
-            return self._get_codearts_models()
         try:
             entries = fetch_models(realm=req_realm)
         except Exception as exc:
@@ -22015,7 +21929,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise wb_media.MediaError(
                     "INVALID_ARGS",
                     "本 Key 绑定在 %s 出口，而媒体能力配置在 %s 出口；"
-                    "请换对应出口的 Key，或在设置页把媒体出口改成 %s"
+                    "请换对应出口的 Key，或在媒体页把媒体出口改成 %s"
                     % (bound, config["realm"], bound))
             return bound
         return config["realm"]
@@ -22073,8 +21987,10 @@ class Handler(BaseHTTPRequestHandler):
         values = raw if isinstance(raw, list) else ([raw] if raw is not None else [])
         return [wb_media_client.resolve_input_image(value) for value in values]
 
-    def _media_catalog(self, realm):
-        """该区的媒体模型清单：内存 → 留档副本 → 现拉一次。"""
+    def _media_catalog_soft(self, realm):
+        """该区媒体目录的软读：(models, reason)。读不到/没有媒体模型时
+        models 为空、reason 说明原因，**不抛**——面板预览与能力判定要用
+        「没有」这个事实本身，而不是把它当错误藏起来。"""
         payload = _catalog_raw.get(realm)
         if payload is None:
             payload = read_catalog_dump(realm)
@@ -22083,16 +21999,25 @@ class Handler(BaseHTTPRequestHandler):
         if payload is None:
             account = POOL.representative(realm=realm) if POOL else None
             if account is None:
-                raise wb_media.MediaError("NO_ROUTE", "该区没有可用账号，读不到媒体目录")
-            payload = wb_media_client._get_json(
-                account, wb_media_client.CONFIG_PATH,
-                wb_media_client.CONFIG_TIMEOUT_SECONDS)
+                return [], "该区没有可用账号，读不到媒体目录"
+            try:
+                payload = wb_media_client._get_json(
+                    account, wb_media_client.CONFIG_PATH,
+                    wb_media_client.CONFIG_TIMEOUT_SECONDS)
+            except wb_media.MediaError as exc:
+                return [], str(exc)
             _catalog_raw[realm] = payload
         models = wb_media.media_models(payload)
         if not models:
-            raise wb_media.MediaError(
-                "NO_MEDIA_MODEL",
-                "该区目录里没有任何媒体模型（该账号可能没有生图权限）")
+            return [], "该区目录里没有任何媒体模型（账号可能没有生图 / 生视频权限）"
+        return models, ""
+
+    def _media_catalog(self, realm):
+        """该区的媒体模型清单（生成路径用）：没有就抛，绝不假装有。"""
+        models, reason = self._media_catalog_soft(realm)
+        if not models:
+            code = "NO_ROUTE" if "没有可用账号" in reason else "NO_MEDIA_MODEL"
+            raise wb_media.MediaError(code, reason)
         return models
 
     def _pick_media_account(self, realm, model_id, cost_hint, excluded):
@@ -22602,10 +22527,10 @@ class Handler(BaseHTTPRequestHandler):
                                % ", ".join(wb_settings.MEDIA_REALMS),
                                "invalid_request_error")
         tag = (query.get("tag") or [None])[0]
-        try:
-            models = self._media_catalog(realm)
-        except wb_media.MediaError as exc:
-            return self._media_error(exc)
+        # 软读：目录里没有媒体模型是**事实**不是错误，面板要据此禁用开关；
+        # 用 4xx 把它藏起来只会让页面状态与开关各说各话。
+        models, catalog_reason = self._media_catalog_soft(realm)
+        capabilities = wb_media.media_capabilities(models)
         if tag:
             models = [model for model in models if tag in model.get("tags", ())]
         # 带上**实测单价**：调用方要预估花费时不该再自己硬编码一张价格表
@@ -22651,11 +22576,21 @@ class Handler(BaseHTTPRequestHandler):
             if model["creditPerSecond"] is None:
                 # 如实说明现在的估算依据是上界，而不是装作知道价格。
                 model["creditPerSecondCeiling"] = wb_media.COST_VIDEO_PER_SECOND_CEILING
+        # 路由是否真的存在 = 开关开着 **且** 配置出口就是这一区 **且**
+        # 目录里真有对应能力的模型。三者同一字段下发，页面文案只读它。
+        live = bool(config["enabled"]) and realm == config["realm"]
         return self._json(200, {
             "realm": realm,
+            "configured_realm": config["realm"],
             "enabled": config["enabled"],
             "identity": config["identity"],
             "models": models,
+            "capabilities": capabilities,
+            "catalog_reason": catalog_reason,
+            "routes_live": {
+                "images": live and capabilities["image"],
+                "videos": live and capabilities["video"],
+            },
         })
 
     def _anthropic_route(self):
@@ -22718,12 +22653,8 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     realm = str(stored.get("realm") or "").strip().lower()
                 if realm not in wb_settings.REALMS:
-                    return self._error(400, "realm must be intl, cn, codearts or empty",
+                    return self._error(400, "realm must be intl, cn or empty",
                                        "invalid_request_error")
-                if realm == "codearts" and not _realm_selectable("codearts"):
-                    return self._error(
-                        400, "codearts realm is not configured; enable it in settings first",
-                        "invalid_request_error")
                 # An older cached panel does not know this field at all, so a
                 # row that omits it keeps whatever is stored instead of
                 # silently dropping the restriction.
@@ -23430,23 +23361,21 @@ class Handler(BaseHTTPRequestHandler):
                 patch = wb_settings.validate_media_patch(raw)
             except ValueError as exc:
                 return self._error(400, str(exc), "invalid_request_error")
+            # 单一事实源守卫：目录里没有媒体模型就不许把开关打开（或把已
+            # 开启的出口切到没有模型的区），否则页面会显示「已开启」而路由
+            # 背后一个模型都没有。关闭永远放行。
+            resulting = dict(wb_settings.media_config(ACCOUNTS_DIR), **patch)
+            if resulting.get("enabled"):
+                models, reason = self._media_catalog_soft(resulting["realm"])
+                if not wb_media.media_capabilities(models)["any"]:
+                    return self._error(
+                        400,
+                        "不能开启媒体路由：%s 出口%s。先确认该区账号的模型"
+                        "目录里有生图 / 生视频模型，再开启。"
+                        % (resulting["realm"], reason or "目录里没有媒体模型"),
+                        "invalid_request_error")
             wb_settings.set_media_config(ACCOUNTS_DIR, patch)
             reply["media"] = wb_settings.media_config(ACCOUNTS_DIR)
-        if "codearts" in payload:
-            raw = payload.get("codearts")
-            if not isinstance(raw, dict):
-                return self._error(400, "codearts must be an object",
-                                   "invalid_request_error")
-            try:
-                wb_codearts.save_config(ACCOUNTS_DIR, raw)
-            except ValueError as exc:
-                return self._error(400, str(exc), "invalid_request_error")
-            wb_codearts.invalidate_models()
-            wb_codearts.invalidate_overview()
-            reply["codearts"] = wb_codearts.masked_config(ACCOUNTS_DIR)
-            if reconcile_codearts_realm():
-                reply["warning"] = ("CodeArts 出口已停用，默认出口已切回国际版；"
-                                    "绑定 CodeArts 的 Key 需要改绑后才能继续使用。")
         new_key = payload.get("api_key")
         if new_key is not None:
             new_key = str(new_key).strip()
@@ -23493,13 +23422,6 @@ class Handler(BaseHTTPRequestHandler):
                 if dropped:
                     log("proxy slots: unbound %d account(s) from removed slots"
                         % dropped)
-            try:
-                dropped_ca = wb_codearts.drop_missing_bindings(ACCOUNTS_DIR, saved)
-                if dropped_ca:
-                    log("proxy slots: unbound %d CodeArts account(s) from "
-                        "removed slots" % dropped_ca)
-            except Exception as exc:
-                log("proxy slots: CodeArts rebind failed: %s" % exc)
             log("proxy slots saved: %d slot(s)" % len(saved))
             return self._json(200, {"slots": proxy_slots_view()})
         if path == "/proxy/slots/test":
@@ -24153,151 +24075,8 @@ class Handler(BaseHTTPRequestHandler):
                     new == wb_settings.DEFAULT_PANEL_PASSWORD,
             })
         return self._error(404, "not found", "invalid_request_error")
-    def _get_codearts_oauth_callback(self, query):
-        cfg = wb_codearts.load_config(ACCOUNTS_DIR)
-        try:
-            status, html = wb_codearts.oauth_callback_get(cfg, query)
-        except Exception as exc:
-            status, html = 400, "<h3>登录失败：%s</h3>" % exc
-        raw = ("<!doctype html><meta charset=\"utf-8\"><body style=\"font-family:sans-serif;"
-               "padding:32px;line-height:1.7\">" + html + "</body>").encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
-        self.send_header("Connection", "close")
-        self.end_headers()
-        self.wfile.write(raw)
-
-    def _get_codearts_overview(self):
-        cfg = wb_codearts.load_config(ACCOUNTS_DIR)
-        if not wb_codearts.configured_config(cfg):
-            return self._error(
-                503, "CodeArts 出口未启用：请到设置页填写 Base URL 和 API Key。",
-                "invalid_request_error")
-        try:
-            data = wb_codearts.overview(cfg)
-        except wb_codearts.CodeArtsError as exc:
-            return self._error(502, str(exc), "invalid_request_error")
-        out = dict(data)
-        health = wb_codearts.health(cfg)
-        out["online"] = health["ok"]
-        out["health"] = health
-        out["base_url"] = wb_codearts.SNAP_HOST
-        return self._json(200, out)
-
-    def _get_codearts_accounts(self):
-        cfg = wb_codearts.load_config(ACCOUNTS_DIR)
-        if not wb_codearts.configured_config(cfg):
-            return self._error(
-                503, "CodeArts 出口未启用：请到设置页填写 Base URL 和 API Key。",
-                "invalid_request_error")
-        try:
-            data = wb_codearts.overview(cfg)
-        except wb_codearts.CodeArtsError as exc:
-            return self._error(502, str(exc), "invalid_request_error")
-        return self._json(200, {
-            "provider": "codearts",
-            "accounts": data.get("accounts") or [],
-            "stats": data.get("stats") or {},
-            "models": data.get("models") or [],
-            "base_url": wb_codearts.SNAP_HOST,
-        })
-
-    def _codearts_admin_error(self, exc):
-        if isinstance(exc, wb_codearts.CodeArtsNotFound):
-            message = str(exc)
-            if "account not found" in message.lower():
-                return self._error(404, message, "invalid_request_error")
-            return self._error(
-                409, "codearts2api 版本过旧，没有删除账号接口；请升级 apps/codearts 后重建容器。",
-                "invalid_request_error")
-        if isinstance(exc, wb_codearts.CodeArtsBadRequest):
-            return self._error(400, str(exc), "invalid_request_error")
-        return self._error(502, str(exc), "invalid_request_error")
-
-    def _handle_codearts(self, path, payload):
-        """`/codearts/*` 管理代理：只接受面板会话。"""
-        if not self._panel_ok():
-            return self._error(401, "panel password required",
-                               "invalid_request_error")
-        if not isinstance(payload, dict):
-            return self._error(400, "expected a JSON object",
-                               "invalid_request_error")
-        cfg = wb_codearts.load_config(ACCOUNTS_DIR)
-        if not wb_codearts.configured_config(cfg):
-            return self._error(
-                503, "CodeArts 出口未启用：请到设置页填写 Base URL 和 API Key。",
-                "invalid_request_error")
-        uid = str(payload.get("uid") or "").strip()
-        try:
-            if path == "/codearts/test":
-                health = wb_codearts.health(cfg, force=True)
-                if not health.get("ok"):
-                    return self._json(502, {"ok": False, "health": health})
-                data = wb_codearts.overview(cfg, force=True)
-                return self._json(200, {
-                    "ok": True, "health": health,
-                    "stats": data.get("stats") or {},
-                    "models": len(data.get("models") or []),
-                })
-            if path == "/codearts/accounts/oauth/start":
-                try:
-                    port = int(self.server.server_address[1])
-                except Exception:
-                    port = 8788
-                return self._json(200, wb_codearts.oauth_start(cfg, port))
-            if path == "/codearts/accounts/oauth/poll":
-                return self._json(200, wb_codearts.oauth_poll(
-                    cfg, payload.get("session_id")))
-            if path == "/codearts/accounts/oauth/callback":
-                return self._json(200, wb_codearts.oauth_callback(
-                    cfg, payload.get("session_id"),
-                    payload.get("callback_url")))
-            if path == "/codearts/keepalive":
-                result = wb_codearts.keepalive(cfg)
-                wb_codearts.invalidate_overview()
-                return self._json(200, result)
-            if path == "/codearts/models/refresh":
-                return self._json(200, wb_codearts.refresh_models(cfg))
-            if path == "/codearts/credits/refresh":
-                return self._json(200, wb_codearts.refresh_credits(cfg))
-            if path == "/codearts/accounts/checkin":
-                # uid 可空：空 = 全员签到。
-                result = wb_codearts.checkin(cfg, uid)
-                wb_codearts.invalidate_overview()
-                return self._json(200, result)
-            if not uid:
-                return self._error(400, "uid required", "invalid_request_error")
-            if path == "/codearts/accounts/proxy":
-                result = wb_codearts.set_proxy_slot(
-                    cfg, uid, payload.get("slot_id"))
-            elif path == "/codearts/accounts/note":
-                result = wb_codearts.set_note(cfg, uid, payload.get("note"))
-            elif path == "/codearts/accounts/tasks":
-                result = wb_codearts.set_tasks_enabled(
-                    cfg, uid, payload.get("enabled", True))
-            elif path == "/codearts/accounts/test":
-                result = wb_codearts.test_account(cfg, uid)
-            elif path == "/codearts/accounts/enable":
-                result = wb_codearts.enable(cfg, uid)
-            elif path == "/codearts/accounts/disable":
-                result = wb_codearts.disable(cfg, uid, payload.get("reason") or "")
-            elif path == "/codearts/accounts/delete":
-                result = wb_codearts.remove(cfg, uid)
-            elif path == "/codearts/accounts/clear-cooldown":
-                result = wb_codearts.clear_cooldown(cfg, uid)
-            else:
-                return self._error(404, "unknown codearts endpoint",
-                                   "invalid_request_error")
-            wb_codearts.invalidate_overview()
-            return self._json(200, result)
-        except wb_codearts.CodeArtsError as exc:
-            return self._codearts_admin_error(exc)
-
     def _handle_accounts(self, path, payload):
         """Account-management endpoints (dashboard uses these)."""
-        if path.startswith("/codearts"):
-            return self._handle_codearts(path, payload)
         if path == "/realm":
             # 默认出口切换不依赖账号池：池子不可用时仍然要能把出口改回来。
             return self._route_realm(payload)
@@ -24771,13 +24550,9 @@ class Handler(BaseHTTPRequestHandler):
                                     "panel session, not an API key",
                                "invalid_request_error")
         new_realm = payload.get("realm")
-        if new_realm not in ("intl", "cn", "codearts"):
-            return self._error(400, "realm must be intl, cn or codearts",
+        if new_realm not in ("intl", "cn"):
+            return self._error(400, "realm must be intl or cn",
                                "invalid_request_error")
-        if new_realm == "codearts" and not _realm_selectable("codearts"):
-            return self._error(
-                400, "codearts realm is not configured; enable it in settings first",
-                "invalid_request_error")
         save_persisted_realm(new_realm)
         return self._json(200, {"ok": True, "current": CURRENT_REALM, "persisted": True})
 
@@ -24862,13 +24637,6 @@ class Handler(BaseHTTPRequestHandler):
         if slot_id is not None and not isinstance(slot_id, str):
             return self._error(400, "proxySlot must be a string", "invalid_request_error")
         taken = set()
-        if slot_id == wb_accounts.LOGIN_SLOT_AUTO:
-            # "auto" must not hand out a slot a CodeArts account already uses.
-            try:
-                taken = {a.proxy_slot for a in wb_codearts.pool_for(ACCOUNTS_DIR).accounts
-                         if a.proxy_slot}
-            except Exception as exc:
-                log("login auto proxy slot: CodeArts bindings unavailable (%s)" % exc)
         try:
             started = POOL.start_login(realm=target_realm, platform=platform,
                                        proxy_slot=slot_id, taken_slots=taken)
@@ -25356,10 +25124,6 @@ class Handler(BaseHTTPRequestHandler):
             key_blocked = self._key_model_error(chat_req.get("model"))
             if key_blocked:
                 return self._error(400, key_blocked, "invalid_request_error")
-            if req_realm == "codearts":
-                return self._handle_codearts_responses(
-                    chat_req, session_key, model, want_stream, compaction,
-                    custom_names, request_meta, ns_map, fp, t_start)
             upstream, account, effort = open_upstream_with_fallback(
                 chat_req, session_key=session_key, target_realm=req_realm,
                 allow_realm_fallback=not explicit_realm,
@@ -25618,7 +25382,7 @@ class Handler(BaseHTTPRequestHandler):
         sources = []
         rounds = 0
         # 开关关闭时不拦同名呼叫：那是客户端自己的工具。
-        # CodeArts 出口没有 wb-hub 的 web_search/web_fetch 代跑，调用方传 False。
+        # 调用方传 False 时不代跑 web_search/web_fetch。
         web_tools = web_tools_active(base_body) if allow_web_tools else False
         holder = {"base_messages": (base_body or {}).get("messages"),
                   "base_body": base_body, "realm": realm,
@@ -25713,9 +25477,6 @@ class Handler(BaseHTTPRequestHandler):
             key_blocked = self._key_model_error(chat_req.get("model"))
             if key_blocked:
                 return self._anthropic_error(400, key_blocked, "invalid_request_error")
-            if req_realm == "codearts":
-                return self._handle_codearts_messages(
-                    chat_req, session_key, model, want_stream, fp, t_start)
             upstream, account, effort = open_upstream_with_fallback(
                 chat_req, session_key=session_key, target_realm=req_realm,
                 allow_realm_fallback=not explicit_realm,
@@ -26027,7 +25788,6 @@ class Handler(BaseHTTPRequestHandler):
             or path.startswith("/tasks")
             or path.startswith("/scheduler")
             or path.startswith("/logs")
-            or path.startswith("/codearts")
         )
         # 媒体路由（生图 / 改图 / 生视频）与 chat 并列：同一个 API Key 门，但不占
         # chat 的并发槽，也不进 chat 的模型别名与 body 改写。不在这行放行，它们
@@ -26142,13 +25902,6 @@ class Handler(BaseHTTPRequestHandler):
         t_start = time.time()
         explicit_realm = self._request_realm()
         req_realm = explicit_realm or CURRENT_REALM
-        if req_realm == "codearts":
-            blocked = self._banned_model_error(payload.get("model")) or self._key_model_error(payload.get("model"))
-            if blocked:
-                return self._error(400, blocked, "invalid_request_error")
-            # CodeArts 不走 WorkBuddy 的 build_upstream_body / 账号池：请求体、
-            # 超时、错误映射都由 wb_codearts 负责，回程复用下面的处理器。
-            return self._handle_codearts_chat(payload, session_key, req_realm)
         forwarded = build_upstream_body(payload)
         given = client_effort_of(payload) or payload.get("reasoning") \
             or payload.get("thinking") or payload.get("enable_thinking")
@@ -26242,115 +25995,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._chat_nonstream_response(
                 upstream, model, fp, account, t_start, effort=effort)
 
-    def _open_codearts_chat(self, payload, session_key):
-        """选号并打开 CodeArts 的 SSE 上游；返回 (stream, account, model)。"""
-        cfg = wb_codearts.load_config(ACCOUNTS_DIR)
-        if not wb_codearts.configured_config(cfg):
-            # 本地配置问题，按 400 回：502 会让人以为上游坏了。
-            raise wb_codearts.CodeArtsBadRequest(
-                "CodeArts 出口未启用：请到设置页打开「启用 CodeArts 出口」。")
-        body = wb_codearts.build_chat_body(payload, session_key)
-        stream, account, model = wb_codearts.open_chat(
-            cfg, body, session_key, allowed_accounts=self._key_allowed_accounts())
-        return stream, account, model
-
-    def _codearts_error(self, model, exc, t_start, realm):
-        """把 CodeArts 异常落一条用量行，再回一个可读的 OpenAI 错误。"""
-        elapsed = int((time.time() - t_start) * 1000)
-        err_type = "invalid_request_error"
-        if isinstance(exc, wb_codearts.CodeArtsBadRequest):
-            status = 400
-        elif isinstance(exc, wb_codearts.CodeArtsAuthError):
-            status = 502
-        elif isinstance(exc, wb_codearts.CodeArtsNotFound):
-            status = 409
-        elif isinstance(exc, wb_codearts.CodeArtsConflict):
-            status = 409
-        elif isinstance(exc, wb_codearts.CodeArtsError) and exc.status == 429:
-            status, err_type = 429, "rate_limit_error"
-        else:
-            status = 502
-        record_error(model, status, str(exc)[:200], elapsed_ms=elapsed,
-                     realm=realm, key=self._key_id())
-        return self._error(status, str(exc), err_type)
-
-    def _handle_codearts_chat(self, payload, session_key, realm):
-        """`/v1/chat/completions` 的 CodeArts 分支。"""
-        model = payload.get("model") or "glm-5.2"
-        want_stream = bool(payload.get("stream"))
-        t_start = time.time()
-        fp = prompt_fingerprint(payload.get("messages"))
-        try:
-            upstream, account, billed_model = self._open_codearts_chat(
-                payload, session_key)
-        except wb_codearts.CodeArtsError as exc:
-            return self._codearts_error(model, exc, t_start, realm)
-        log("codearts chat: model=%s stream=%s msgs=%d key=%s"
-            % (billed_model or model, want_stream,
-               len(payload.get("messages") or []),
-               key_label(self._key_id()) or "-"))
-        with upstream:
-            if want_stream:
-                return self._chat_stream_response(
-                    upstream, model, fp, account, t_start, realm=realm)
-            return self._chat_nonstream_response(
-                upstream, model, fp, account, t_start, realm=realm)
-
-    def _handle_codearts_responses(self, chat_req, session_key, model, want_stream,
-                                   compaction, custom_names, request_meta, ns_map,
-                                   fp, t_start):
-        """`/v1/responses` 的 CodeArts 分支。"""
-        try:
-            upstream, account, effort = self._open_codearts_chat(
-                chat_req, session_key)
-        except wb_codearts.CodeArtsError as exc:
-            return self._codearts_error(model, exc, t_start, "codearts")
-        with upstream:
-            if compaction:
-                return self._responses_compaction_response(
-                    upstream, model, fp, account, t_start, want_stream,
-                    session_key=session_key, realm="codearts")
-            if want_stream:
-                return self._responses_stream_response(
-                    upstream, model, custom_names, request_meta, fp, account,
-                    t_start, ns_map, base_body=chat_req, session_key=session_key,
-                    realm="codearts", effort=effort)
-            return self._responses_nonstream_response(
-                upstream, model, custom_names, request_meta, fp, account,
-                t_start, ns_map, base_body=chat_req, session_key=session_key,
-                realm="codearts", effort=effort, allow_web_tools=False)
-
-    def _codearts_anthropic_error(self, model, exc, t_start, realm):
-        if isinstance(exc, wb_codearts.CodeArtsBadRequest):
-            status, etype = 400, "invalid_request_error"
-        elif isinstance(exc, (wb_codearts.CodeArtsNotFound,
-                              wb_codearts.CodeArtsConflict)):
-            status, etype = 409, "invalid_request_error"
-        elif isinstance(exc, wb_codearts.CodeArtsError) and exc.status == 429:
-            status, etype = 429, "rate_limit_error"
-        else:
-            status, etype = 502, "api_error"
-        record_error(model, status, str(exc)[:200],
-                     elapsed_ms=int((time.time() - t_start) * 1000),
-                     realm=realm, key=self._key_id())
-        return self._anthropic_error(status, str(exc), etype)
-
-    def _handle_codearts_messages(self, chat_req, session_key, model, want_stream,
-                                  fp, t_start):
-        """Anthropic Messages 的 CodeArts 分支。"""
-        try:
-            upstream, account, effort = self._open_codearts_chat(
-                chat_req, session_key)
-        except wb_codearts.CodeArtsError as exc:
-            return self._codearts_anthropic_error(model, exc, t_start, "codearts")
-        with upstream:
-            if want_stream:
-                return self._messages_stream_response(
-                    upstream, model, fp, account, t_start, base_body=chat_req,
-                    session_key=session_key, realm="codearts", effort=effort)
-            return self._messages_nonstream_response(
-                upstream, model, fp, account, t_start, base_body=chat_req,
-                session_key=session_key, realm="codearts", effort=effort)
     def _chat_stream_response(self, upstream, model, fp, account, t_start, effort=None,
                               reopen=None, headers_sent=False, retried=False,
                               realm=None):

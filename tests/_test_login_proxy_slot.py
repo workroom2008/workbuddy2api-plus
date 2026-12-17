@@ -204,7 +204,7 @@ class LoginStartRouteRedactionTest(unittest.TestCase):
         def _error(self, code, message, err_type="server_error"):
             self.captured = (code, {"error": message})
 
-    def _start(self, started=None, exc=None, payload=None, codearts_slots=()):
+    def _start(self, started=None, exc=None, payload=None):
         logs = []
         pool = mock.Mock()
         if exc is not None:
@@ -212,9 +212,7 @@ class LoginStartRouteRedactionTest(unittest.TestCase):
         else:
             pool.start_login.return_value = started
         handler = self.Handler()
-        codearts = mock.Mock(accounts=[_Acct(s) for s in codearts_slots])
         with mock.patch.object(wb_proxy, "POOL", pool), \
-             mock.patch.object(wb_proxy.wb_codearts, "pool_for", return_value=codearts), \
              mock.patch.object(wb_proxy, "log", lambda msg, *a, **k: logs.append(msg)):
             handler._route_accounts_login_start(
                 {"proxySlot": "slot-1"} if payload is None else payload)
@@ -254,10 +252,10 @@ class LoginStartRouteRedactionTest(unittest.TestCase):
                          {"realm": mock.ANY, "platform": "CLI", "proxy_slot": None,
                           "taken_slots": set()})
 
-    def test_auto_passes_codearts_bindings(self):
+    def test_auto_passes_empty_taken_slots(self):
         _, _, pool = self._start({"state": "abcdefgh1234", "proxySlot": "", "proxy": ""},
-                                 payload={"proxySlot": AUTO}, codearts_slots=["slot-2", ""])
-        self.assertEqual(pool.start_login.call_args[1]["taken_slots"], {"slot-2"})
+                                 payload={"proxySlot": AUTO})
+        self.assertEqual(pool.start_login.call_args[1]["taken_slots"], set())
 
     def test_non_string_slot_is_400(self):
         (code, _), _, pool = self._start(payload={"proxySlot": {"a": 1}})

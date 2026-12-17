@@ -42,7 +42,7 @@ const NAV = [
   ['btnNavTasks', 'tasks', null],
 ];
 const navButtons = [...html.matchAll(/<button class="main-nav-btn[^"]*" id="(btnNav\w+)"[^>]*>/g)].map(m => m[1]);
-const EXPECTED = ['btnNavGateway', 'btnNavAccounts', 'btnNavTasks', 'btnNavMedia',
+const EXPECTED = ['btnNavGateway', 'btnNavConnect', 'btnNavAccounts', 'btnNavTasks', 'btnNavMedia',
                   'btnNavAnalytics', 'btnNavLogs', 'btnNavAgents', 'btnNavSettings'];
 check(JSON.stringify(navButtons) === JSON.stringify(EXPECTED),
   '左侧菜单里的主导航按钮应当顺序不变（公益站已移除），实得 ' + navButtons.join(','));
@@ -93,7 +93,7 @@ const mainTabs = html.match(/const MAIN_TABS = \[([^\]]*)\];/);
 const names = s => s.split(',').map(x => x.trim().replace(/['"]/g, '')).filter(Boolean);
 check(headTabs && mainTabs && JSON.stringify(names(headTabs[1])) === JSON.stringify(names(mainTabs[1])),
   'head 的 TABS 与主脚本的 MAIN_TABS 必须一致');
-check(names(mainTabs[1]).length === 9 && names(mainTabs[1]).includes('overview') && names(mainTabs[1]).includes('media') && !names(mainTabs[1]).includes('stations') && !names(mainTabs[1]).includes('models'),
+check(names(mainTabs[1]).length === 10 && names(mainTabs[1]).includes('connect') && names(mainTabs[1]).includes('overview') && names(mainTabs[1]).includes('media') && !names(mainTabs[1]).includes('stations') && !names(mainTabs[1]).includes('models'),
   '主页面清单包含新导航总览与媒体页、不含公益站与内容入口');
 
 // 侧栏折叠与手机抽屉的入口都在。
