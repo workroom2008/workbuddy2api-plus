@@ -117,7 +117,7 @@ class ModeTests(unittest.TestCase):
             self.assertEqual(wb_proxy.agents_mode(("192.168.1.20", 1)), "remote")
         with mock.patch.dict(os.environ, {"WB_AGENTS_HOME": "/agents-home"}):
             self.assertEqual(wb_proxy.agents_mode(("192.168.1.20", 1)), "mounted")
-            self.assertEqual(wb_proxy.agents_home_env(), "/agents-home")
+            self.assertEqual(wb_proxy.agents_home_env(), os.path.abspath("/agents-home"))
 
 
 class MountedWriteTests(unittest.TestCase):
