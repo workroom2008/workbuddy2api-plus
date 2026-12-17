@@ -15,6 +15,9 @@ jobs:
     - uses: actions/checkout@v4
       with:
         ref: ${{ github.event.release.tag_name }}
+    - name: Read VERSION
+      id: ver
+      run: echo "version=$(tr -d ' \n' < VERSION)" >> "$GITHUB_OUTPUT"
     - uses: docker/setup-qemu-action@v3
     - uses: docker/setup-buildx-action@v3
     - name: Log in to GHCR
@@ -62,3 +65,6 @@ jobs:
         platforms: linux/amd64,linux/arm64
         tags: ${{ steps.meta.outputs.tags }}
         labels: ${{ steps.meta.outputs.labels }}
+        build-args: |
+          WB_VERSION=${{ steps.ver.outputs.version }}
+          WB_BUILD_SHA=${{ github.sha }}

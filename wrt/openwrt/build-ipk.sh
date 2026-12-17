@@ -159,10 +159,11 @@ fi
 [ -f "$APP_SRC/wb_proxy.py" ] || {
 	echo "错误: $APP_SRC 里没有 wb_proxy.py（--app-src 应指向含 wb_*.py 的仓库根）" >&2; exit 1; }
 [ -f "$APP_SRC/dashboard.html" ] || { echo "错误: $APP_SRC 里没有 dashboard.html" >&2; exit 1; }
-DETECTED_VER="$(sed -n 's/.*server_version = "wb-proxy\/\([0-9.]*\)".*/\1/p' "$APP_SRC/wb_proxy.py" | head -n1)"
+DETECTED_VER="$(tr -d ' \n' < "$APP_SRC/VERSION" 2>/dev/null || true)"
+[ -n "$DETECTED_VER" ] || DETECTED_VER="$(sed -n 's/.*FALLBACK_VERSION = "\([0-9.]*\)".*/\1/p' "$APP_SRC/wb_version.py" | head -n1)"
 MAKE_VER="$(mk_var "$REPO/openwrt/workbuddy2api/Makefile" PKG_VERSION)"
 [ -n "$DETECTED_VER" ] || {
-	echo "错误: 从 $APP_SRC/wb_proxy.py 解析不出 server_version" >&2; exit 1; }
+	echo "错误: 从 $APP_SRC/VERSION 解析不出版本号" >&2; exit 1; }
 [ "$DETECTED_VER" = "$MAKE_VER" ] || {
 	echo "错误: 源码版本（$DETECTED_VER）与 Makefile PKG_VERSION（${MAKE_VER:-未知}）不一致。" >&2
 	echo "      升级时请把 wrt/openwrt/workbuddy2api/Makefile 的 PKG_VERSION 改成 $DETECTED_VER。" >&2

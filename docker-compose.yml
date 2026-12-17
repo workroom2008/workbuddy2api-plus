@@ -1,6 +1,11 @@
 # workbuddy2api-plus Docker Compose
 # 部署：docker compose up -d
-# 更新：docker compose pull && docker compose up -d
+# 手动更新：docker compose pull && docker compose up -d
+# 自动更新（默认关）：docker compose --profile autoupdate up -d
+#   会额外启动 Watchtower，只盯带 enable=true 标签的本容器，
+#   发现 :latest 新镜像后拉取并重建；更新前钩子先备份 settings.json。
+#   固定版本部署把 image 改成 :vX.Y.Z 即可，Watchtower 不会跨版本升级
+#   （它只跟随同一标签的新摘要）；回滚改回旧 :vX.Y.Z 再 up -d。
 # 与现用部署兼容：服务名、容器名、端口、环境变量、持久化挂载保持不变，
 # 从现用镜像切换时只需改 image 一行。
 services:
@@ -28,3 +33,21 @@ services:
       #   /vol1/1000/Docker/workbuddy2api/log:/app/usage
       - ./accounts:/app/accounts
       - ./usage:/app/usage
+    labels:
+      # Watchtower 自动更新（仅 --profile autoupdate 启动 Watchtower 时生效；
+      # 不启动它，本标签没有任何作用）。pre-update 钩子在重建前把配置
+      # 备份到 accounts/backups/，与面板自动安装的备份位置一致。
+      - "com.centurylinklabs.watchtower.enable=true"
+      - "com.centurylinklabs.watchtower.lifecycle.pre-update=sh -c 'mkdir -p /app/accounts/backups && cp /app/accounts/settings.json /app/accounts/backups/settings-$$(date +%Y%m%d%H%M%S).json'"
+
+  # 可选自动更新器：默认不启动（profile 隔离），显式开启才运行。
+  # 它需要 docker.sock（等同宿主机 root 权限），只给它 label-enable 模式，
+  # 只更新带 enable=true 标签的容器，不碰宿主机其它容器。
+  watchtower:
+    image: containrrr/watchtower:latest
+    container_name: workbuddy2api-watchtower
+    restart: unless-stopped
+    profiles: ["autoupdate"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: --label-enable --cleanup --interval 86400

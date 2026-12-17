@@ -684,8 +684,8 @@ class ReleaseWorkflowTests(unittest.TestCase):
         # cross-checks the OpenWrt Makefile, so a tag cannot ship a package
         # whose version disagrees with the code inside it.
         self.assertIn("github.ref_name", self.text)
-        self.assertIn("server_version", self.text)
-        self.assertIn('"version"', self.text)
+        self.assertIn("VERSION", self.text)
+        self.assertIn("FALLBACK_VERSION", self.text)
         self.assertIn("TAGVER", self.text)
         self.assertIn("wrt/openwrt/workbuddy2api/Makefile", self.text)
 

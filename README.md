@@ -39,6 +39,19 @@ Claude Code、NextChat 等客户端接入，附 Web 管理看板。
 - **媒体生成**：生图 / 改图、异步生视频任务与产物下载。
 - **多端部署**：Docker / NAS（群晖、飞牛）、Windows 便携版、OpenWrt。
 
+## 目录
+
+- [一、快速启动](#一快速启动)
+- [二、账号接入与 API Key 权限](#二账号接入与-api-key-权限)
+- [三、智能体接入](#三智能体接入)
+- [四、环境变量总表](#四环境变量总表)
+- [五、主要 API 端点](#五主要-api-端点)
+- [六、版本与自动更新](#六版本与自动更新)
+- [七、测试验证](#七测试验证)
+- [八、版本更新记录](#八版本更新记录)
+- [九、致谢](#九致谢)
+- [十、免责声明](#十免责声明)
+
 ## 与现用部署的兼容性
 
 本仓库与现用部署逐项兼容，**从现用镜像切换只需改 compose 的 `image` 一行**，
@@ -126,38 +139,210 @@ services:
   `sk-wb-plus-` + 32 位十六进制格式，一眼可辨是本项目生成的；
   已有旧格式 Key（裸十六进制、`wb-` 前缀等）继续兼容，不受影响。
 
-## 三、客户端接入配置
+## 三、智能体接入
 
-- **Base URL**：`http://127.0.0.1:8788/v1`（局域网换宿主机 IP）
-- **API Key**：看板「设置」中添加并绑定的 Key
-- **模型名称**：`/v1/models` 列出的模型 ID（如 `deepseek-v4.1-flash`）
+把本机或局域网里的 AI 客户端指向本网关，有三条路，按部署形态选：
+
+| 方式 | 适合场景 | 谁写配置 |
+|---|---|---|
+| 面板「智能体」页一键配置（本机模式） | 网关与客户端在同一台电脑，浏览器用 `127.0.0.1` 打开面板 | 网关进程直接写客户端配置 |
+| 远程模式下载一键脚本 | 网关在 NAS / 服务器，客户端在自己电脑 | 脚本在目标电脑上执行写入 |
+| Docker 挂载模式（`WB_AGENTS_HOME`） | 客户端也跑在宿主机上（如 NAS 的 DeepSeek Harness），其配置目录能挂进容器 | 网关进程写挂载进来的目录 |
+| 只调用不检测（环境变量） | 任意支持 OpenAI / Anthropic 兼容接口的程序、脚本、容器 | 不写配置，靠环境变量 |
+
+### 1. 面板智能体页一键配置
+
+面板左侧「智能体」页支持六个客户端：
+
+| 客户端 | 协议 | 写入的配置文件（相对用户 home） | 检测原理 |
+|---|---|---|---|
+| Claude Code | Anthropic | `.claude/settings.json`（`CLAUDE_CONFIG_DIR` 可改目录） | 配置目录/文件存在，或 PATH 里有 `claude` |
+| Codex CLI | OpenAI | `.codex/config.toml` + `.codex/auth.json`（`CODEX_HOME` 可改目录） | 同上（`codex`） |
+| OpenCode | OpenAI | `.config/opencode/opencode.json` | 同上（`opencode`） |
+| DeepSeek Harness（DSH） | OpenAI | `.dsh/profiles/<profile>/` 补丁层 + `.dsh/.credentials.yaml`，旧版 `.dsh/settings.yaml` 保留兼容 | `.dsh/` 目录或 `settings.yaml` 存在，或 PATH 里有 `dsh` |
+| Crush | OpenAI | `.config/crush/crush.json` | 配置目录/文件存在，或 PATH 里有 `crush` |
+| ZCode | OpenAI | `.zcode/v2/provider_config.json` | `.zcode/` 目录或该文件存在（配置前请先退出 ZCode，它运行中会回写该文件） |
+
+检测只看配置目录/文件是否存在与命令是否在 PATH，不启动客户端、不联网。
+面板上每个客户端会显示「已安装 / 未检测到 / 已配置」状态与配置文件路径。
+
+操作流程：
+
+1. 在「智能体」页选要配置的客户端；
+2. 选一把面板 API Key（没有就先去「设置 → API 与出口」新建；Key 可绑出口
+   与模型白名单，一键配置写入的就是这把 Key）；
+3. 选默认模型与要写入客户端的模型清单。模型清单来自「网关模型清单」的
+   勾选：从未保存过勾选时默认五模型 `deepseek-v4.1-flash`、
+   `deepseek-v4-pro`、`glm-5.4`、`glm-5.3-flash`、`hy4flash-free`
+   （顺序即默认顺序，第一个是默认模型）；已保存的勾选永远优先。
+   OpenCode / DSH / Crush / ZCode 会把清单（含上下文窗口、思考档位等
+   目录规格）写进自身配置，空清单会被拒绝；Claude Code / Codex 只写
+   默认模型与地址/Key。
+4. 点「一键配置」。网关地址按面板访问地址推导（本机模式为
+   `http://127.0.0.1:8788`），可在页面上改（例如填局域网地址
+   `http://<NAS地址>:8788`）。
+5. 重启对应客户端生效。
+
+**备份与还原**：每次写入前，网关把每个被改文件的原始字节备份到
+`accounts/` 下的智能体备份目录（按客户端分子目录，保留最近若干份），
+并记录写入后的文件指纹。面板上点「还原」即按备份逐字节恢复原配置
+（原本不存在的文件会被删除，空目录一并清理）；配置后手工改过文件，
+面板会标「外部已修改」，还原仍以备份为准。写入是原子替换
+（临时文件 + rename），且只改自己负责的键：JSON 深合并、YAML/TOML
+文本级 upsert，手写注释与排序保留。
+
+**远程模式（网关不在本机）**：面板检测到远程访问（非回环地址或容器
+形态）时不直接写配置，改为生成一键脚本：选好客户端 / Key / 模型后
+下载脚本（Windows `.bat`、macOS/Linux `.sh`），拷到目标电脑运行即可，
+脚本内含所选 Key，**请勿外传**。脚本本质是独立运行的 `wb_agents.py`
+配置器，也可以手动用：
 
 ```bash
-# Codex CLI / Responses API
-export OPENAI_BASE_URL="http://127.0.0.1:8788/v1"
-export OPENAI_API_KEY="你在看板设置中添加并绑定的API_Key"
-
-# Claude Code / Anthropic Messages（实验性，网关端需 WB_ENABLE_ANTHROPIC_MESSAGES=1）
-export ANTHROPIC_BASE_URL="http://127.0.0.1:8788"
-export ANTHROPIC_API_KEY="你在看板设置中添加并绑定的API_Key"
+python wb_agents.py list                 # 看本机装了哪些客户端
+python wb_agents.py apply --client codex \
+    --base-url http://<NAS地址>:8788/v1 --key <API_KEY>
+python wb_agents.py restore --client codex
 ```
 
-## 四、常用环境变量
+### 2. Docker 智能体检测（挂载模式）
+
+容器里默认看不到宿主机的客户端配置，面板处于远程模式。把宿主机的
+配置目录挂进容器并设 `WB_AGENTS_HOME`，面板即切换为挂载模式，可直接
+检测并写入这些目录——典型场景是 NAS 上同机运行的 DeepSeek Harness。
+
+`WB_AGENTS_HOME` 指向容器内的「假 home」：每个客户端的配置目录按
+相对 home 的路径挂到它下面：
+
+| 客户端 | 宿主机目录（示例） | 容器内挂载点 |
+|---|---|---|
+| Claude Code | `~/.claude` | `/agents-home/.claude` |
+| Codex CLI | `~/.codex` | `/agents-home/.codex` |
+| OpenCode | `~/.config/opencode` | `/agents-home/.config/opencode` |
+| DeepSeek Harness | `~/.dsh`（飞牛为 `/vol1/@appshare/Harness/.dsh`） | `/agents-home/.dsh` |
+| Crush | `~/.config/crush` | `/agents-home/.config/crush` |
+| ZCode | `~/.zcode` | `/agents-home/.zcode` |
+
+只挂你需要的客户端即可，没挂的会显示未检测到。完整 compose 示例
+（以 NAS DSH + Codex 为例）：
+
+```yaml
+services:
+  wb-proxy:
+    image: ghcr.io/workroom2008/workbuddy2api-plus:latest
+    container_name: workbuddy2api
+    restart: unless-stopped
+    ports:
+      - "8788:8788"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8788
+      - API_KEY=${API_KEY:-}
+      - TZ=Asia/Shanghai
+      # 挂载模式开关：指向容器内的假 home
+      - WB_AGENTS_HOME=/agents-home
+    volumes:
+      - ./accounts:/app/accounts
+      - ./usage:/app/usage
+      # 智能体配置目录：宿主机路径按你的实际位置改，容器内路径不要改
+      - /vol1/@appshare/Harness/.dsh:/agents-home/.dsh
+      - /home/<用户>/.codex:/agents-home/.codex
+```
+
+注意：
+
+- **挂载必须可写**（不要加 `:ro`），否则一键配置写入会失败。
+- 写入保留原文件属主与权限（原子替换后恢复 owner/mode），宿主机上
+  以原用户运行的客户端不会因文件变成 root 属主而读不了；但容器进程
+  需要对挂载目录有写权限（默认 root 运行没问题，设了 `PUID/PGID`
+  时保证该 uid 可写）。
+- 写完**重启对应客户端**生效（DSH 在飞牛控制台正规重启，不要手动
+  kill 子进程）。
+- 网关地址不要填容器内地址：客户端在宿主机上运行，地址应填宿主机
+  能访问的 `http://<NAS地址>:8788`（面板会按访问地址推导，可改）。
+- 不设 `WB_AGENTS_HOME` 时行为不变：远程只生成一键脚本。
+
+### 3. 只调用不检测：环境变量接入
+
+任何支持 OpenAI / Anthropic 兼容接口的程序，不需要一键配置，
+给它两个环境变量即可。Base URL 带不带 `/v1` 看协议：
+
+```bash
+# OpenAI 兼容（Codex、OpenCode、Crush、DSH、各类 SDK/脚本）
+export OPENAI_BASE_URL="http://<NAS地址>:8788/v1"
+export OPENAI_API_KEY="<API_KEY>"
+
+# Anthropic 兼容（Claude Code 等；网关端需开启实验性转换：
+# 设置页打开，或环境变量 WB_ENABLE_ANTHROPIC_MESSAGES=1）
+export ANTHROPIC_BASE_URL="http://<NAS地址>:8788"
+export ANTHROPIC_API_KEY="<API_KEY>"
+```
+
+地址怎么写，取决于调用方在哪：
+
+| 调用方位置 | Base URL 写法 | 说明 |
+|---|---|---|
+| 与网关同一台电脑（非容器） | `http://127.0.0.1:8788/v1` | 回环即可 |
+| 局域网另一台设备 | `http://<NAS地址>:8788/v1` | 用宿主机局域网 IP 或主机名 |
+| 另一个 Docker 容器（同一 compose 网络） | `http://wb-proxy:8788/v1` | 用服务名，不要用 `127.0.0.1`——容器里的 `127.0.0.1` 是它自己 |
+| 另一个 Docker 容器（不同网络） | `http://<NAS地址>:8788/v1` | 走宿主机映射端口；或把两个容器加入同一外部网络后用服务名 |
+| 网关容器自己内部调用 | `http://127.0.0.1:8788/v1` | 仅限容器内进程 |
+
+模型 id 用 `/v1/models` 列出的小写 id 原样填写（如
+`deepseek-v4.1-flash`），显示名（DeepSeek-V4.1-Flash 等）只是面板
+展示，不能当 id 用。默认五模型见上文第 1 节；Key 绑了模型白名单时，
+只能调用白名单内的模型。先用一条命令验通：
+
+```bash
+curl http://<NAS地址>:8788/v1/models -H "Authorization: Bearer <API_KEY>"
+```
+
+## 四、环境变量总表
+
+下表只列常用变量，默认值以代码为准；未列出的内部调优变量
+（`WB_*` 前缀的缓存/池/探针参数）不建议改。面板里能改的设置
+（Key、出口、限额等）优先在面板改，不必用环境变量。
+
+### 网关与面板
 
 | 环境变量 | 默认值 | 说明 |
 |---|---|---|
-| `HOST` | `0.0.0.0` | 监听地址 |
+| `HOST` | `0.0.0.0`（镜像内） | 监听地址 |
 | `PORT` | `8788` | 网关监听端口 |
-| `API_KEY` | 自动生成 | 初始 API Key，自动生成格式为 `sk-wb-plus-` + 32 位十六进制（共 43 字符）；看板配置多 Key 后优先由看板管理 |
-| `TZ` | `Asia/Shanghai` | 时区 |
-| `WB_DEPLOY_MODE` | `lan` | 部署模式：`lan` / `local` / `public` |
-| `WB_MAX_PAYLOAD_BYTES` | `16777216` | 单请求体上限（字节，1–256 MB） |
-| `WB_ENABLE_ANTHROPIC_MESSAGES` | `0` | 开启实验性 Anthropic Messages 转换 |
-| `WB_BACKGROUND_MODEL_TARGET` | 留空 | 后台模型别名改写目标 |
+| `API_KEY` | 自动生成 | 初始 API Key，自动生成格式为 `sk-wb-plus-` + 32 位十六进制（共 43 字符）；看板配置多 Key 后优先由看板管理。别名 `WB_PROXY_KEY` / `WB_PROXY_API_KEY` |
+| `TZ` | `Asia/Shanghai`（镜像内） | 时区 |
+| `ACCOUNTS_DIR` | `./accounts` | 账号与设置目录（容器内 `/app/accounts`） |
+| `WB_PROXY_USAGE_DIR` | `./usage` | 用量日志目录（容器内 `/app/usage`） |
+| `WB_PROXY_CATALOG_DIR` | 用量目录下 | 模型目录缓存目录 |
+| `WB_PROXY_DEFAULT_REALM` | `intl` | 默认出口：`intl` 国际版 / `cn` 国内版 |
+| `WB_ENABLE_ANTHROPIC_MESSAGES` | 关 | `=1` 开启实验性 Anthropic Messages 转换（Claude Code 接入需要） |
+| `WB_MAX_PAYLOAD_BYTES` | `16777216` | 单请求体上限（字节） |
+| `WB_TRUSTED_PROXIES` | 留空 | 可信反向代理 IP/CIDR（逗号分隔），设了才采信转发头 |
+| `PUID` / `PGID` | `0` / `0` | compose 里容器运行用户（镜像本身不读这两个变量） |
+
+### 智能体与更新
+
+| 环境变量 | 默认值 | 说明 |
+|---|---|---|
+| `WB_AGENTS_HOME` | 留空（关） | 智能体挂载模式：指向挂进容器的目标配置 home，见「三、智能体接入」第 2 节 |
+| `CODEX_HOME` | `~/.codex` | Codex 配置目录（检测与写入都认） |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude Code 配置目录（检测认） |
+| `WB_VERSION` | 读 `VERSION` 文件 | 构建注入的版本号（镜像构建时写入，一般不要手设） |
+| `WB_BUILD_SHA` | 留空 | 构建注入的提交哈希（面板与 `/health` 显示短 SHA） |
+| `WB_UPDATE_REPO` | `workroom2008/workbuddy2api-plus` | 检查更新的 GitHub 仓库（`owner/repo` 形状） |
+| `WB_UPDATE_INSTALL_ENABLED` | 关 | `=1` 且 systemd 更新单元已安装时，面板才允许排队安装更新 |
+| `WB_UPDATE_REQUEST_DIR` | `/run/workbuddy2api-hub-updater` | 更新请求/状态桥目录（systemd 执行器） |
+| `GITHUB_TOKEN` | 留空 | 可选：更新检查走 GitHub API 时的凭据，提高匿名配额；只读环境不落盘 |
+
+### 媒体与出站（节选）
+
+| 环境变量 | 默认值 | 说明 |
+|---|---|---|
+| `WB_MEDIA_DIR` | 代码目录下 `media/` | 媒体任务产物目录 |
+| `WB_MEDIA_SLOTS` | `4` | 媒体并发槽位 |
 | `WB_CA_BUNDLE` | 留空 | 自签根证书路径 |
 | `WB_CN_CHAT_UPSTREAM` | 官方默认 | 国内版出站代理地址 |
-| `WB_UPDATE_REPO` | `workroom2008/workbuddy2api-plus` | 检查更新的 GitHub 仓库 |
-| `WB_AGENTS_HOME` | 留空（关） | 智能体挂载模式：指向挂进容器的目标配置 home（目录下含 `.dsh/` 等），开启后面板可直写该目录（保留属主与权限）；不设则远程只生成一键脚本 |
+| `WB_INTL_MODEL_ALIAS` | 开 | `=0` 关闭国际版 DeepSeek 出站别名映射 |
+| `WB_BACKGROUND_MODEL_TARGET` | 留空 | 后台模型别名改写目标 |
 
 ## 五、主要 API 端点
 
@@ -173,22 +358,100 @@ export ANTHROPIC_API_KEY="你在看板设置中添加并绑定的API_Key"
 | 健康检查 | `GET` | `/health` | 运行状态与可用账号数 |
 | Web 看板 | `GET` | `/` | 管理面板 |
 
-## 六、测试验证
+## 六、版本与自动更新
+
+### 版本号规则
+
+- 语义化版本 `vX.Y.Z`：不兼容变更升 X，新功能升 Y，修复升 Z。
+- 仓库根目录 `VERSION` 文件是**单一事实源**（当前 `2.1.0`）；发版先改它，
+  再打同名标签 `v2.1.0`，CI 校验标签、`VERSION`、OpenWrt `PKG_VERSION`
+  三者一致才出包。此前 `2.0.1` 是写死在代码里的内部版本号，`v2.1.0`
+  是首个正式标签，保证旧部署的更新检查能看到新版。
+- 镜像标签：正式标签构建同时推 `:vX.Y.Z` 与 `:latest` 双标签，
+  main 构建推 `:latest` 与 `:sha-<短哈希>`。固定 `:vX.Y.Z` 部署不会
+  被自动更新跨版本带走，回滚就是改回旧标签再 `up -d`。
+- 构建注入：镜像带 OCI label（`org.opencontainers.image.version` /
+  `.revision`）与环境变量 `WB_VERSION` / `WB_BUILD_SHA`。
+- **在哪看当前版本**：面板侧栏品牌下与设置「更新 / 运行信息」显示
+  `vX.Y.Z · 短SHA`；`GET /health` 返回 `version` 与 `build_sha`；
+  启动日志第一行也打印版本。
+
+### 自动检查与提醒（默认关）
+
+设置「日志与系统 → 更新」里：
+
+- **每天自动检查更新**（默认关）：开启后最多每 24 小时查一次 GitHub
+  Release（仓库由 `WB_UPDATE_REPO` 指定），发现新版在面板顶部横幅
+  醒目提醒，附更新说明链接；也可以随时点「立即检查更新」。
+- **发现新版自动安装**（默认关）：开启后，自动检查发现新版会先把
+  `settings.json` 备份到 `accounts/backups/`，再排队安装并短暂重启
+  网关。仅对已配置安装执行器的部署生效（systemd 更新服务 / 外部
+  执行器 / Windows 便携版，安装与回退沿用既有机制：更新前保留旧版
+  程序文件备份，失败自动回滚，也可手动回退）。
+- 两个开关互相独立：只开检查不开自动安装，就是「提醒但不自动装」。
+
+### Docker 自动更新（Watchtower，默认关）
+
+Docker 部署选 Watchtower 而不是面板内一键重建，理由：面板进程就在
+要被重建的容器里面，自己停自己、再拉起新容器需要额外的外部编排者；
+给面板挂 `docker.sock` 等于把宿主机 root 权限交给网关进程，风险与
+收益不成比例。Watchtower 是成熟的外部编排者，label 模式下只动带
+标签的本容器。
+
+仓库 `docker-compose.yml` 已带好配置，默认不启动，显式开启：
+
+```bash
+docker compose --profile autoupdate up -d   # 额外启动 Watchtower
+docker compose --profile autoupdate down    # 关闭自动更新（网关不受影响）
+```
+
+行为：Watchtower 每 24 小时检查一次 `:latest` 是否有新摘要，有则
+先跑 pre-update 钩子把 `settings.json` 备份到 `accounts/backups/`，
+再拉新镜像、按原 compose 配置重建容器（挂载与环境变量原样保留），
+旧镜像自动清理（`--cleanup`）。注意：
+
+- Watchtower 需要挂 `docker.sock`，这等同宿主机 root 权限，只在
+  你信任该镜像来源时开启；它以 `--label-enable` 运行，只更新带
+  `com.centurylinklabs.watchtower.enable=true` 标签的容器。
+- 它跟随的是标签摘要：`:latest` 会自动升到最新正式版；想锁定版本
+  就把 `image` 改成 `:vX.Y.Z`，它只会跟随该标签的重建摘要。
+- Watchtower 本身没有回滚：出问题时把 `image` 改回上一个
+  `:vX.Y.Z` 标签 `docker compose up -d` 即可，账号与用量在挂载
+  目录里不受影响；配置备份在 `accounts/backups/`。
+- NAS 上不想开自动更新时什么都不用做：不加 `--profile autoupdate`
+  就与从前完全一致，手动 `docker compose pull && docker compose up -d`
+  更新。
+
+## 七、测试验证
 
 ```bash
 python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 275 个套件：209 个 Python + 66 个 JS；JS 需要 PATH 上有 `node`。
+- 277 个套件：210 个 Python + 67 个 JS；JS 需要 PATH 上有 `node`。
 - CI（`.github/workflows/tests.yml`）跑同一条命令：Ubuntu Python 3.9 / 3.12
   与 Windows Python 3.12；推送 `v*` tag 时额外断言 tag == 源码版本。
 - Docker 镜像由 `.github/workflows/docker-build-main.yml` 在 push main /
-  打 tag 时自动构建推送 GHCR（`latest`、`sha-*`、tag 三种标签）。
+  打 tag 时自动构建推送 GHCR（正式 tag 同时推 `:vX.Y.Z` 与 `:latest`，
+  main 推 `:latest` 与 `:sha-*`），并注入版本与构建 SHA。
 
-## 七、版本更新记录
+## 八、版本更新记录
 
-### Unreleased
+### v2.1.0
+
+- **用量页整页数据管道修复**：`drawSpark` 误引用未定义的 `root`，
+  每轮渲染抛错连带「用量明细 / 最近请求」永远加载中、计数全 0；
+  现逐模块隔离，失败落错误态 + 重试，空数据显暂无记录，轮询读
+  45 秒超时落定；经典布局分布/每日/额度补齐管道。
+- **版本号与自动更新**：`VERSION` 单一事实源（首个正式标签
+  v2.1.0），镜像双标签 + OCI label + 构建 SHA 注入，面板与
+  `/health` 显示版本；自动检查新版横幅提醒，自动安装开关默认关，
+  Docker 提供 Watchtower 可选自动更新。详见「六、版本与自动更新」。
+- **README 智能体接入章节**：一键配置六客户端、Docker
+  `WB_AGENTS_HOME` 挂载表与完整 compose 示例、环境变量接入写法、
+  环境变量总表。详见「三、智能体接入」。
+
 
 - **面板 v5 排版精简（真机截图反馈）**：接入方式回到设置「API 与出口」
   子页右列（左 API Key 紧凑列表行、右 Base URL / 四条端点 / cURL /
@@ -259,7 +522,7 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 历史变更见 [docs/CHANGELOG.md](docs/CHANGELOG.md)；后续可借鉴思路见
 [docs/ROADMAP.md](docs/ROADMAP.md)（待评估，未实现）。
 
-## 八、致谢
+## 九、致谢
 
 - **[Sliverkiss/workbuddy2api](https://github.com/Sliverkiss/workbuddy2api)**：
   原始项目，成长任务逆向、设备指纹派生、调度器与 `reasoning_content`
@@ -271,7 +534,7 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
   面板默认主题为深色 Liquid Glass 液态玻璃（半透明材质、边缘高光、
   蓝青渐变），浅色同为液态玻璃，可在主题菜单切换回既有风格。
 
-## 九、免责声明
+## 十、免责声明
 
 本项目仅用于协议学习与个人开发测试，不提供任何商业服务或可用性担保。
 因使用非官方客户端产生的账号风控、限制或封禁由使用者自行承担，

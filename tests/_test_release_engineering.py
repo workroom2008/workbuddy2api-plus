@@ -21,12 +21,19 @@ def read(*parts):
 
 class VersionStringTests(unittest.TestCase):
     def test_source_version_strings_agree(self):
-        src = read("wb_proxy.py")
-        overview = re.search(r'"version"\s*:\s*"([^"]+)"', src)
-        server = re.search(r'server_version\s*=\s*"wb-proxy/([^"]+)"', src)
-        self.assertIsNotNone(overview, "overview version string not found")
-        self.assertIsNotNone(server, "server header version string not found")
-        self.assertEqual(overview.group(1), server.group(1))
+        # VERSION 文件是单一事实源；wb_version 回退字面量与 OpenWrt
+        # Makefile 的 PKG_VERSION 必须与它一致。
+        version = read("VERSION").strip()
+        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
+        fallback = re.search(r'FALLBACK_VERSION\s*=\s*"([^"]+)"',
+                             read("wb_version.py"))
+        self.assertIsNotNone(fallback, "wb_version fallback not found")
+        self.assertEqual(fallback.group(1), version)
+        pkg = re.search(r"^PKG_VERSION:=(\S+)",
+                        read("wrt", "openwrt", "workbuddy2api", "Makefile"),
+                        re.M)
+        self.assertIsNotNone(pkg, "PKG_VERSION not found")
+        self.assertEqual(pkg.group(1), version)
 
 
 class WorkflowTests(unittest.TestCase):
@@ -36,10 +43,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("version-assert", text)
         self.assertIn("refs/tags/v", text)
         self.assertIn("GITHUB_REF_NAME", text)
-        self.assertIn("server_version", text)
-        # The workflow's extraction must see the same two strings the source
-        # test pins, otherwise a passing CI would mean nothing.
-        self.assertIn('"version"', text)
+        self.assertIn("VERSION", text)
+        # The workflow's extraction must see the same source of truth the
+        # source test pins, otherwise a passing CI would mean nothing.
+        self.assertIn("FALLBACK_VERSION", text)
 
     def test_release_checksums_workflow_hashes_every_asset(self):
         text = read(".github", "workflows", "release-checksums.yml")

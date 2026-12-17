@@ -1,9 +1,11 @@
 name: Build and publish Docker image
 
 # push main / 打 v* tag 时自动构建镜像并推送到 GHCR：
-#   ghcr.io/workroom2008/workbuddy2api-plus:latest   （main）
+#   ghcr.io/workroom2008/workbuddy2api-plus:latest   （main 与正式 tag 都更新）
 #   ghcr.io/workroom2008/workbuddy2api-plus:sha-<短哈希>
-#   ghcr.io/workroom2008/workbuddy2api-plus:vX.Y.Z   （tag）
+#   ghcr.io/workroom2008/workbuddy2api-plus:vX.Y.Z   （tag，与 latest 双标签）
+# 版本号单一事实源是仓库根 VERSION 文件；构建时注入 WB_VERSION /
+# WB_BUILD_SHA（镜像 ENV + OCI label），面板与 /health 据此辨别版本。
 on:
   push:
     branches: [ main ]
@@ -34,13 +36,17 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Read VERSION
+        id: ver
+        run: echo "version=$(tr -d ' \n' < VERSION)" >> "$GITHUB_OUTPUT"
+
       - name: Docker metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-')) }}
             type=sha,prefix=sha-
             type=ref,event=tag
 
@@ -52,5 +58,8 @@ jobs:
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            WB_VERSION=${{ steps.ver.outputs.version }}
+            WB_BUILD_SHA=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

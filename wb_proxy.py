@@ -90,6 +90,7 @@ import wb_modelsdev
 import wb_probes
 import wb_updates
 import wb_update_request
+import wb_version
 IS_WINDOWS = os.name == "nt"
 
 # ---- 一键配置客户端（wb_agents）的可用性判定（issue #246）----
@@ -11447,6 +11448,7 @@ def runtime_settings_view():
         "key_before_hidden": wb_settings.key_before_hidden(ACCOUNTS_DIR),
         "hidden_pages": wb_settings.hidden_pages(ACCOUNTS_DIR),
         "update_check_enabled": wb_settings.update_check_enabled(ACCOUNTS_DIR),
+        "update_auto_install_enabled": wb_settings.update_auto_install_enabled(ACCOUNTS_DIR),
         "update_check_proxy_slot": wb_settings.update_check_proxy_slot(ACCOUNTS_DIR),
         "update_check_proxy_slots": [
             {
@@ -11472,7 +11474,11 @@ def runtime_settings_view():
         "accounts_dir": ACCOUNTS_DIR,
         "usage_dir": USAGE_DIR,
         "settings_file": wb_settings.settings_path(ACCOUNTS_DIR),
-        "version": "2.0.1",
+        # 版本单一事实源在 VERSION 文件（wb_version 读取）；build_sha 是
+        # 镜像构建注入的提交短哈希，本地运行为空串。
+        "version": wb_version.current_version(),
+        "build_sha": wb_version.build_sha(),
+        "version_display": wb_version.display_version(),
     }
 def current_account():
     """Account used for display purposes (health / usage summaries)."""
@@ -20340,7 +20346,8 @@ class Handler(BaseHTTPRequestHandler):
             super().finish()
         except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
             pass
-    server_version = "wb-proxy/2.0.1"
+    # 版本来自 VERSION 文件（wb_version 单一事实源），不再写死字面量。
+    server_version = "wb-proxy/" + wb_version.current_version()
     def log_message(self, fmt, *args):
         # 静默过滤前端看板高频定时心跳的正常 200 GET 请求（/logs、/usage、/accounts 轮询等）
         # 避免自增死循环刷屏与日志污染。遇 4xx/5xx 异常或所有非 GET 业务操作依然如实记录。
@@ -21193,6 +21200,10 @@ class Handler(BaseHTTPRequestHandler):
         crypto_ok, crypto_reason = wb_settings.check_pbkdf2_available()
         info = {
             "ok": True,
+            # 版本辨别：/health 是运维与自动更新探活的第一眼，版本号与
+            # 构建提交直接报出来（不含任何账号信息，未授权也可看）。
+            "version": wb_version.current_version(),
+            "build_sha": wb_version.build_sha(),
             # Report the realm actually in use; this used to be the
             # literal "intl" and drifted from the panel switch.
             "realm": CURRENT_REALM,
@@ -21610,6 +21621,9 @@ class Handler(BaseHTTPRequestHandler):
                 "msg": "更新检查未运行",
             }
         payload.update(wb_update_request.status())
+        payload["build_sha"] = wb_version.build_sha()
+        payload["version_display"] = wb_version.display_version()
+        payload["auto_install_enabled"] = wb_settings.update_auto_install_enabled(ACCOUNTS_DIR)
         return self._json(200, payload)
 
     def _get_update_backups(self):
@@ -23259,6 +23273,13 @@ class Handler(BaseHTTPRequestHandler):
             if UPDATES and raw:
                 # Turning it on should not wait out the rest of the poll sleep.
                 UPDATES.wake()
+        if "update_auto_install_enabled" in payload:
+            raw = payload.get("update_auto_install_enabled")
+            if not isinstance(raw, bool):
+                return self._error(400, "update_auto_install_enabled must be true or false",
+                                   "invalid_request_error")
+            wb_settings.set_update_auto_install_enabled(ACCOUNTS_DIR, raw)
+            reply["update_auto_install_enabled"] = raw
         if "update_check_proxy_slot" in payload:
             raw = payload.get("update_check_proxy_slot")
             if not isinstance(raw, str):
@@ -26310,13 +26331,12 @@ def _release_key_slot(key_entry):
 
 
 def running_version():
-    """The version this process reports, e.g. "1.6.19".
+    """The version this process reports, e.g. "2.1.0".
 
-    tests/_test_release_engineering.py pins the two version literals and asserts
-    they agree, so the update checker reads the running one from the handler
-    instead of becoming a third copy that could drift away from both.
+    Single source of truth is the VERSION file via wb_version; the handler's
+    server_version is derived from it at import time.
     """
-    return Handler.server_version.split("/", 1)[-1]
+    return wb_version.current_version()
 
 def main():
     args = _parse_cli_args()
@@ -26595,13 +26615,48 @@ def _bootstrap_runtime(args):
     CREDENTIAL_REFRESHER = wb_accounts.CredentialRefresher(POOL)
     CREDENTIAL_REFRESHER.start()
     global UPDATES
-    # Release discovery only: the checker asks GitHub what the newest stable
-    # release is and reports it. It never downloads, replaces or restarts
-    # anything, and with the daily switch off (the default) it sends nothing.
+    # Release discovery: the checker asks GitHub what the newest stable
+    # release is and reports it. With the daily switch off (the default) it
+    # sends nothing. Auto-install is a second, separate opt-in: only when
+    # the operator turned it on AND an install executor is configured does
+    # discovery queue an install (after backing up settings.json); Docker
+    # deployments use the Watchtower label route instead (README).
+    def _auto_install(status):
+        if not wb_settings.update_auto_install_enabled(ACCOUNTS_DIR):
+            return
+        if not wb_update_request.install_enabled():
+            add_log_entry("[更新] 已开启自动安装，但未配置安装执行器，跳过",
+                          tag="update")
+            return
+        if not status.get("latest_tag") or not status.get("release_url"):
+            return
+        # 更新前备份配置：settings.json 带时间戳副本留在 accounts/backups/。
+        try:
+            import shutil as _shutil
+            import time as _time
+            backup_dir = os.path.join(ACCOUNTS_DIR, "backups")
+            os.makedirs(backup_dir, exist_ok=True)
+            stamp = _time.strftime("%Y%m%d%H%M%S")
+            _shutil.copy2(wb_settings.settings_path(ACCOUNTS_DIR),
+                          os.path.join(backup_dir,
+                                       "settings-%s.json" % stamp))
+        except Exception as exc:
+            add_log_entry("[更新] 自动安装前备份配置失败，取消自动安装：%s" % exc,
+                          tag="update")
+            return
+        lan = args.host not in ("127.0.0.1", "::1", "localhost")
+        queued = wb_update_request.request_install(
+            status["latest_tag"], status["current_version"],
+            port=args.port, lan=lan,
+            repo=wb_updates.configured_repository())
+        add_log_entry("[更新] 已自动排队安装 %s" % status["latest_tag"],
+                      tag="update")
+        return queued
     UPDATES = wb_updates.UpdateChecker(
         current_version=running_version(),
         settings_dir=ACCOUNTS_DIR,
         log=lambda msg: add_log_entry("[更新] %s" % msg, tag="update"),
+        on_update_available=_auto_install,
     )
     UPDATES.start()
     return api_key_generated
@@ -26750,6 +26805,7 @@ def _serve_forever(args):
         _key_state = ("on (%d key(s) from the panel)" % len(_panel_keys)) if _panel_keys else "on (--api-key)"
     else:
         _key_state = "off"
+    log(f"version    : {wb_version.display_version()}")
     log(f"listening  : http://{args.host}:{args.port}/v1  (api key: {_key_state})")
     log(f"dashboard  : http://{args.host}:{args.port}/")
     # Keep the handler referenced for the process lifetime: SetConsoleCtrlHandler

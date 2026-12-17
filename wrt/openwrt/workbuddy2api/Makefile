@@ -13,14 +13,14 @@
 # 上游源码（wb_*.py + dashboard.html）不在这里下载：build-apk.sh 会先把它
 # 放进 files/usr/lib/workbuddy2api/，Build/Prepare 只做拷贝。
 #
-# PKG_VERSION 与 wb_proxy.py 的 server_version 必须一致：build-apk.sh /
+# PKG_VERSION 与仓库根 VERSION 文件必须一致：build-apk.sh /
 # build-ipk.sh 会在打包前比对，release 工作流的 version job 也会比对，
 # 对不上就拒绝出包（宁可不发，也不发一个版本号不对的包）。
 #
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=workbuddy2api
-PKG_VERSION:=2.0.1
+PKG_VERSION:=2.1.0
 PKG_RELEASE:=1
 
 PKG_LICENSE:=MIT

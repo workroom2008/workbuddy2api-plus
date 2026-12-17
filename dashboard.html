@@ -325,6 +325,11 @@ table.account-cards td[data-label="账号"] .cool-pill{display:block;width:100%;
   table.account-cards .credit-stack{width:100%;align-items:flex-start}
 }
 .empty{color:var(--dim);text-align:center;padding:28px 0;font-size:13px}
+/* 模块级错误态（用量页各模块 + 全站「加载中…」占位统一）：失败必须落到
+   明确文案 + 重试按钮，禁止永远停在加载中。克制灰阶，只借 --bad 点名。 */
+.wb-mod-error{display:flex;align-items:center;justify-content:center;gap:10px;
+  padding:22px 10px;text-align:center;color:var(--bad);font-size:12.5px;flex-wrap:wrap}
+.wb-mod-error .wb-mod-error-msg{color:var(--dim)}
 /* 价格悬停气泡：自绘，才能对齐单价并截图验收；pointer-events:none 让它不会
    抢走鼠标、把 hover 打断。 */
 .cost-cell{cursor:help}
@@ -2411,6 +2416,9 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '剩余积分 ·': 'Credits left ·',
     '剩余额度最大': 'Most quota left',
     '加载中...': 'Loading...',
+    '加载失败': 'Failed to load',
+    '重试': 'Retry',
+    '请求超时': 'Request timed out',
     '加载更多': 'Load more',
     '勾选要导入为槽位的出口：': 'Tick the exits to import as slots:',
     '匹配来源：': 'Match source:',
@@ -3734,6 +3742,9 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "刷新间隔（分钟）": "重新整理間隔（分鐘）",
     "剥掉的后缀：": "剝掉的字尾：",
     "加载中...": "載入中...",
+    "加载失败": "載入失敗",
+    "重试": "重試",
+    "请求超时": "請求逾時",
     "勾选要导入为槽位的出口：": "勾選要匯入為槽位的出口：",
     "取价输入 = 内置目录": "取價輸入 = 內建目錄",
     "变体后缀继承": "變體字尾繼承",
@@ -6377,7 +6388,7 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
 <header>
   <div class="header-left" style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
 
-    <h1 id="classicTitle"><span class="dot" id="statusDot"></span>WorkBuddy 网关</h1>
+    <h1 id="classicTitle"><span class="dot" id="statusDot"></span>WorkBuddy 网关 <span id="classicVersion" style="font-size:12px;color:var(--dim);font-weight:400"></span></h1>
     <button type="button" class="console-mobile-menu" id="btnConsoleNav" onclick="toggleConsoleNav()" aria-label="打开功能导航" aria-controls="consoleSidebar" aria-expanded="false">☰</button>
     <div class="console-product">
       <span class="console-mark" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -6496,11 +6507,25 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
     </div>
   </div>
 </div>
+<!-- 新版提醒横幅：自动检查（或手动检查）发现新版时由 applyUpdateStatus 点亮；
+     未登录时不显示（loadUpdateStatus 只在登录后调用，登出时 clearPanelData 隐藏）。 -->
+<div id="updateBanner" hidden role="alert"
+     style="position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:590;
+            align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;
+            max-width:min(92vw,720px);padding:10px 16px;border-radius:10px;
+            background:var(--panel);border:1px solid var(--accent2);color:var(--fg);
+            box-shadow:var(--shadow-md);font-size:13px">
+  <span id="updateBannerText">发现新版本</span>
+  <a id="updateBannerLink" href="#" target="_blank" rel="noopener noreferrer"
+     style="color:var(--accent2)">更新说明</a>
+  <button type="button" class="sec mini" onclick="gotoUpdateSettings()">去更新</button>
+  <button type="button" class="sec mini" onclick="dismissUpdateBanner()">稍后</button>
+</div>
 <div id="nextShell">
   <aside id="nextSidebar" aria-label="主导航">
     <div class="next-brand">
       <div class="next-brand-mark">W</div>
-      <div class="next-brand-text"><b>WorkBuddy</b><span>gateway console</span></div>
+      <div class="next-brand-text"><b>WorkBuddy</b><span>gateway console · <span id="nextBrandVersion">-</span></span></div>
     </div>
     <div class="next-nav-label">工作台</div>
     <nav class="next-nav" id="nextNav">
@@ -8464,7 +8489,14 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
           每天自动检查更新
         </label>
         <div style="font-size:12px;color:var(--dim);margin-top:4px">
-          默认关闭。开启后最多每 24 小时自动检查一次；安装仍需手动点击。
+          默认关闭。开启后最多每 24 小时自动检查一次；发现新版会在面板顶部提醒。
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin-top:12px">
+          <input id="setUpdateAutoInstall" type="checkbox" style="width:16px;height:16px">
+          发现新版自动安装
+        </label>
+        <div style="font-size:12px;color:var(--dim);margin-top:4px">
+          默认关闭。开启后，自动检查发现新版会先备份配置（accounts/backups/），再排队安装并短暂重启网关。仅对已配置安装执行器的部署生效（systemd / 外部执行器 / 便携版）；Docker 部署请用 compose 的 Watchtower 自动更新（--profile autoupdate，见 README）。
         </div>
         <div style="margin-top:10px">
           <button onclick="saveUpdateCheckEnabled(this)">保存</button>
@@ -11058,11 +11090,31 @@ async function getJSON(url, opts){
   const key = cache + ' ' + url;
   const hit = GETJSON_INFLIGHT.get(key);
   if(hit && (Date.now() - hit.at) < GETJSON_STALE_MS) return hit.p;
+  // 挂死保护的第二道：轮询读（revalidate 档）默认 45 秒超时。服务端聚合
+  // 冷窗口要十几秒，45 秒留足余量；但网络/服务端真僵住时 fetch 永远不
+  // 落定，模块就永远停在「加载中…」——超时后落定为失败，错误态 + 重试
+  // 接管，单飞登记项也随 finally 摘掉，重试不会陪死请求一起等。
+  // opts.timeoutMs 可覆盖（0 = 不超时）；非轮询读默认不超时，语义不变。
+  const timeoutMs = (opts && opts.timeoutMs != null)
+    ? opts.timeoutMs : ((opts && opts.revalidate) ? 45000 : 0);
   const run = async () => {
-    const r = await fetch(url, {cache: cache, headers: authHeaders()});
-    if(r.status === 401 || r.status === 403){ panelSessionLost(); throw new Error('unauthorized'); }
-    if(!r.ok) throw new Error(r.status);
-    return r.json();
+    let ctrl = null, timer = 0;
+    if(timeoutMs && typeof AbortController !== 'undefined'){
+      ctrl = new AbortController();
+      timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    }
+    try {
+      const r = await fetch(url, {cache: cache, headers: authHeaders(),
+                                  signal: ctrl ? ctrl.signal : undefined});
+      if(r.status === 401 || r.status === 403){ panelSessionLost(); throw new Error('unauthorized'); }
+      if(!r.ok) throw new Error(r.status);
+      return r.json();
+    } catch(e) {
+      if(ctrl && ctrl.signal.aborted) throw new Error('请求超时');
+      throw e;
+    } finally {
+      if(timer) clearTimeout(timer);
+    }
   };
   // 落定即摘除；只摘自己那一份，别误删后来顶替的登记项（上面超时换新时会顶替）。
   const entry = {p: null, at: Date.now()};
@@ -11075,6 +11127,19 @@ async function getJSON(url, opts){
 // 只有真的会被轮询、且服务端确实发 ETag 的只读接口才用它；其余读取保持默认的
 // no-store，免得"顺手加上"之后把必须每次都新的响应也变成可缓存校验的。
 const POLL_READ = {revalidate: true};
+// 模块级错误态的统一长相：文案 + 重试按钮。retryCall 是全局函数的调用
+// 表达式（如 "loadBoardModules(true)"）；msg 只放状态码/超时这类短原因。
+// 用量页每个模块、全站每个「加载中…」占位失败时都落到这里，不许静默
+// 停在加载中（2026-12-17 用量页整页管道事故的教训）。
+function moduleErrorHtml(retryCall, msg){
+  return '<div class="wb-mod-error" role="alert"><span>加载失败'
+    + (msg ? '<span class="wb-mod-error-msg">（' + esc(msg) + '）</span>' : '')
+    + '</span><button type="button" class="sec mini" onclick="'
+    + retryCall + '">重试</button></div>';
+}
+function moduleErrorMsg(e){
+  return (e && e.message) ? String(e.message) : String(e || '');
+}
 async function postJSON(url, body){
   if(GATEWAY_DOWN) throw new Error('服务已关闭');
   const r = await fetch(url, {method:'POST', headers: authHeaders({'Content-Type':'application/json'}),
@@ -12179,8 +12244,8 @@ async function loadActivityBoard(showToast, more){
     renderActivityBoard(data);
     if(showToast) toast('签到记录已刷新', 'ok');
   } catch(e) {
-    if(box) box.innerHTML = '<div class="legend" style="margin:0"><span>读取签到记录失败: '
-      + esc(e && e.message ? e.message : e) + '</span></div>';
+    if(box) box.innerHTML = moduleErrorHtml('loadActivityBoard()',
+      '读取签到记录失败: ' + moduleErrorMsg(e));
     if(showToast) toast('读取签到记录失败: ' + (e && e.message ? e.message : e), 'bad');
   } finally {
     ACTIVITY_LOADING = false;
@@ -14271,6 +14336,8 @@ function clearPanelData(){
   });
   const bar = document.getElementById('boardCacheBar');
   if(bar) bar.style.width = '0';
+  const banner = document.getElementById('updateBanner');
+  if(banner){ banner.hidden = true; banner.style.display = 'none'; }
 }
 
 function panelNeedsLogin(){
@@ -14437,12 +14504,16 @@ async function startDashboard(){
   updateRecentLimitButtons();
   // The head script already resolved this before first paint; re-apply it
   // here so the data loaders for the active page actually run.
-  switchMainTab(MAIN_TABS.includes(window.__MAIN_TAB__)
-    ? window.__MAIN_TAB__
-    : (window.__NEXT_UI__ ? 'overview' : 'gateway'));
+  // 切页/接排序任何一步抛错都不许连带把下面的轮询定时器一起带走：
+  // 定时器没装上，整页就再也不会自己刷新，模块永远停在「加载中…」。
+  try {
+    switchMainTab(MAIN_TABS.includes(window.__MAIN_TAB__)
+      ? window.__MAIN_TAB__
+      : (window.__NEXT_UI__ ? 'overview' : 'gateway'));
+  } catch(e) { console.error('startDashboard switchMainTab failed:', e); }
   // 首屏把数据表接上排序：静态标记里就有的表不会被任何 loader 触发 render，
   // 轮询那条兜底要等 5 秒才轮到它。
-  applyAllTableSorts();
+  try { applyAllTableSorts(); } catch(e) { console.error(e); }
   // Polling only starts after the panel is unlocked, so a locked browser
   // never hammers the server with 401s.
   PANEL_TIMERS.forEach(t => clearInterval(t));
@@ -14462,6 +14533,9 @@ async function startDashboard(){
     // 账号轮询只在显示账号数据的页签上跑（见 accountsTabActive）。
     setInterval(() => { if(!document.hidden && accountsTabActive()) loadAccounts(true); }, 15000),
   ];
+  // 版本徽标 + 新版横幅：登录后立刻拉一次更新状态，不必等进设置页。
+  // 只读上次检查结论，不触发新的 GitHub 请求。
+  try { loadUpdateStatus(); } catch(e) { console.error(e); }
   if(!visHookInstalled){
     visHookInstalled = true;
     // 回到前台补一次：按当前所在页刷新，复用 refresh 自身的并发合并（撞上在飞
@@ -16160,7 +16234,15 @@ async function loadSettings(showToast){
     updateUI();
     const set = (id, value) => { const el = document.getElementById(id); if(el) el.textContent = value || '-'; };
     set('setProject', data.project);
-    set('setVersion', data.version);
+    set('setVersion', data.version_display || data.version);
+    const brandVer = document.getElementById('nextBrandVersion');
+    if(brandVer && (data.version_display || data.version)){
+      brandVer.textContent = data.version_display || ('v' + data.version);
+    }
+    const classicVer = document.getElementById('classicVersion');
+    if(classicVer && (data.version_display || data.version)){
+      classicVer.textContent = data.version_display || ('v' + data.version);
+    }
     set('setUpdateRepo', data.update_repository);
     set('setAccountsDir', data.accounts_dir);
     set('setUsageDir', data.usage_dir);
@@ -17517,6 +17599,37 @@ function applyUpdateStatus(data){
   }
   const enabled = document.getElementById('setUpdateCheckEnabled');
   if(enabled) enabled.checked = data.enabled === true;
+  const autoInstall = document.getElementById('setUpdateAutoInstall');
+  if(autoInstall) autoInstall.checked = data.auto_install_enabled === true;
+  // 当前版本带构建短 SHA 一起显示，一眼辨别跑的是哪一版。
+  if(data.version_display){
+    set('setUpdateCurrent', data.version_display);
+    const brand = document.getElementById('nextBrandVersion');
+    if(brand) brand.textContent = data.version_display;
+    const classic = document.getElementById('classicVersion');
+    if(classic) classic.textContent = data.version_display;
+  }
+  // 醒目提醒：有新版就点亮顶部横幅（本次会话内点过「稍后」的同一版本不再弹）。
+  const banner = document.getElementById('updateBanner');
+  if(banner){
+    const dismissed = window.__updateBannerDismissed || '';
+    if(data.update_available && data.latest_version
+        && dismissed !== data.latest_version){
+      const text = document.getElementById('updateBannerText');
+      if(text) text.textContent = '发现新版本 v' + data.latest_version
+        + '（当前 ' + (data.version_display || ('v' + (data.current_version || '?'))) + '）';
+      const link = document.getElementById('updateBannerLink');
+      if(link){
+        link.href = data.release_url || '#';
+        link.style.display = data.release_url ? '' : 'none';
+      }
+      banner.hidden = false;
+      banner.style.display = 'flex';
+    } else {
+      banner.hidden = true;
+      banner.style.display = 'none';
+    }
+  }
   const err = document.getElementById('setUpdateError');
   if(err) err.textContent = failure ? ('上次检查失败：' + failure) : '';
   const installation = data.installation || {};
@@ -17556,6 +17669,22 @@ function applyUpdateStatus(data){
     const hint = document.getElementById('setUpdateInstallHint');
     if(hint) hint.textContent = canInstall ? '发现新版本，点击“安装更新”开始安装。' : install.title;
   }
+}
+
+function dismissUpdateBanner(){
+  const banner = document.getElementById('updateBanner');
+  const text = document.getElementById('updateBannerText');
+  const m = text && /v(\d+\.\d+\.\d+)/.exec(text.textContent || '');
+  if(m) window.__updateBannerDismissed = m[1];
+  if(banner){ banner.hidden = true; banner.style.display = 'none'; }
+}
+function gotoUpdateSettings(){
+  dismissUpdateBanner();
+  switchMainTab('settings');
+  if(typeof window.nextSettingsGroup === 'function'){
+    window.nextSettingsGroup('system', null, {noScroll: true});
+  }
+  loadUpdateStatus();
 }
 
 async function loadUpdateStatus(){
@@ -17638,9 +17767,12 @@ async function pollUpdateInstall(){
 async function saveUpdateCheckEnabled(btn){
   const el = document.getElementById('setUpdateCheckEnabled');
   const value = !!(el && el.checked);
+  const autoEl = document.getElementById('setUpdateAutoInstall');
+  const autoValue = !!(autoEl && autoEl.checked);
   if(btn) btn.disabled = true;
   try {
-    await postJSON('/settings/save', {update_check_enabled: value});
+    await postJSON('/settings/save', {update_check_enabled: value,
+                                      update_auto_install_enabled: autoValue});
     toast(value ? '已启用：每天自动检查更新' : '已关闭：不再自动检查更新', 'ok');
     loadSettings();
   } catch(e) {
@@ -19072,15 +19204,22 @@ function switchMainTab(tab){
     // 每个页面各自按自己的区块重建侧栏；非当前页的区块变化在切过来时补上
     if(on) initPageNav(page);
   });
-  if(!window.__NEXT_UI__ && tab === 'gateway') applyConsoleView('overview');
-  if(tab === 'tasks'){ loadGrowthTasks(); }
-  if(tab === 'accounts' || (!_accountsSeparateTab && tab === 'gateway')){ loadActivityBoard(); }
-  if(window.__NEXT_UI__ && !_accountsSeparateTab && tab === 'overview'){ loadActivityBoard(); }
-  if(tab === 'analytics'){ loadAnalytics(); loadAnalyticsMatrix(); loadBoardExtras(); }
-  if(tab === 'settings'){ loadSettings(); loadProxySlots(); }
-  if(tab === 'agents'){ loadAgents(); }
-  if(tab === 'media'){ loadMediaPage(); }
-  if(tab === 'settings'){ renderConnectPage(); }
+  // 每个 loader 独立隔离：一个同步抛错不许挡住同页其余模块的取数
+  // （用量页曾因单个渲染函数抛错，整页后半截模块永远不加载）。
+  const safeLoad = fn => { try { fn(); } catch(e) { console.error(e); } };
+  if(!window.__NEXT_UI__ && tab === 'gateway') safeLoad(() => applyConsoleView('overview'));
+  if(tab === 'tasks'){ safeLoad(() => loadGrowthTasks()); }
+  if(tab === 'accounts' || (!_accountsSeparateTab && tab === 'gateway')){ safeLoad(() => loadActivityBoard()); }
+  if(window.__NEXT_UI__ && !_accountsSeparateTab && tab === 'overview'){ safeLoad(() => loadActivityBoard()); }
+  if(tab === 'analytics'){
+    safeLoad(() => loadAnalytics());
+    safeLoad(() => loadAnalyticsMatrix());
+    safeLoad(() => loadBoardExtras(true));
+  }
+  if(tab === 'settings'){ safeLoad(() => loadSettings()); safeLoad(() => loadProxySlots()); }
+  if(tab === 'agents'){ safeLoad(() => loadAgents()); }
+  if(tab === 'media'){ safeLoad(() => loadMediaPage()); }
+  if(tab === 'settings'){ safeLoad(() => renderConnectPage()); }
   if(tab === 'logs'){
     startLogPolling();
     fetchNewLogs(true);
@@ -19568,6 +19707,9 @@ async function fetchNewLogs(forceReset){
     if(statusEl) statusEl.textContent = '就绪 · ' + new Date().toLocaleTimeString();
   } catch(e) {
     if(statusEl) statusEl.textContent = '连接中断: ' + e.message;
+    // 首次拉取就失败时徽章不能永远停在「加载中...」。
+    const badge = document.getElementById('logStatsBadge');
+    if(badge && !logEntries.length) badge.textContent = '加载失败';
   } finally {
     logFetching = false;
   }
@@ -20260,22 +20402,38 @@ function renderPerfMatrix(usage, perf){
    本机既有接口 /usage/perf 与 /usage/timeseries，不造数：接口无数据时
    显示「—」，热力格为空态。 */
 let _boardExtraBusy = false;
-async function loadBoardExtras(){
+let _boardExtraLastAt = 0;
+async function loadBoardExtras(force){
   if(document.documentElement.classList.contains('wb-locked')) return;
   if(_boardExtraBusy || !document.getElementById('boardExtra')) return;
+  // 轮询每 5 秒进来一次，但本模块 30 秒刷一次就够（与分布/额度同节奏）；
+  // 切页与错误态重试传 force 立即刷。失败也记时刻，避免失败时每 5 秒
+  // 狂打接口——错误态上有重试按钮，轮询 30 秒后也会自己再试。
+  if(!force && Date.now() - _boardExtraLastAt < 30000) return;
+  _boardExtraLastAt = Date.now();
   _boardExtraBusy = true;
   try {
     const [perf, series] = await Promise.all([
       getJSON('/usage/perf?realm=all', POLL_READ).catch(() => null),
       getJSON('/usage/timeseries?realm=all&range=week', POLL_READ).catch(() => null),
     ]);
+    // 两条都失败 = 模块级错误态（文案 + 重试），不许留「—」装没事；
+    // 只失败一条时另一条照常画，失败那格单独标加载失败（见下面各 set）。
+    if(!perf && !series){
+      const hintEl = document.getElementById('boardExtraHint');
+      if(hintEl) hintEl.innerHTML = moduleErrorHtml('loadBoardExtras(true)');
+      const heatEl = document.getElementById('boardHeat');
+      if(heatEl) heatEl.innerHTML = moduleErrorHtml('loadBoardExtras(true)');
+      return;
+    }
     const fmtMs = v => (v == null || !isFinite(v)) ? '—' : (v >= 1000 ? (v/1000).toFixed(2) + 's' : Math.round(v) + 'ms');
     const ttft = (perf && perf.ttft_ms) || {};
     const set = (id, txt) => { const el = document.getElementById(id); if(el) el.textContent = txt; };
     set('boardTtftP50', fmtMs(ttft.p50));
     set('boardTtftP90', fmtMs(ttft.p90));
     set('boardTtftP99', fmtMs(ttft.p99));
-    set('boardTtftSub', ttft.samples ? (ttft.samples + ' 样本') : '暂无数据');
+    set('boardTtftSub', !perf ? '加载失败'
+      : (ttft.samples ? (ttft.samples + ' 样本') : '暂无数据'));
     let cache = perf && perf.cache_hit_pct;
     if(cache == null && series && series.series){
       const cutoff = Date.now() / 1000 - 86400;
@@ -20286,10 +20444,13 @@ async function loadBoardExtras(){
     set('boardCache24', (cache == null || !isFinite(cache)) ? '—' : Number(cache).toFixed(1) + '%');
     const bar = document.getElementById('boardCacheBar');
     if(bar) bar.style.width = (cache == null || !isFinite(cache)) ? '0%' : Math.max(0, Math.min(100, cache)) + '%';
-    set('boardCacheSub', perf && perf.sampled ? (perf.sampled + ' 样本') : '暂无数据');
-    set('boardExtraHint', perf && perf.success_rate_pct != null ? ('成功率 ' + Number(perf.success_rate_pct).toFixed(1) + '%') : '—');
+    set('boardCacheSub', !perf ? '加载失败'
+      : (perf.sampled ? (perf.sampled + ' 样本') : '暂无数据'));
+    set('boardExtraHint', perf && perf.success_rate_pct != null ? ('成功率 ' + Number(perf.success_rate_pct).toFixed(1) + '%') : (!perf ? '加载失败' : '—'));
     const heat = document.getElementById('boardHeat');
-    if(heat){
+    if(heat && !series){
+      heat.innerHTML = moduleErrorHtml('loadBoardExtras(true)');
+    } else if(heat){
       const grid = Array.from({length: 7}, () => new Array(24).fill(0));
       let max = 0;
       const rows = (series && series.series) || [];
@@ -20351,18 +20512,20 @@ async function loadBoardExtras(){
 }
 
 async function loadAnalytics(){
+  // 正常情况下本函数已被数据看板脚本覆盖为 wbaTick；这里是兜底路径
+  // （看板脚本万一没跑起来），每个子模块仍须独立隔离、互不连带。
   try {
     // 载荷永远按当前选中的窗口取，它的 window 桶就是第一列要展示的数字。
     const data = await getJSON('/usage/analytics' + analyticsQuery(), POLL_READ);
-    renderAnalytics(data);
-    loadBoardExtras();
-    if(typeof loadBoardModules === "function") loadBoardModules();
-    loadUsageSeries();
-    loadRemainingUsage();
-    loadCreditGrants();
+    try { renderAnalytics(data); } catch(e) { console.error(e); }
   } catch(err) {
     console.error('loadAnalytics failed:', err);
   }
+  try { loadBoardExtras(); } catch(e) { console.error(e); }
+  try { if(typeof loadBoardModules === "function") loadBoardModules(); } catch(e) { console.error(e); }
+  try { loadUsageSeries(); } catch(e) { console.error(e); }
+  try { loadRemainingUsage(); } catch(e) { console.error(e); }
+  try { loadCreditGrants(); } catch(e) { console.error(e); }
 }
 
 // ---------------------------------------------------------------------------
@@ -20377,7 +20540,13 @@ async function loadRemainingUsage(){
     const data = await getJSON('/usage/remaining', POLL_READ);
     renderRemainingUsage(data);
   } catch(err) {
-    if(!isAuthError(err)) console.error('loadRemainingUsage failed:', err);
+    if(!isAuthError(err)){
+      console.error('loadRemainingUsage failed:', err);
+      // 摘要位落错误态 + 重试，不许永远停在「-」。
+      const summary = document.getElementById('remainingUsageSummary');
+      if(summary) summary.innerHTML = moduleErrorHtml('loadRemainingUsage()',
+        moduleErrorMsg(err));
+    }
   }
 }
 
@@ -20671,6 +20840,12 @@ async function loadCreditHistory(btn){
     if(btn) toast('积分扣减历史已刷新', 'ok');
   }catch(e){
     if(btn) toast('刷新失败: ' + e.message, 'bad');
+    // 表体落错误态 + 重试（无按钮的自动加载失败也不能只剩空表）。
+    if(!isAuthError(e)){
+      const tbody = document.querySelector('#creditHistoryTable tbody');
+      if(tbody) tbody.innerHTML = '<tr><td colspan="5">'
+        + moduleErrorHtml('loadCreditHistory()', moduleErrorMsg(e)) + '</td></tr>';
+    }
   }finally{
     if(btn) btn.disabled = false;
   }
@@ -20720,7 +20895,14 @@ async function loadCreditGrants(btn){
     renderCreditGrants(data);
     if(btn) toast('积分获取历史已刷新', 'ok');
   }catch(e){
-    if(!isAuthError(e)) toast('积分获取历史加载失败: ' + e.message, 'bad');
+    if(!isAuthError(e)){
+      toast('积分获取历史加载失败: ' + e.message, 'bad');
+      const tbody = document.getElementById('creditGrantsTbody');
+      if(tbody) tbody.innerHTML = '<tr><td colspan="9">'
+        + moduleErrorHtml('loadCreditGrants()', moduleErrorMsg(e)) + '</td></tr>';
+      const summary = document.getElementById('creditGrantsSummary');
+      if(summary) summary.textContent = '加载失败';
+    }
   }finally{
     if(btn){ btn.disabled = false; btn.textContent = '刷新'; }
   }
@@ -21128,6 +21310,9 @@ const state = {
   perf: null,
   heat: null,
   openKey: null,
+  analyticsError: '',  /* 最近一轮 analytics 取数失败原因（成功即清） */
+  seriesError: '',     /* 最近一轮 timeseries 取数失败原因（成功即清） */
+  perfError: '',       /* 最近一轮 perf 取数失败原因（成功即清） */
 };
 let prevSummary = null; /* B 版：上一等长周期汇总（环比） */
 
@@ -21214,7 +21399,10 @@ function drawSpark(id, vals, colorVar){
   ctx.stroke();
   ctx.beginPath(); ctx.arc(X(vals.length - 1), Y(vals[vals.length - 1]), 3, 0, Math.PI * 2);
   ctx.fillStyle = color; ctx.fill();
-  ctx.strokeStyle = root.getPropertyValue('--panel').trim() || '#fff'; ctx.lineWidth = 1.2; ctx.stroke();
+  // 末点描边色取面板底色。曾误写 root.getPropertyValue——本作用域没有
+  // root，每次画 sparkline 都抛 ReferenceError，连带 loadRange 尾部的
+  // renderDim/loadRecent 永远轮不到（用量明细/最近请求永远「加载中…」）。
+  ctx.strokeStyle = seriesColor('--panel') || '#fff'; ctx.lineWidth = 1.2; ctx.stroke();
 }
 function drawSparks(){
   const s = state.series;
@@ -21256,7 +21444,17 @@ async function loadRecent(){
         <span class="r"><b>${fmtCompact(x.total_tokens || 0)}</b> tok · ${((x.elapsed_ms || 0) / 1000).toFixed(1)}s</span>
       </div>`;
     }).join('') || '<div class="empty">暂无请求记录</div>';
-  }catch(e){ console.error('recent failed', e); }
+  }catch(e){
+    console.error('recent failed', e);
+    // 失败落错误态 + 重试，禁止只打 console 留「加载中…」；下一轮轮询
+    // 成功会自动覆盖。鉴权失败时闸门已接管，不在这里画。
+    if(typeof isAuthError !== 'function' || !isAuthError(e)){
+      const list = $('recentList');
+      if(list) list.innerHTML = moduleErrorHtml('wbaRetryRecent()', moduleErrorMsg(e));
+      const meta = $('recentMeta');
+      if(meta) meta.textContent = '加载失败';
+    }
+  }
 }
 
 /* 轮询类请求的窗口上界量化：服务端 _json_cached 只在「调用前后的缓存条目一模一样」
@@ -21286,9 +21484,9 @@ function rangeParams(range, untilAt){
 // 让整个脚本在求值时就抛 ReferenceError，其余函数一个都测不到。
 if(typeof MutationObserver !== 'undefined'){
   new MutationObserver(() => {
-    if (state.series) drawSeries();
-    drawSparks();
-    if (state.heat) buildHeatGrid(state.heat);
+    if (state.series) safeRender('drawSeries', drawSeries);
+    safeRender('drawSparks', drawSparks);
+    if (state.heat) safeRender('buildHeatGrid', () => buildHeatGrid(state.heat));
   }).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
 }
 
@@ -21300,50 +21498,84 @@ if(typeof MutationObserver !== 'undefined'){
  * 晚到，会把上一个区间的数字画到新区间的标题下面（实测有 1.2~1.8 秒的错位窗口）。 */
 let WBA_GEN = 0;
 const WBA_PENDING = new Map();
+/* 渲染步隔离：任何一步抛错只记 console，不许挡住后面的模块。
+   2026-12-17 事故正是 drawSparks 抛错把 renderDim/loadRecent 一起
+   带走，整页后半截永远「加载中…」。 */
+function safeRender(name, fn){
+  try { fn(); } catch(e) { console.error(name + ' failed:', e); }
+}
 async function loadRange(polled){
   const range = state.range;
   if(polled && WBA_PENDING.has(range)) return;
   WBA_PENDING.set(range, (WBA_PENDING.get(range) || 0) + 1);
   const gen = ++WBA_GEN;
   const untilAt = polled ? pollUntil() : null;
-  $('kpis').style.opacity = .55;
+  const kpisEl = $('kpis');
+  if(kpisEl) kpisEl.style.opacity = .55;
   const rp = rangeParams(state.range, untilAt);
-  try{
-    const [analytics, series, prev] = await Promise.all([
+  // 三路独立落定：一路失败不连带另外两路（旧版 Promise.all 一损俱损，
+  // 且失败后渲染尾巴照跑、错误只进 console，模块停在「加载中…」）。
+  let analyticsRes, seriesRes, prevRes;
+  try {
+    [analyticsRes, seriesRes, prevRes] = await Promise.allSettled([
       api(`/usage/analytics?realm=all&${rp}`),
       api(`/usage/timeseries?realm=all&${rp}`),
       loadPrevSummary(untilAt),
     ]);
-    if (gen !== WBA_GEN) return;
-    state.analytics = analytics;
-    state.series = series;
-    prevSummary = prev;
-  } catch(e){
-    if (gen !== WBA_GEN) return;
-    console.error('load range failed', e);
   } finally {
     const remaining = WBA_PENDING.get(range) - 1;
     if(remaining) WBA_PENDING.set(range, remaining);
     else WBA_PENDING.delete(range);
+    if(kpisEl) kpisEl.style.opacity = 1;
   }
-  $('kpis').style.opacity = 1;
-  renderKpis();
-  renderSeriesMeta();
-  drawSeries();
-  drawSparks();
-  renderDim();
+  if (gen !== WBA_GEN) return;
+  if (analyticsRes.status === 'fulfilled'){
+    state.analytics = analyticsRes.value;
+    state.analyticsError = '';
+  } else {
+    state.analyticsError = moduleErrorMsg(analyticsRes.reason);
+    console.error('load analytics failed', analyticsRes.reason);
+  }
+  if (seriesRes.status === 'fulfilled'){
+    state.series = seriesRes.value;
+    state.seriesError = '';
+  } else {
+    state.seriesError = moduleErrorMsg(seriesRes.reason);
+    console.error('load timeseries failed', seriesRes.reason);
+  }
+  prevSummary = (prevRes.status === 'fulfilled') ? prevRes.value : null;
+  safeRender('renderKpis', renderKpis);
+  safeRender('renderSeriesMeta', renderSeriesMeta);
+  safeRender('drawSeries', drawSeries);
+  safeRender('drawSparks', drawSparks);
+  safeRender('renderDim', renderDim);
   loadRecent();
 }
 
-async function loadStatic(){
-  try{ state.perf = await api('/usage/perf'); } catch(e){ console.error(e); }
-  await loadHeat();
-  renderPerfFold();
-  // 剩余用量 / 积分扣减 / 积分获取历史：原版区块的数据管道原来挂在旧 loadAnalytics 上，
-  // 页面换成新版后这里补回调用（展开对应折叠区时还会再刷一次）。
+async function loadPerfFold(){
+  try{
+    state.perf = await api('/usage/perf');
+    state.perfError = '';
+  } catch(e){
+    console.error(e);
+    state.perfError = moduleErrorMsg(e);
+  }
+  safeRender('renderPerfFold', renderPerfFold);
+}
+let foldsLastAt = 0;
+function loadFolds(force){
+  // 折叠区四件套（性能分位/剩余用量/积分扣减/积分获取）30 秒一轮，
+  // 与分布/额度同节奏；首次与错误态重试走 force。
+  if(!force && Date.now() - foldsLastAt < 30000) return;
+  foldsLastAt = Date.now();
+  loadPerfFold();
   try{ loadRemainingUsage(); }catch(e){}
-  try{ loadCreditHistory(); }catch(e){}
+  try{ syncOldRange(); loadCreditHistory(); }catch(e){}
   try{ loadCreditGrants(); }catch(e){}
+}
+async function loadStatic(){
+  loadFolds(true);
+  await loadHeat();
 }
 
 /* 热力图按「本地日」取数：since/until 都钉在本地午夜，缓存键一整天不变；
@@ -21362,7 +21594,16 @@ async function loadHeat(){
   heatFetchedDay = fmtDate(nowMs/1000);
   try{
     state.heat = await api(`/usage/timeseries?realm=all&range=custom&since=${since}&until=${until}&bucket_seconds=86400`);
-  } catch(e){ console.error('heat failed', e); }
+  } catch(e){
+    console.error('heat failed', e);
+    // 还没有旧图可留时落错误态 + 重试；有旧图则保留旧图等下一轮。
+    if(!state.heat){
+      const summary = $('hmSummary');
+      if(summary) summary.innerHTML = moduleErrorHtml('wbaRetryHeat()', moduleErrorMsg(e));
+      const meta = $('hmMeta');
+      if(meta) meta.textContent = '加载失败';
+    }
+  }
   heatLoading = false;
   buildHeatGrid(state.heat);
 }
@@ -21374,7 +21615,15 @@ function maybeLoadHeat(){
 /* ---------------- KPI ---------------- */
 function renderKpis(){
   const a = state.analytics;
-  if (!a){ return; }
+  if (!a){
+    // 还没有任何一轮成功数据且本轮失败：页头落明确错误态 + 重试，
+    // KPI 卡保持「—」占位，不许装作还在加载。
+    if(state.analyticsError){
+      $('pageSub').innerHTML = '加载失败（' + esc(state.analyticsError) + '） '
+        + '<button type="button" class="sec mini" onclick="wbaRetryRange()">重试</button>';
+    }
+    return;
+  }
   const w = a.summary.window;
 
   // ① Token
@@ -21441,7 +21690,8 @@ function renderKpis(){
   $('kCost').innerHTML = `<span style="color:var(--red)" ${w.cost_cny != null ? `data-tip="${fullNum(w.cost_cny, 4)} 元"` : ''}>${fmtCostCny(w.cost_cny)}</span>`;
   $('kCostSub').innerHTML = usd != null ? `<span style="color:var(--green)">${usd.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})}</span> · 积分消耗 ${numSpan(w.credit, 1)}` : '—';
 
-  $('pageSub').textContent = `区间 ${fmtCompact(w.total_tokens)} tokens · ${fmtCompact(w.requests)} 次请求 · 更新于 ${new Date().toLocaleTimeString('zh-CN', {hour12:false})}`;
+  $('pageSub').textContent = `区间 ${fmtCompact(w.total_tokens)} tokens · ${fmtCompact(w.requests)} 次请求 · 更新于 ${new Date().toLocaleTimeString('zh-CN', {hour12:false})}`
+    + (state.analyticsError ? ' · 本轮更新失败，显示上次数据' : '');
 
   // B 版：环比徽章
   const selfCache = w.prompt_tokens ? (w.cached_tokens || 0) / w.prompt_tokens * 100 : null;
@@ -21464,7 +21714,13 @@ const seriesCanvas = $('seriesCanvas');
 const seriesTip = $('seriesTip');
 function renderSeriesMeta(){
   const s = state.series;
-  if (!s) return;
+  if (!s){
+    if(state.seriesError){
+      $('seriesHint').innerHTML = '加载失败（' + esc(state.seriesError) + '） '
+        + '<button type="button" class="sec mini" onclick="wbaRetryRange()">重试</button>';
+    }
+    return;
+  }
   const unit = s.bucket_seconds >= 86400 ? '天' : s.bucket_seconds >= 3600 ? '小时' : '分钟';
   const tot = s.series.reduce((acc,b)=>({req:acc.req+b.requests, tok:acc.tok+b.total_tokens, cred:acc.cred+b.credit}),{req:0,tok:0,cred:0});
   $('seriesHint').textContent = `${fmtTime(s.since)}→${fmtTime(s.until)} · ${unit}粒度 · 总 ${fmtCompact(tot.tok)} tok / ${fmtCompact(tot.req)} 请求`;
@@ -21816,7 +22072,16 @@ function renderDim(){
     .sort((a, b) => (b.tok || 0) - (a.tok || 0));
   $('dimHead').innerHTML = '<tr>' + columns.map(c => `<th data-dim-col="${c.id}" draggable="true" class="${c.align === 'num' ? 'num' : ''}">${c.label}</th>`).join('') + '</tr>';
   if (!rows.length){
-    $('dimBody').innerHTML = `<tr><td colspan="${columns.length}" class="skel">该区间暂无数据</td></tr>`;
+    // 三态分清：取数失败 = 错误态 + 重试；还没取到 = 加载中；
+    // 取到了但区间内无数据 = 暂无记录。不许互相冒充。
+    if(!a && state.analyticsError){
+      $('dimBody').innerHTML = `<tr><td colspan="${columns.length}">`
+        + moduleErrorHtml('wbaRetryRange()', state.analyticsError) + '</td></tr>';
+    } else if(!a){
+      $('dimBody').innerHTML = `<tr><td colspan="${columns.length}" class="skel">加载中…</td></tr>`;
+    } else {
+      $('dimBody').innerHTML = `<tr><td colspan="${columns.length}" class="skel">该区间暂无数据</td></tr>`;
+    }
     return;
   }
   const maxTok = Math.max(1, ...rows.map(r => r.tok || 0));
@@ -21957,7 +22222,18 @@ $('dimBody').addEventListener('click', ev => {
 /* ---------------- 折叠区 ---------------- */
 function renderPerfFold(){
   const p = state.perf;
-  if (!p){ return; }
+  if (!p){
+    if(state.perfError){
+      $('foldPerf').innerHTML = moduleErrorHtml('wbaRetryFolds()', state.perfError);
+      $('foldPerfBadge').textContent = '加载失败';
+    }
+    return;
+  }
+  if(!p.sampled){
+    $('foldPerf').innerHTML = '<div class="empty">暂无记录</div>';
+    $('foldPerfBadge').textContent = '暂无样本';
+    return;
+  }
   $('foldPerfBadge').textContent = `近 ${fmtCompact(p.sampled)} 个样本 · 成功率 ${fmtPct(p.success_rate_pct)}`;
   const rows = [['首字延迟 TTFT', p.ttft_ms, v => fmtSec(v)], ['生成时长', p.generation_ms, v => fmtSec(v)],
                 ['全程耗时', p.wall_ms, v => fmtSec(v)], ['生成速度', p.tokens_per_sec, v => v?.toFixed(1) + ' tok/s'],
@@ -21986,15 +22262,15 @@ $('metricSeg').addEventListener('click', ev => {
   const btn = ev.target.closest('button'); if (!btn) return;
   [...$('metricSeg').children].forEach(b => b.classList.toggle('on', b === btn));
   state.metric = btn.dataset.metric;
-  drawSeries();
+  safeRender('drawSeries', drawSeries);
 });
 $('dimTabs').addEventListener('click', ev => {
   const btn = ev.target.closest('button'); if (!btn) return;
   [...$('dimTabs').children].forEach(b => b.classList.toggle('on', b === btn));
   state.dim = btn.dataset.dim;
   state.openKey = null;
-  renderDim();
-  renderDimColumnsMenu();
+  safeRender('renderDim', renderDim);
+  safeRender('renderDimColumnsMenu', renderDimColumnsMenu);
 });
 const dimColumnsBtn = $('dimColumnsBtn');
 const dimColumnsMenu = $('dimColumnsMenu');
@@ -22054,7 +22330,8 @@ window.addEventListener('resize', () => {
   _analyticsResizeTimer = setTimeout(() => {
     const page = document.getElementById('pageAnalytics');
     if(!page || !page.classList.contains('active') || document.hidden) return;
-    drawSeries(); drawSparks();
+    safeRender('drawSeries', drawSeries);
+    safeRender('drawSparks', drawSparks);
   }, 160);
 });
 
@@ -22084,15 +22361,28 @@ function syncOldRange(){
    ============================================================ */
 let wbaStarted = false;
 function wbaTick(){
-  if (!wbaStarted){ wbaStarted = true; loadStatic(); }
+  // 每条管道独立隔离：任一同步抛错不许挡住其余模块取数。
+  const step = (name, fn) => { try { fn(); } catch(e) { console.error(name, e); } };
+  if (!wbaStarted){ wbaStarted = true; step('loadStatic', () => loadStatic()); }
   window.__wbBoardRange = state.range;
-  if (typeof loadBoardModules === 'function') loadBoardModules();
-  maybeLoadHeat();
-  loadRange(true);   // 轮询：窗口上界按 15 秒桶量化，连续两轮同桶才有可能吃 304
+  step('loadBoardModules', () => {
+    if (typeof loadBoardModules === 'function') loadBoardModules();
+  });
+  step('loadBoardExtras', () => {
+    if (typeof loadBoardExtras === 'function') loadBoardExtras();
+  });
+  step('loadFolds', () => loadFolds());
+  step('maybeLoadHeat', maybeLoadHeat);
+  step('loadRange', () => loadRange(true));  // 轮询：窗口上界按 15 秒桶量化，连续两轮同桶才有可能吃 304
 }
 window.loadAnalytics = wbaTick;            /* 面板 5s 轮询 / 切页 / 回前台统一入口 */
 window.loadAnalyticsMatrix = function(){}; /* 旧性能矩阵已并入本页（性能分位折叠区） */
 window.wbaLoad = wbaTick;                  /* 调试入口 */
+/* 错误态重试按钮的入口（moduleErrorHtml 的 onclick 只能调全局函数）。 */
+window.wbaRetryRange = function(){ loadRange(); loadRecent(); };
+window.wbaRetryRecent = function(){ loadRecent(); };
+window.wbaRetryFolds = function(){ loadFolds(true); };
+window.wbaRetryHeat = function(){ heatFetchedAt = 0; loadHeat(); };
 /* 面板每 5 秒扫描全页表格并自动接排序（applyAllTableSorts）：把本页表格登记进
    禁排名单，避免表头被挂上排序箭头、破坏紧凑版式。剩余用量 / 积分扣减 / 积分
    获取三张表沿用原版的排序接线（自带 id 且已登记），不在此列。 */
@@ -23162,7 +23452,10 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
    数据全部来自既有接口，无数据显空态，不造数。
    ============================================================ */
 (function(){
-  if(!window.__NEXT_UI__) return;
+  /* 结构层（Hero/模块搬移/编辑模式）只在新布局启用；但分布/每日/额度
+     的数据管道 loadBoardModules 两种布局都要有——经典布局下模块在
+     DOM 里却没人喂数据，会永远停在「加载中…」。 */
+  var NEXT_UI = !!window.__NEXT_UI__;
   var HERO = {
     pageOverview:{t:'总览', d:'出口、账号健康和最近请求一屏看完。', e:'Overview'},
     pageAccounts:{t:'账号', d:'WorkBuddy 账号、积分和签到记录。', e:'Accounts'},
@@ -23546,7 +23839,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
   }
   var boardBusy = false;
   var boardLastKey = '', boardLastAt = 0;
-  window.loadBoardModules = async function(){
+  window.loadBoardModules = async function(force){
     /* 未鉴权绝不发数据请求、不写 DOM：闸门锁定期间直接返回。 */
     if(document.documentElement.classList.contains('wb-locked')) return;
     if(boardBusy || !document.getElementById('modDistModel')) return;
@@ -23557,40 +23850,69 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     else if(br === 'd30') q = '?realm=all&range=custom&since=' + (nowS - 30 * 86400) + '&until=' + nowS;
     else if(br === 'all') q = '?realm=all&range=all';
     else q = '?realm=all&range=' + encodeURIComponent(br);
-    if(q === boardLastKey && Date.now() - boardLastAt < 30000) return;
+    /* 30 秒节流只挡轮询；错误态重试（force）与区间变化立即刷。 */
+    if(!force && q === boardLastKey && Date.now() - boardLastAt < 30000) return;
     boardLastKey = q; boardLastAt = Date.now();
     boardBusy = true;
     try {
       var now = Math.floor(Date.now() / 1000);
-      var results = await Promise.all([
-        getJSON('/usage/analytics' + q, POLL_READ).catch(function(){ return null; }),
+      /* 四路独立落定：失败的那路落错误态 + 重试，不许用 null 冒充
+         「暂无数据」，也不连带其余模块。 */
+      var settled = await Promise.allSettled([
+        getJSON('/usage/analytics' + q, POLL_READ),
         getJSON('/usage/timeseries?realm=all&range=custom&since=' + (now - 30 * 86400)
-          + '&until=' + now + '&bucket_seconds=86400', POLL_READ).catch(function(){ return null; }),
-        getJSON('/usage/remaining', POLL_READ).catch(function(){ return null; }),
-        getJSON('/accounts/credits/grants', POLL_READ).catch(function(){ return null; })
+          + '&until=' + now + '&bucket_seconds=86400', POLL_READ),
+        getJSON('/usage/remaining', POLL_READ),
+        getJSON('/accounts/credits/grants', POLL_READ)
       ]);
-      var a = results[0] || {};
-      var modelRows = (Array.isArray(a.models) ? a.models
-        : Object.keys(a.models || {}).map(function(k){
-            return {model:k, window:a.models[k]};
-          })).map(function(m){
-        var w = m.window || {};
-        const mid = m.model || m.name || '—';
-        const display = modelDisplayName(mid);
-        return {name:display, tokens:Number(w.total_tokens || w.tokens || 0),
-                sub:(display !== mid ? mid + ' · ' : '')
-                  + fmtN(w.requests || 0) + ' 次请求'};
-      });
-      renderDist('distModelList', modelRows);
-      var realmName = {intl:'国际版', cn:'国内版'};
-      renderDist('distAccountList', (a.accounts || []).map(function(acc){
-        var w = acc.window || {};
-        return {name:acc.nickname || String(acc.uid || '').slice(0, 8),
-                tokens:Number(w.total_tokens || 0),
-                sub:(realmName[acc.realm] || acc.realm || '') + ' · ' + fmtN(w.requests || 0) + ' 次请求'};
-      }));
-      drawDaily((results[1] && results[1].series) || []);
-      renderQuota(results[2], results[3]);
+      var val = function(i){ return settled[i].status === 'fulfilled' ? settled[i].value : null; };
+      var errMsg = function(i){
+        return settled[i].status === 'rejected' ? moduleErrorMsg(settled[i].reason) : '';
+      };
+      var retry = 'loadBoardModules(true)';
+      if(val(0)){
+        var a = val(0);
+        var modelRows = (Array.isArray(a.models) ? a.models
+          : Object.keys(a.models || {}).map(function(k){
+              return {model:k, window:a.models[k]};
+            })).map(function(m){
+          var w = m.window || {};
+          const mid = m.model || m.name || '—';
+          const display = modelDisplayName(mid);
+          return {name:display, tokens:Number(w.total_tokens || w.tokens || 0),
+                  sub:(display !== mid ? mid + ' · ' : '')
+                    + fmtN(w.requests || 0) + ' 次请求'};
+        });
+        renderDist('distModelList', modelRows);
+        var realmName = {intl:'国际版', cn:'国内版'};
+        renderDist('distAccountList', (a.accounts || []).map(function(acc){
+          var w = acc.window || {};
+          return {name:acc.nickname || String(acc.uid || '').slice(0, 8),
+                  tokens:Number(w.total_tokens || 0),
+                  sub:(realmName[acc.realm] || acc.realm || '') + ' · ' + fmtN(w.requests || 0) + ' 次请求'};
+        }));
+      } else {
+        ['distModelList', 'distAccountList'].forEach(function(id){
+          var el = document.getElementById(id);
+          if(el) el.innerHTML = moduleErrorHtml(retry, errMsg(0));
+        });
+      }
+      if(val(1)){
+        drawDaily(val(1).series || []);
+      } else {
+        drawDaily([]);
+        var dailyHint = document.getElementById('dailyHint');
+        if(dailyHint) dailyHint.innerHTML = '加载失败（' + escHtml(errMsg(1)) + '） '
+          + '<button type="button" class="sec mini" onclick="' + retry + '">重试</button>';
+      }
+      if(!val(2) && !val(3)){
+        var wall = document.getElementById('quotaWall');
+        if(wall) wall.innerHTML = moduleErrorHtml(retry, errMsg(2) || errMsg(3));
+        var quotaHint = document.getElementById('quotaHint');
+        if(quotaHint) quotaHint.textContent = '加载失败';
+      } else {
+        renderQuota(val(2), val(3));
+      }
     } catch(err) {
       if(typeof isAuthError !== 'function' || !isAuthError(err)) console.error('loadBoardModules failed:', err);
     } finally { boardBusy = false; }
@@ -23619,6 +23941,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     });
   }
   function bootGlassV2(){
+    if(!NEXT_UI) return;  /* 经典布局只保留数据管道，不动结构 */
     [installHeroes, installBoard, installSegThumbs, installAuroraPause].forEach(function(fn){
       try { fn(); } catch(e){ console.error('glass v3:', e); }
     });

@@ -117,6 +117,9 @@ UI_LANGUAGE_VALUES = ("zh", "zh-Hant", "en")
 # makes the gateway send a request on its own schedule.
 UPDATE_CHECK_ENABLED_KEY = "update_check_enabled"
 UPDATE_CHECK_PROXY_SLOT_KEY = "update_check_proxy_slot"
+# 发现新版后自动排队安装（仍走既有执行器：systemd/外部执行器/便携版）。
+# 缺键 = 关，与每日检查同理：自动拉取重启必须是 operator 显式开启。
+UPDATE_AUTO_INSTALL_KEY = "update_auto_install_enabled"
 # The last-check bookkeeping for that daily check. One small object, never a
 # general update-state store: see update_check_state().
 UPDATE_CHECK_STATE_KEY = "update_check"
@@ -3092,6 +3095,26 @@ def set_update_check_enabled(accounts_dir, enabled):
     with _lock:
         data = load(accounts_dir)
         data[UPDATE_CHECK_ENABLED_KEY] = enabled
+        save(accounts_dir, data)
+    return enabled
+
+
+def update_auto_install_enabled(accounts_dir):
+    """Whether a discovered newer release is queued for install automatically.
+
+    Off unless explicitly turned on. Only meaningful together with the daily
+    check (discovery) and a configured install executor; Docker deployments
+    use the Watchtower label route instead (see README 版本与自动更新).
+    """
+    return load(accounts_dir).get(UPDATE_AUTO_INSTALL_KEY) is True
+
+
+def set_update_auto_install_enabled(accounts_dir, enabled):
+    """Persist the auto-install switch. Returns the stored boolean."""
+    enabled = bool(enabled)
+    with _lock:
+        data = load(accounts_dir)
+        data[UPDATE_AUTO_INSTALL_KEY] = enabled
         save(accounts_dir, data)
     return enabled
 

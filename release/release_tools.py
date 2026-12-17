@@ -63,14 +63,17 @@ def read_manifest(path=MANIFEST):
 
 
 def source_version(source=ROOT):
-    """The version the code itself claims, from wb_proxy.py's two strings."""
-    import re
-    with open(os.path.join(source, "wb_proxy.py"), encoding="utf-8") as fh:
-        text = fh.read()
-    server = re.search(r'server_version\s*=\s*"wb-proxy/([^"]+)"', text)
-    if not server:
-        raise SystemExit("wb_proxy.py 里找不到 server_version")
-    return server.group(1)
+    """The version the code itself claims, from the VERSION file.
+
+    VERSION at the repo root is the single source of truth (wb_version.py
+    reads it at runtime); the fallback literal there must agree, which the
+    versioning suite pins.
+    """
+    with open(os.path.join(source, "VERSION"), encoding="utf-8") as fh:
+        text = fh.read().strip()
+    if not text:
+        raise SystemExit("VERSION 文件为空")
+    return text
 
 
 def _zip_date(epoch):
@@ -89,7 +92,7 @@ def build_portable(version, tag, out_path, source=ROOT, runtime_dir=None,
     """
     got = source_version(source)
     if got != version:
-        raise SystemExit("版本不一致：wb_proxy.py=%s，参数=%s" % (got, version))
+        raise SystemExit("版本不一致：VERSION=%s，参数=%s" % (got, version))
     if not runtime_dir or not os.path.isdir(runtime_dir):
         raise SystemExit("缺少 --runtime：便携包必须带 python/ 运行时"
                          "（先用 release/portable_runtime.py prepare 生成）")
@@ -146,7 +149,7 @@ def build_portable(version, tag, out_path, source=ROOT, runtime_dir=None,
         # wb_pricing.py's inlined snapshot for good.
         "profiles": {"app": [p for p in files
                               if (p.startswith("wb_") and p.endswith(".py"))
-                              or p == "dashboard.html"]},
+                              or p in ("dashboard.html", "VERSION")]},
         # The runtime is one managed subtree rather than 500 manifest lines.
         "runtime": {
             "prefix": "python/",

@@ -88,8 +88,8 @@ class GateTests(unittest.TestCase):
         self.assertIn("clearPanelData();", logout[:600])
 
     def test_board_loaders_refuse_while_locked(self):
-        for marker in ("window.loadBoardModules = async function(){",
-                       "async function loadBoardExtras(){"):
+        for marker in ("window.loadBoardModules = async function(force){",
+                       "async function loadBoardExtras(force){"):
             body = HTML[HTML.index(marker):HTML.index(marker) + 400]
             self.assertIn("classList.contains('wb-locked')", body, marker)
             self.assertLess(body.index("wb-locked"),

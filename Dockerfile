@@ -1,8 +1,17 @@
 # WorkBuddy Multi-Account Reverse Proxy Gateway
 FROM python:3.11-alpine
 
+# 版本注入：CI 传 WB_VERSION（VERSION 文件内容）与 WB_BUILD_SHA（提交
+# 哈希）；本地 docker build 不传时回退读镜像内 VERSION 文件，SHA 为空。
+ARG WB_VERSION=""
+ARG WB_BUILD_SHA=""
+LABEL org.opencontainers.image.title="workbuddy2api-plus" \
+      org.opencontainers.image.version="${WB_VERSION}" \
+      org.opencontainers.image.revision="${WB_BUILD_SHA}" \
+      org.opencontainers.image.source="https://github.com/workroom2008/workbuddy2api-plus"
+
 # Set environment
-ENV PYTHONUNBUFFERED=1     HOST=0.0.0.0     PORT=8788     API_KEY=     TZ=Asia/Shanghai
+ENV PYTHONUNBUFFERED=1     HOST=0.0.0.0     PORT=8788     API_KEY=     TZ=Asia/Shanghai     WB_VERSION=${WB_VERSION}     WB_BUILD_SHA=${WB_BUILD_SHA}
 
 WORKDIR /app
 
@@ -10,7 +19,7 @@ WORKDIR /app
 RUN apk add --no-cache tzdata ca-certificates &&     cp /usr/share/zoneinfo/${TZ} /etc/localtime &&     echo "${TZ}" > /etc/timezone
 
 # Copy application files (Zero external pip dependencies needed)
-COPY wb_*.py dashboard.html ./
+COPY wb_*.py dashboard.html VERSION ./
 
 # Create data directories
 RUN mkdir -p /app/accounts /app/usage

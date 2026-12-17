@@ -82,7 +82,7 @@ check(/openModelCatalog\(\)\{[\s\S]{0,200}applyConsoleView\('models'\)/.test(scr
   '模型管理要切到自己的视图');
 check(/openRecentRequests\(\)\{[\s\S]{0,200}applyConsoleView\('requests'\)/.test(script),
   '请求记录要切到自己的视图');
-check(/if\(!window\.__NEXT_UI__ && tab === 'gateway'\) applyConsoleView\('overview'\)/.test(script),
+check(/if\(!window\.__NEXT_UI__ && tab === 'gateway'\) (?:safeLoad\(\(\) => )?applyConsoleView\('overview'\)/.test(script),
   '从左侧菜单回到网关页时应回到概览视图');
 check(/\.console-view-hidden\{display:none!important\}/.test(html),
   '缺少视图收起的样式');

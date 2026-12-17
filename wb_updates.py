@@ -236,13 +236,16 @@ class UpdateChecker(threading.Thread):
     """
 
     def __init__(self, current_version, settings_dir, fetcher=None, log=None,
-                 first_delay=FIRST_DELAY_SECONDS, poll_seconds=POLL_SECONDS):
+                 first_delay=FIRST_DELAY_SECONDS, poll_seconds=POLL_SECONDS,
+                 on_update_available=None):
         super().__init__(daemon=True, name="update-check")
         self.current_version = str(current_version or "").strip()
         self.settings_dir = settings_dir
         # 注入点：测试给一个假的 fetcher，就不必碰网络。
         self._fetch = fetcher
         self._log = log
+        # 发现新版时的回调（自动安装开关在回调里判断）；回调抛错不影响检查。
+        self._on_update_available = on_update_available
         self._first_delay = max(0.0, float(first_delay))
         self._poll_seconds = max(1.0, float(poll_seconds))
         self._stop_event = threading.Event()
@@ -419,6 +422,11 @@ class UpdateChecker(threading.Thread):
         self._remember(success=True, version=version)
         if picked and picked.get("newer"):
             self.log("发现新版本 %s（当前 %s）" % (picked["version"], self.current_version))
+            if self._on_update_available is not None:
+                try:
+                    self._on_update_available(self.status())
+                except Exception as exc:
+                    self.log("自动更新回调失败：%s" % describe_failure(exc))
         elif picked:
             self.log("已是最新版本 %s" % self.current_version)
 
