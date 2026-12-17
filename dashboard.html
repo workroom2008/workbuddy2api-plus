@@ -6534,6 +6534,70 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
   /* 长串（Key/URL/模型 ID）不断版 */
   .mono,code{overflow-wrap:anywhere}
   img,canvas,svg{max-width:100%}
+
+  /* ---- v2.1.2 真机反馈：抽屉锁滚动 + 信息密度 ---- */
+  /* 抽屉/更多面板打开时锁底层，杜绝 scroll chaining */
+  body.next-sidebar-open #nextBottomNav{display:none!important}
+  body.next-sidebar-open,body.next-more-open{
+    overflow:hidden!important;overscroll-behavior:none}
+  html[data-ui="next"] .next-sidebar-backdrop{touch-action:none;overscroll-behavior:none;z-index:70}
+  html[data-ui="next"] #nextSidebar{
+    left:8px;top:calc(8px + env(safe-area-inset-top,0px));
+    bottom:calc(8px + env(safe-area-inset-bottom,0px));
+    width:min(272px,84vw);height:auto;max-height:none;
+    overflow-y:auto;overscroll-behavior:contain;z-index:80;
+    background:var(--panel)!important;
+    -webkit-overflow-scrolling:touch;touch-action:pan-y}
+  html[data-ui="next"] .next-nav{flex:0 0 auto}
+  html[data-ui="next"] .next-sidebar-foot{flex:0 0 auto;padding-bottom:2px}
+  /* 内容区边距收窄：页边距 8+2=10px，卡片内边距收紧 */
+  html[data-ui="next"] #nextShell{padding:8px}
+  html[data-ui="next"] main section{padding:12px;margin-bottom:10px}
+  .wb-hero{padding:4px 2px 10px}
+  /* 通用卡片表紧凑化（账号/用量明细等同类大卡） */
+  table.data-cards tr{padding:10px 12px;margin-bottom:8px;gap:3px 8px}
+  table.data-cards td{padding:1px 0}
+  html[data-ui="next"] main table.data-cards td{
+    padding:2px 0!important;border-bottom:none!important}
+  .dist-row{min-height:32px}
+  .quota-card{padding:12px}
+  html[data-ui="next"] #pageAnalytics .kpi{min-height:92px;padding:12px!important}
+  /* 网关模型清单：紧凑行，一行名称+倍率+勾选，次行能力/上下文/输出，
+     三行思考档位/采样；名称列与 ID 单元格重复，移动端隐藏 */
+  #modelPickHint{font-size:12.5px!important;line-height:1.5!important;margin-bottom:6px!important}
+  #modelsSourceLine{margin-bottom:8px!important}
+  #modelsTable{display:block;min-width:0!important}
+  #modelsTable thead{display:none}
+  #modelsTable tbody{display:block}
+  #modelsTable tr{
+    display:grid;grid-template-columns:minmax(0,1fr) auto auto;
+    grid-template-areas:"id id rate" "caps ctx out" "effort effort sample";
+    gap:3px 10px;align-items:center;
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:8px 12px;margin-bottom:6px;box-shadow:var(--shadow-sm)}
+  #modelsTable td{display:block;border:none!important;padding:0!important;min-width:0;
+    text-align:left!important;font-size:12.5px;white-space:normal;overflow:visible}
+  #modelsTable td::before{content:none!important}
+  #modelsTable td.model-id-cell{grid-area:id}
+  #modelsTable td.model-id-cell label{min-height:28px;gap:8px}
+  #modelsTable td.model-id-cell b{font-size:14px;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  #modelsTable td.model-id-cell b span{display:inline!important;margin-left:6px;font-size:11px!important}
+  #modelsTable td[data-label="名称"]{display:none}
+  #modelsTable td.rate-cell{grid-area:rate;text-align:right!important;align-self:center}
+  #modelsTable td[data-label="能力"]{grid-area:caps;white-space:nowrap}
+  #modelsTable td[data-label="上下文"]{grid-area:ctx;text-align:right!important;white-space:nowrap}
+  #modelsTable td[data-label="上下文"]::before{content:"上下文 "!important;
+    color:var(--dim);font-size:11px;font-weight:500}
+  #modelsTable td[data-label="最大输出"]{grid-area:out;text-align:right!important;white-space:nowrap}
+  #modelsTable td[data-label="最大输出"]::before{content:"输出 "!important;
+    color:var(--dim);font-size:11px;font-weight:500}
+  #modelsTable td[data-label="思考档位"]{grid-area:effort}
+  #modelsTable td[data-label="默认采样参数"]{grid-area:sample;text-align:right!important;
+    padding-right:0!important}
+  #modelsTable td[data-label="思考档位"] div{display:inline!important;margin-left:6px}
+  #modelsTable .badge,#modelsTable .badge-effort{font-size:10.5px!important;
+    padding:1px 5px;margin:1px 0}
 }
 @media (max-width:400px){
   html[data-ui="next"] #nextShell{padding:8px}

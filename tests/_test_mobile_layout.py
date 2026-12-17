@@ -77,6 +77,18 @@ class MobileLayoutTests(unittest.TestCase):
         self.assertRegex(self.css, r"\.modal\{width:100%;max-width:100%;"
                                    r"max-height:calc\(100dvh - 20px\)")
 
+    def test_drawer_scroll_lock(self):
+        self.assertIn("body.next-sidebar-open,body.next-more-open{", self.css)
+        self.assertIn("overflow:hidden!important;overscroll-behavior:none", self.css)
+        self.assertIn("overscroll-behavior:contain", self.css)
+        self.assertIn("body.next-sidebar-open #nextBottomNav{display:none!important}",
+                      self.css)
+
+    def test_model_list_compact_rows(self):
+        self.assertIn('grid-template-areas:"id id rate" "caps ctx out" '
+                      '"effort effort sample"', self.css)
+        self.assertIn('#modelsTable td[data-label="名称"]{display:none}', self.css)
+
     def test_no_new_backdrop_filter(self):
         self.assertNotIn("backdrop-filter", re.sub(r"/\*.*?\*/", "", self.css, flags=re.S))
 
