@@ -1814,13 +1814,14 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
   var THEME_KEY = 'wb-theme';
   var THEME_STYLE_KEY = 'wb-theme-style';
   var THEME_STYLES = {
+    glass: {label:'Liquid Glass', light:{"--bg":"#dfe9f5","--panel":"rgba(255,255,255,.72)","--panel2":"rgba(255,255,255,.55)","--panel3":"rgba(255,255,255,.85)","--line":"rgba(90,120,160,.28)","--line-hover":"rgba(70,110,170,.45)","--fg":"#0b1b2e","--dim":"#43586e","--dim-light":"#6b8096","--accent":"#0071e3","--accent-hover":"#005ec2","--accent-soft":"rgba(0,113,227,.12)","--accent-selected-bg":"rgba(0,113,227,.16)","--accent2":"#00a37a","--accent2-soft":"rgba(0,163,122,.14)","--warn":"#b25e00","--warn-soft":"rgba(255,159,10,.16)","--think":"#6e4bd8","--think-soft":"rgba(110,75,216,.12)","--bad":"#d92d20","--bad-soft":"rgba(217,45,32,.10)","--shadow-sm":"0 2px 10px rgba(20,60,110,.08)","--shadow":"0 10px 34px rgba(20,60,110,.13)","--shadow-md":"0 24px 60px rgba(20,60,110,.20)","--header-bg":"rgba(255,255,255,.55)","--hm0":"rgba(0,113,227,.08)","--hm1":"rgba(0,160,255,.28)","--hm2":"rgba(0,170,240,.48)","--hm3":"rgba(0,130,230,.72)","--hm4":"#0071e3"}, dark:{"--bg":"#050a14","--panel":"rgba(16,28,48,.62)","--panel2":"rgba(24,40,66,.55)","--panel3":"rgba(34,54,86,.72)","--line":"rgba(120,180,255,.20)","--line-hover":"rgba(130,200,255,.42)","--fg":"#eaf4ff","--dim":"#9db4cc","--dim-light":"#6f87a3","--accent":"#38bdf8","--accent-hover":"#67d3ff","--accent-soft":"rgba(56,189,248,.16)","--accent-selected-bg":"rgba(56,189,248,.22)","--accent2":"#2ee6a8","--accent2-soft":"rgba(46,230,168,.15)","--warn":"#ffb454","--warn-soft":"rgba(255,180,84,.16)","--think":"#a78bfa","--think-soft":"rgba(167,139,250,.16)","--bad":"#ff6b6b","--bad-soft":"rgba(255,107,107,.15)","--shadow-sm":"0 2px 12px rgba(0,0,0,.35)","--shadow":"0 14px 40px rgba(0,0,0,.42)","--shadow-md":"0 28px 70px rgba(0,0,0,.55)","--header-bg":"rgba(8,16,30,.55)","--hm0":"rgba(56,189,248,.08)","--hm1":"rgba(56,189,248,.28)","--hm2":"rgba(34,211,238,.48)","--hm3":"rgba(45,212,191,.72)","--hm4":"#22d3ee"}},
     claude: {label:'Claude', light:{"--bg":"#efebe0","--panel":"#ffffff","--panel2":"#e9e5d6","--panel3":"#e0dbc9","--line":"#d5cfbc","--line-hover":"#c5bfab","--fg":"#1f1e1b","--dim":"#625f57","--dim-light":"#87847a","--accent":"#a14427","--accent-hover":"#8a3a20","--accent-soft":"rgba(161,68,39,.09)","--accent-selected-bg":"rgba(161,68,39,.14)","--accent2":"#497035","--accent2-soft":"rgba(73,112,53,.12)","--warn":"#a0691c","--warn-soft":"rgba(183,121,31,.12)","--think":"#7d5c8a","--think-soft":"rgba(125,92,138,.10)","--bad":"#b5473b","--bad-soft":"rgba(181,71,59,.09)","--shadow-sm":"0 1px 2px 0 rgba(31,30,27,.05)","--shadow":"0 1px 2px 0 rgba(31,30,27,.05),0 4px 14px rgba(31,30,27,.04)","--shadow-md":"0 2px 6px 0 rgba(31,30,27,.06),0 12px 32px rgba(31,30,27,.09)","--header-bg":"rgba(239,235,224,.92)","--hm0":"#ece6db","--hm1":"#f3d5c1","--hm2":"#e8a98a","--hm3":"#d6846a","--hm4":"#b4533a"}, dark:{"--bg":"#1f1e1b","--panel":"#2d2c25","--panel2":"#38362f","--panel3":"#433f37","--line":"#4f4b42","--line-hover":"#5d584e","--fg":"#edebe3","--dim":"#a5a29a","--dim-light":"#9c9a90","--accent":"#e88a68","--accent-hover":"#f0967a","--accent-soft":"rgba(232,138,104,.14)","--accent-selected-bg":"rgba(232,138,104,.18)","--accent2":"#8fae78","--accent2-soft":"rgba(143,174,120,.15)","--warn":"#d9b25f","--warn-soft":"rgba(217,178,95,.15)","--think":"#bfa3cc","--think-soft":"rgba(191,163,204,.15)","--bad":"#d97b72","--bad-soft":"rgba(217,123,114,.15)","--shadow-sm":"0 1px 2px 0 rgba(0,0,0,.25)","--shadow":"0 1px 2px 0 rgba(0,0,0,.25),0 4px 14px rgba(0,0,0,.25)","--shadow-md":"0 2px 6px 0 rgba(0,0,0,.3),0 12px 32px rgba(0,0,0,.4)","--header-bg":"rgba(31,30,27,.92)","--hm0":"#2b2924","--hm1":"#3d352e","--hm2":"#5a3e30","--hm3":"#8a5a45","--hm4":"#c97250"}},
     alibaba: {label:'Alibaba', light:{"--bg":"#f5f7fa","--panel":"#ffffff","--panel2":"#f2f4f7","--panel3":"#e9edf2","--line":"#e3e8ef","--line-hover":"#c9d3e1","--fg":"#1d2129","--dim":"#4e5969","--dim-light":"#86909c","--accent":"#ff6a00","--accent-hover":"#e65f00","--accent-soft":"rgba(255,106,0,.10)","--accent-selected-bg":"rgba(255,106,0,.08)","--accent2":"#00a870","--accent2-soft":"rgba(0,168,112,.12)","--warn":"#ff9a2e","--warn-soft":"rgba(255,154,46,.14)","--think":"#1677ff","--think-soft":"rgba(22,119,255,.10)","--bad":"#d93026","--bad-soft":"rgba(217,48,38,.10)","--shadow-sm":"0 1px 2px rgba(29,33,41,.05)","--shadow":"0 1px 2px rgba(29,33,41,.04)","--shadow-md":"0 6px 16px rgba(29,33,41,.08)","--header-bg":"rgba(255,255,255,.92)","--hm0":"#fff3e8","--hm1":"#ffd9bf","--hm2":"#ffb27a","--hm3":"#ff8a3d","--hm4":"#ff6a00"}, dark:{"--bg":"#0f172a","--panel":"#151f32","--panel2":"#1b2940","--panel3":"#22334e","--line":"#2a3a50","--line-hover":"#3b4d66","--fg":"#f2f5fa","--dim":"#a9b7c9","--dim-light":"#8494a8","--accent":"#ff7a1a","--accent-hover":"#ff9440","--accent-soft":"rgba(255,122,26,.15)","--accent-selected-bg":"rgba(255,122,26,.18)","--accent2":"#2bd19a","--accent2-soft":"rgba(43,209,154,.16)","--warn":"#ffb454","--warn-soft":"rgba(255,180,84,.16)","--think":"#5b9cff","--think-soft":"rgba(91,156,255,.16)","--bad":"#ff6b6b","--bad-soft":"rgba(255,107,107,.16)","--shadow-sm":"0 1px 2px rgba(0,0,0,.35)","--shadow":"0 1px 2px rgba(0,0,0,.35)","--shadow-md":"0 8px 24px rgba(0,0,0,.45)","--header-bg":"rgba(15,23,42,.90)","--hm0":"#1b2940","--hm1":"#2a3a50","--hm2":"#6a3b1f","--hm3":"#b05a20","--hm4":"#ff7a1a"}},
     material: {label:'Material', light:{"--bg":"#fefbff","--panel":"#ffffff","--panel2":"#f5eff7","--panel3":"#ece6f0","--line":"#cac4d0","--line-hover":"#b4aab8","--fg":"#1d1b20","--dim":"#5b5b66","--dim-light":"#767680","--accent":"#6750a4","--accent-hover":"#4f378b","--accent-soft":"#eaddff","--accent-selected-bg":"#e8def8","--accent2":"#006a60","--accent2-soft":"#ccfbee","--warn":"#7e5260","--bad":"#b3261e","--bad-soft":"#f9dedc","--think":"#5e5891","--think-soft":"#e5dffa","--shadow-sm":"0 1px 2px 0 rgba(29,27,32,.15)","--shadow":"0 1px 2px 0 rgba(29,27,32,.18),0 1px 3px 1px rgba(29,27,32,.10)","--shadow-md":"0 2px 4px -1px rgba(29,27,32,.12),0 4px 6px 1px rgba(29,27,32,.10)","--header-bg":"rgba(254,251,255,.94)","--hm0":"#e8def8","--hm1":"#d3c2f1","--hm2":"#b8a1ec","--hm3":"#9a82e3","--hm4":"#6750a4"}, dark:{"--bg":"#141218","--panel":"#211f26","--panel2":"#2b2930","--panel3":"#36343b","--line":"#49454f","--line-hover":"#5b5963","--fg":"#e6e1e5","--dim":"#c4c5d0","--dim-light":"#928f9a","--accent":"#d0bcff","--accent-hover":"#b9a4fa","--accent-soft":"rgba(208,188,255,.24)","--accent-selected-bg":"rgba(208,188,255,.30)","--accent2":"#4ecdb4","--accent2-soft":"rgba(78,205,180,.24)","--warn":"#f2b8b4","--bad":"#f2b8b4","--bad-soft":"rgba(242,184,180,.24)","--think":"#cfc4f7","--think-soft":"rgba(207,196,247,.18)","--shadow-sm":"0 1px 2px 0 rgba(0,0,0,.30)","--shadow":"0 1px 2px 0 rgba(0,0,0,.40),0 1px 3px 1px rgba(0,0,0,.30)","--shadow-md":"0 2px 4px -1px rgba(0,0,0,.45),0 4px 6px 1px rgba(0,0,0,.32)","--header-bg":"rgba(20,18,24,.88)","--hm0":"#2b2930","--hm1":"#332e44","--hm2":"#3d3460","--hm3":"#4d4080","--hm4":"#d0bcff"}},
     miuix: {label:'MiuiX', light:{"--bg":"#f6f7fa","--panel":"#ffffff","--panel2":"#eef0f4","--panel3":"#e2e6ee","--line":"#dde1e8","--line-hover":"#c9d0db","--fg":"#1f2024","--dim":"#5f6671","--dim-light":"#8c93a0","--accent":"#ff5c00","--accent-hover":"#ff7a33","--accent-soft":"rgba(255,92,0,.10)","--accent-selected-bg":"rgba(255,92,0,.18)","--accent2":"#07c160","--accent2-soft":"rgba(7,193,96,.12)","--warn":"#d48200","--bad":"#e53935","--bad-soft":"rgba(229,57,53,.10)","--think":"#7c4dff","--think-soft":"rgba(124,77,255,.10)","--shadow-sm":"0 1px 2px 0 rgba(31,32,36,.05)","--shadow":"0 2px 6px 0 rgba(31,32,36,.08)","--shadow-md":"0 6px 16px 0 rgba(31,32,36,.10)","--header-bg":"rgba(255,255,255,.85)","--hm0":"#ffece0","--hm1":"#ffd0b8","--hm2":"#ffb085","--hm3":"#ff8c4a","--hm4":"#ff5c00"}, dark:{"--bg":"#0e0f12","--panel":"#191b1f","--panel2":"#22252b","--panel3":"#2a2d34","--line":"#2e3239","--line-hover":"#3a3f48","--fg":"#f0f1f4","--dim":"#9aa0aa","--dim-light":"#7a8090","--accent":"#ff7a33","--accent-hover":"#ff9056","--accent-soft":"rgba(255,122,51,.18)","--accent-selected-bg":"rgba(255,122,51,.26)","--accent2":"#3ed984","--accent2-soft":"rgba(62,217,132,.20)","--warn":"#ffb852","--bad":"#ff6f6f","--bad-soft":"rgba(255,111,111,.16)","--think":"#a78bff","--think-soft":"rgba(167,139,255,.18)","--shadow-sm":"0 1px 2px 0 rgba(0,0,0,.40)","--shadow":"0 2px 6px 0 rgba(0,0,0,.55)","--shadow-md":"0 6px 18px 0 rgba(0,0,0,.60)","--header-bg":"rgba(14,15,18,.78)","--hm0":"#22252b","--hm1":"#332820","--hm2":"#4a2c20","--hm3":"#5c3220","--hm4":"#ff7a33"}}
   };
   window.__WB_THEME_STYLES__ = THEME_STYLES;
-  var STYLE_GEOMETRY = {claude:12, alibaba:10, material:14, miuix:20};
+  var STYLE_GEOMETRY = {glass:20, claude:12, alibaba:10, material:14, miuix:20};
   Object.keys(THEME_STYLES).forEach(function(id){
     ['light','dark'].forEach(function(mode){
       var v=THEME_STYLES[id][mode];
@@ -1830,11 +1831,11 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
       v['--radius-control'] = Math.max(6, Math.round(r*0.6)) + 'px';
     });
   });
-  function getStyle(){ try { var s=localStorage.getItem(THEME_STYLE_KEY); return THEME_STYLES[s] ? s : 'alibaba'; } catch(e){ return 'alibaba'; } }
+  function getStyle(){ try { var s=localStorage.getItem(THEME_STYLE_KEY); return THEME_STYLES[s] ? s : 'glass'; } catch(e){ return 'glass'; } }
   function setStyleAttr(s){ document.documentElement.setAttribute('data-theme-style',s); }
   var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   function getPref(){
-    try { return localStorage.getItem(THEME_KEY) || 'system'; } catch(e){ return 'system'; }
+    try { return localStorage.getItem(THEME_KEY) || 'dark'; } catch(e){ return 'dark'; }
   }
   function resolve(pref){
     if(pref === 'dark' || pref === 'light') return pref;
@@ -1857,7 +1858,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
   var svgMonitor = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>';
 
   function applyStyle(style){
-    if(!THEME_STYLES[style]) style = 'alibaba';
+    if(!THEME_STYLES[style]) style = 'glass';
     var vars = THEME_STYLES[style][resolvedTheme === 'dark' ? 'dark' : 'light'];
     setStyleAttr(style);
     // 新面板有自己的 token；旧主题预设只保留亮/暗切换，不再往根节点写
@@ -1895,7 +1896,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
   }
 
   window.applyStyle = function(style){
-    style = THEME_STYLES[style] ? style : 'alibaba';
+    style = THEME_STYLES[style] ? style : 'glass';
     try { localStorage.setItem(THEME_STYLE_KEY, style); } catch(e){}
     setStyleAttr(style);
     if(window.__NEXT_UI__){ updateStyleUI(style); return style; }
@@ -2838,6 +2839,13 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '最近请求': 'Recent requests',
     // 数据看板（B 版）的区块标题与指标名：此前整条回落中文，实测 en 界面残留。
     'Token 时序': 'Token timeline',
+    '性能与活跃': 'Performance & activity',
+    '首字延迟 TTFT': 'Time to first token (TTFT)',
+    '近 24 小时缓存命中': 'Cache hit rate, last 24h',
+    '7×24 活跃热力': '7×24 activity heatmap',
+    '样本': 'samples',
+    '暂无数据': 'No data yet',
+    '液态玻璃': 'Liquid Glass',
     '工作回溯': 'Activity lookback',
     '吞吐量': 'Throughput',
     '峰值吞吐': 'Peak throughput',
@@ -5122,6 +5130,180 @@ html[data-ui="next"] .console-sidebar, html[data-ui="next"] .console-scrim, html
 html[data-ui="next"] [data-next-tab][hidden] {display:none!important}
 html[data-ui="next"] #nextContent .console-shell > main {padding:24px;max-width:1600px;margin:0 auto;width:100%}
 </style>
+<style id="wb-liquid-glass">
+/* ============================================================
+   Liquid Glass 液态玻璃层（2026-12-17）
+   视觉参考：Apple Liquid Glass 材质语言 + magpie-community
+   Usage Board（MIT）的看板模块布局。深色为默认主视觉：
+   深空底 + 蓝青极光晕染，卡片为半透明玻璃（backdrop blur +
+   saturate、边缘高光描边、inset specular），控件胶囊化。
+   不支持 backdrop-filter 时 @supports 降级为高不透明度卡片。
+   ============================================================ */
+html[data-ui="next"]{
+  --bg:#dfe9f5; --panel:rgba(255,255,255,.66); --panel2:rgba(255,255,255,.48);
+  --panel3:rgba(255,255,255,.82); --line:rgba(90,120,160,.26); --line-hover:rgba(70,110,170,.45);
+  --fg:#0b1b2e; --dim:#43586e; --dim-light:#6b8096;
+  --accent:#0071e3; --accent-hover:#005ec2; --accent-soft:rgba(0,113,227,.12);
+  --accent-selected-bg:rgba(0,113,227,.16); --accent2:#00a37a; --accent2-soft:rgba(0,163,122,.14);
+  --warn:#b25e00; --warn-soft:rgba(255,159,10,.16); --think:#6e4bd8; --think-soft:rgba(110,75,216,.12);
+  --bad:#d92d20; --bad-soft:rgba(217,45,32,.10);
+  --header-bg:rgba(255,255,255,.48); --chart-bar:#0a84ff; --chart-bar-soft:rgba(10,132,255,.16);
+  --chart-line:#30b0c7; --chart-axis:#8aa2b8; --chart-text:#5a7189;
+  --hm0:rgba(0,113,227,.08); --hm1:rgba(0,160,255,.30); --hm2:rgba(0,170,240,.50);
+  --hm3:rgba(0,130,230,.74); --hm4:#0071e3;
+  --green:#00a37a; --gold:#b25e00; --red:#d92d20; --blue:#0071e3;
+  --radius-card:20px; --radius-control:12px; --radius-pill:999px;
+  --glass-edge:rgba(255,255,255,.75); --glass-spec:rgba(255,255,255,.9);
+  --glass-shadow:0 18px 44px rgba(23,64,115,.16),0 3px 10px rgba(23,64,115,.08);
+  color-scheme:light;
+}
+html[data-ui="next"][data-theme="dark"]{
+  --bg:#050a14; --panel:rgba(15,27,47,.58); --panel2:rgba(23,39,64,.50);
+  --panel3:rgba(33,53,84,.70); --line:rgba(120,180,255,.18); --line-hover:rgba(130,200,255,.42);
+  --fg:#eaf4ff; --dim:#9db4cc; --dim-light:#6f87a3;
+  --accent:#38bdf8; --accent-hover:#67d3ff; --accent-soft:rgba(56,189,248,.15);
+  --accent-selected-bg:rgba(56,189,248,.22); --accent2:#2ee6a8; --accent2-soft:rgba(46,230,168,.14);
+  --warn:#ffb454; --warn-soft:rgba(255,180,84,.15); --think:#a78bfa; --think-soft:rgba(167,139,250,.15);
+  --bad:#ff6b6b; --bad-soft:rgba(255,107,107,.14);
+  --header-bg:rgba(7,14,27,.52); --chart-bar:#38bdf8; --chart-bar-soft:rgba(56,189,248,.20);
+  --chart-line:#2dd4bf; --chart-axis:#4a6482; --chart-text:#8aa6c2;
+  --hm0:rgba(56,189,248,.08); --hm1:rgba(56,189,248,.30); --hm2:rgba(34,211,238,.50);
+  --hm3:rgba(45,212,191,.74); --hm4:#22d3ee;
+  --green:#2ee6a8; --gold:#ffb454; --red:#ff6b6b; --blue:#38bdf8;
+  --glass-edge:rgba(170,220,255,.28); --glass-spec:rgba(210,240,255,.55);
+  --glass-shadow:0 22px 54px rgba(0,0,0,.48),0 4px 14px rgba(0,0,0,.34),0 0 0 1px rgba(56,189,248,.05);
+  color-scheme:dark;
+}
+/* 深空 / 天光底：极光晕染透过玻璃层，图表与卡片叠在其上 */
+body{
+  background:
+    radial-gradient(1100px 620px at 12% -8%, rgba(0,140,255,.30), transparent 62%),
+    radial-gradient(900px 560px at 92% 4%, rgba(45,212,191,.22), transparent 60%),
+    radial-gradient(760px 640px at 72% 108%, rgba(110,75,216,.20), transparent 62%),
+    linear-gradient(160deg, #eef4fc 0%, #dfe9f5 46%, #e6eef8 100%);
+  background-attachment:fixed;
+}
+html[data-theme="dark"] body{
+  background:
+    radial-gradient(1100px 620px at 10% -10%, rgba(14,116,233,.34), transparent 62%),
+    radial-gradient(920px 580px at 94% 2%, rgba(13,148,136,.30), transparent 60%),
+    radial-gradient(800px 680px at 76% 112%, rgba(88,60,200,.26), transparent 62%),
+    linear-gradient(165deg, #071120 0%, #050a14 48%, #04070f 100%);
+  background-attachment:fixed;
+}
+/* 玻璃材质：半透明渐变 + 高斯模糊 + 饱和度 + 边缘高光 */
+main section, main .card, #pageAnalytics .panel, #pageAnalytics .kpi,
+.modal, .theme-dropdown, details.fold, .gw-summary{
+  background:linear-gradient(145deg, var(--panel3), var(--panel) 55%, var(--panel2))!important;
+  border:1px solid var(--line)!important;
+  border-radius:20px!important;
+  box-shadow:var(--glass-shadow, var(--shadow)), inset 0 1px 0 var(--glass-spec, rgba(255,255,255,.35)), inset 1px 0 0 var(--glass-edge, rgba(255,255,255,.18))!important;
+  -webkit-backdrop-filter:blur(18px) saturate(165%);
+  backdrop-filter:blur(18px) saturate(165%);
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  main section, main .card, #pageAnalytics .panel, #pageAnalytics .kpi, .modal, details.fold{
+    background:var(--panel3)!important;
+  }
+  html[data-theme="dark"] main section, html[data-theme="dark"] main .card,
+  html[data-theme="dark"] #pageAnalytics .panel, html[data-theme="dark"] #pageAnalytics .kpi{
+    background:#101c30!important;
+  }
+}
+/* 顶栏 / 侧栏 / 底栏：滚动时玻璃化 */
+header, html[data-ui="next"] #nextTopbar, html[data-ui="next"] #nextSidebar,
+html[data-ui="next"] #nextBottomNav, .console-sidebar{
+  background:linear-gradient(180deg, var(--header-bg), var(--panel2))!important;
+  -webkit-backdrop-filter:blur(22px) saturate(180%);
+  backdrop-filter:blur(22px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--glass-spec, rgba(255,255,255,.3));
+}
+html[data-ui="next"] #nextSidebar{border-right:1px solid var(--line)}
+html[data-ui="next"] .next-brand-mark{
+  background:linear-gradient(140deg,#38bdf8,#2563eb 58%,#2dd4bf)!important;
+  border-radius:11px!important;
+  box-shadow:0 8px 22px rgba(37,99,235,.42), inset 0 1px 0 rgba(255,255,255,.65)!important;
+}
+html[data-ui="next"] .next-nav-item{border-radius:999px!important;padding:8px 13px!important}
+html[data-ui="next"] .next-nav-item.active{
+  background:linear-gradient(120deg, rgba(56,189,248,.30), rgba(45,212,191,.18))!important;
+  color:var(--fg)!important;
+  box-shadow:inset 0 1px 0 var(--glass-spec, rgba(255,255,255,.4)), 0 6px 18px rgba(14,116,233,.22);
+}
+html[data-ui="next"] #nextPageTitle{letter-spacing:-.02em}
+.next-status-dot, .dot{animation:wb-breathe 2.6s ease-in-out infinite}
+@keyframes wb-breathe{0%,100%{box-shadow:0 0 0 2px var(--accent2-soft)}50%{box-shadow:0 0 0 5px transparent}}
+/* 控件：胶囊玻璃 */
+button, .btn, .chip, .range-btn, .seg button, .dimtabs button, .tbtn{
+  border-radius:999px!important;
+  transition:transform .14s cubic-bezier(.23,1,.32,1), background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+button:active, .btn:active{transform:scale(.97)}
+button.primary, .btn-primary, .seg button.on, .chip.on, .dimtabs button.on{
+  background:linear-gradient(120deg,#0ea5e9,#2563eb 62%,#14b8a6)!important;
+  border-color:transparent!important; color:#fff!important;
+  box-shadow:0 8px 22px rgba(14,116,233,.36), inset 0 1px 0 rgba(255,255,255,.55)!important;
+}
+input, select, textarea{
+  background:var(--panel2)!important; border:1px solid var(--line)!important;
+  border-radius:12px!important; color:var(--fg)!important;
+  -webkit-backdrop-filter:blur(10px) saturate(150%); backdrop-filter:blur(10px) saturate(150%);
+}
+input:focus, select:focus, textarea:focus, button:focus-visible{
+  outline:none!important; border-color:var(--accent)!important;
+  box-shadow:0 0 0 3px var(--accent-soft), 0 0 18px rgba(56,189,248,.28)!important;
+}
+.badge, .tag, .pill, .next-pill{border-radius:999px!important; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px)}
+/* 表格：透底、行 hover 微光、数字等宽 */
+table{font-variant-numeric:tabular-nums}
+th{background:transparent!important; color:var(--dim)!important; letter-spacing:.04em}
+td{border-bottom:1px solid var(--line)!important}
+tbody tr{transition:background-color .14s ease}
+tbody tr:hover{background:var(--accent-soft)!important}
+.mono, code, .card .v, .kpi .v{font-variant-numeric:tabular-nums}
+#pageAnalytics .kpi .v{font-size:30px!important; font-weight:760; letter-spacing:-.03em;
+  font-family:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace}
+#pageAnalytics .kpi{transition:transform .18s cubic-bezier(.23,1,.32,1), box-shadow .18s ease}
+#pageAnalytics .kpi:hover, main .card:hover{transform:translateY(-2px)}
+#pageAnalytics canvas{filter:drop-shadow(0 4px 14px rgba(56,189,248,.22))}
+.hm-grid i, .hm-cell{border-radius:3px!important}
+/* 登录闸门 */
+#panelGate{background:transparent!important}
+#panelGate > div{
+  background:linear-gradient(150deg, var(--panel3), var(--panel))!important;
+  border:1px solid var(--line)!important; border-radius:24px!important;
+  box-shadow:var(--glass-shadow, var(--shadow-md)), inset 0 1px 0 var(--glass-spec, rgba(255,255,255,.4))!important;
+  -webkit-backdrop-filter:blur(24px) saturate(180%); backdrop-filter:blur(24px) saturate(180%);
+}
+/* 用量看板补充模块 */
+.board-extra{margin:14px 0}
+.board-grid{display:grid;grid-template-columns:1.15fr .85fr 1.5fr;gap:14px;padding:6px 16px 16px}
+.board-cell{background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:14px 16px;min-width:0;
+  box-shadow:inset 0 1px 0 var(--glass-spec, rgba(255,255,255,.3))}
+.board-label{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--dim);text-transform:uppercase;margin-bottom:10px}
+.board-ttft{display:flex;gap:20px;flex-wrap:wrap}
+.board-ttft span{display:flex;flex-direction:column}
+.board-ttft b{font-size:24px;font-weight:760;letter-spacing:-.02em;font-variant-numeric:tabular-nums;
+  font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  background:linear-gradient(100deg,var(--accent),#2dd4bf);-webkit-background-clip:text;background-clip:text;color:transparent}
+.board-ttft i{font-style:normal;font-size:10.5px;color:var(--dim-light);letter-spacing:.06em}
+.board-big{font-size:30px;font-weight:760;letter-spacing:-.03em;font-variant-numeric:tabular-nums;
+  font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+.board-bar{height:6px;border-radius:999px;background:var(--accent-soft);overflow:hidden;margin:10px 0 8px}
+.board-bar i{display:block;height:100%;width:0;border-radius:999px;
+  background:linear-gradient(90deg,#38bdf8,#2dd4bf);box-shadow:0 0 12px rgba(45,212,191,.55);
+  transition:width .6s cubic-bezier(.23,1,.32,1)}
+.board-sub{font-size:11px;color:var(--dim);margin-top:6px}
+.board-heat{display:grid;grid-template-columns:repeat(24,1fr);gap:3px}
+.board-heat i{display:block;aspect-ratio:1;border-radius:3px;background:linear-gradient(140deg,#38bdf8,#2dd4bf);
+  box-shadow:0 0 6px rgba(56,189,248,.35)}
+@media (max-width:900px){.board-grid{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){
+  .next-status-dot,.dot{animation:none}
+  button,.btn,#pageAnalytics .kpi,main .card,.board-bar i{transition:none}
+  #pageAnalytics .kpi:hover,main .card:hover{transform:none}
+}
+</style>
 </head>
 <body>
 <header>
@@ -5165,6 +5347,7 @@ html[data-ui="next"] #nextContent .console-shell > main {padding:24px;max-width:
       </button>
       <div class="theme-dropdown" id="themeDropdown" role="menu" aria-label="选择颜色主题">
         <div class="theme-style-group" role="group" aria-label="主题风格">
+          <button type="button" class="theme-option" data-theme-style-option="glass" onclick="selectStyle('glass', event)" role="menuitem">Liquid Glass</button>
           <button type="button" class="theme-option" data-theme-style-option="claude" onclick="selectStyle('claude', event)" role="menuitem">Claude</button>
           <button type="button" class="theme-option" data-theme-style-option="alibaba" onclick="selectStyle('alibaba', event)" role="menuitem">Alibaba</button>
           <button type="button" class="theme-option" data-theme-style-option="material" onclick="selectStyle('material', event)" role="menuitem">Material</button>
@@ -6002,6 +6185,30 @@ html[data-ui="next"] #nextContent .console-shell > main {padding:24px;max-width:
       <div class="s" id="kSuccessSub" style="text-align:center">—</div>
     </div>
   </div>
+
+
+  <!-- 用量看板模块（视觉与布局参考 magpie Usage Board，MIT；数据接本机 /usage/perf 与 /usage/timeseries） -->
+  <section class="panel board-extra" id="boardExtra">
+    <div class="phead"><h2>性能与活跃</h2><span class="hint" id="boardExtraHint">—</span></div>
+    <div class="board-grid">
+      <div class="board-cell">
+        <div class="board-label">首字延迟 TTFT</div>
+        <div class="board-ttft"><span><b id="boardTtftP50">—</b><i>p50</i></span><span><b id="boardTtftP90">—</b><i>p90</i></span><span><b id="boardTtftP99">—</b><i>p99</i></span></div>
+        <div class="board-sub" id="boardTtftSub">—</div>
+      </div>
+      <div class="board-cell">
+        <div class="board-label">近 24 小时缓存命中</div>
+        <div class="board-big" id="boardCache24">—</div>
+        <div class="board-bar"><i id="boardCacheBar"></i></div>
+        <div class="board-sub" id="boardCacheSub">—</div>
+      </div>
+      <div class="board-cell board-heat-cell">
+        <div class="board-label">7×24 活跃热力</div>
+        <div class="board-heat" id="boardHeat"></div>
+        <div class="board-sub">0h — 23h</div>
+      </div>
+    </div>
+  </section>
 
   <!-- ====================== ② + ③ 主区两栏：时序 | 热力图 ====================== -->
   <div class="maingrid">
@@ -19344,11 +19551,73 @@ function renderPerfMatrix(usage, perf){
 
 }
 
+
+/* 用量看板补充模块：TTFT 分位 / 24h 缓存 / 7×24 热力。
+   视觉与模块布局参考 magpie-community Usage Board (MIT)，数据全部来自
+   本机既有接口 /usage/perf 与 /usage/timeseries，不造数：接口无数据时
+   显示「—」，热力格为空态。 */
+let _boardExtraBusy = false;
+async function loadBoardExtras(){
+  if(_boardExtraBusy || !document.getElementById('boardExtra')) return;
+  _boardExtraBusy = true;
+  try {
+    const [perf, series] = await Promise.all([
+      getJSON('/usage/perf?realm=all', POLL_READ).catch(() => null),
+      getJSON('/usage/timeseries?realm=all&range=week', POLL_READ).catch(() => null),
+    ]);
+    const fmtMs = v => (v == null || !isFinite(v)) ? '—' : (v >= 1000 ? (v/1000).toFixed(2) + 's' : Math.round(v) + 'ms');
+    const ttft = (perf && perf.ttft_ms) || {};
+    const set = (id, txt) => { const el = document.getElementById(id); if(el) el.textContent = txt; };
+    set('boardTtftP50', fmtMs(ttft.p50));
+    set('boardTtftP90', fmtMs(ttft.p90));
+    set('boardTtftP99', fmtMs(ttft.p99));
+    set('boardTtftSub', ttft.samples ? (ttft.samples + ' 样本') : '暂无数据');
+    let cache = perf && perf.cache_hit_pct;
+    if(cache == null && series && series.series){
+      const cutoff = Date.now() / 1000 - 86400;
+      let cached = 0, prompt = 0;
+      series.series.forEach(r => { if(Number(r.at) >= cutoff){ cached += Number(r.cached_tokens || 0); prompt += Number(r.prompt_tokens || 0); } });
+      if(prompt > 0) cache = cached / prompt * 100;
+    }
+    set('boardCache24', (cache == null || !isFinite(cache)) ? '—' : Number(cache).toFixed(1) + '%');
+    const bar = document.getElementById('boardCacheBar');
+    if(bar) bar.style.width = (cache == null || !isFinite(cache)) ? '0%' : Math.max(0, Math.min(100, cache)) + '%';
+    set('boardCacheSub', perf && perf.sampled ? (perf.sampled + ' 样本') : '暂无数据');
+    set('boardExtraHint', perf && perf.success_rate_pct != null ? ('成功率 ' + Number(perf.success_rate_pct).toFixed(1) + '%') : '—');
+    const heat = document.getElementById('boardHeat');
+    if(heat){
+      const grid = Array.from({length: 7}, () => new Array(24).fill(0));
+      let max = 0;
+      const rows = (series && series.series) || [];
+      rows.forEach(r => {
+        const ts = Number(r.at || r.ts || r.bucket || r.start || 0);
+        if(!ts) return;
+        const d = new Date(ts * (ts < 1e12 ? 1000 : 1));
+        const v = Number(r.requests || r.total_tokens || r.tokens || 0);
+        grid[d.getDay()][d.getHours()] += v;
+        if(grid[d.getDay()][d.getHours()] > max) max = grid[d.getDay()][d.getHours()];
+      });
+      let html = '';
+      for(let day = 1; day <= 7; day++){
+        const row = grid[day % 7];
+        for(let h = 0; h < 24; h++){
+          const a = max ? Math.pow(row[h] / max, 0.55) : 0;
+          html += '<i title="' + h + 'h" style="opacity:' + (row[h] ? (0.18 + a * 0.82).toFixed(2) : '0.08') + '"></i>';
+        }
+      }
+      heat.innerHTML = html;
+    }
+  } catch(err) {
+    if(!isAuthError(err)) console.error('loadBoardExtras failed:', err);
+  } finally { _boardExtraBusy = false; }
+}
+
 async function loadAnalytics(){
   try {
     // 载荷永远按当前选中的窗口取，它的 window 桶就是第一列要展示的数字。
     const data = await getJSON('/usage/analytics' + analyticsQuery(), POLL_READ);
     renderAnalytics(data);
+    loadBoardExtras();
     loadUsageSeries();
     loadRemainingUsage();
     loadCreditGrants();

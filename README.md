@@ -176,7 +176,7 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 284 个套件：214 个 Python + 70 个 JS；JS 需要 PATH 上有 `node`。
+- 285 个套件：215 个 Python + 70 个 JS；JS 需要 PATH 上有 `node`。
 - CI（`.github/workflows/tests.yml`）跑同一条命令：Ubuntu Python 3.9 / 3.12
   与 Windows Python 3.12；推送 `v*` tag 时额外断言 tag == 源码版本。
 - Docker 镜像由 `.github/workflows/docker-build-main.yml` 在 push main /
@@ -202,6 +202,12 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 - **[Sliverkiss/workbuddy2api](https://github.com/Sliverkiss/workbuddy2api)**：
   原始项目，成长任务逆向、设备指纹派生、调度器与 `reasoning_content`
   回填设计均源于此（原仓库已删库）。
+- **[magpie-community/plugins · page-usage-board](https://github.com/magpie-community/plugins/tree/main/packages/page-usage-board)**
+  （MIT，Copyright (c) 2026 magpie-usage-board contributors）：用量看板
+  的模块布局与视觉语言参考/移植自该插件的 Usage Board；本仓库未引入其
+  Node 服务与 ECharts，数据接本机既有 `/usage/*` 接口，图表为自有实现。
+  面板默认主题为深色 Liquid Glass 液态玻璃（半透明材质、边缘高光、
+  蓝青渐变），浅色同为液态玻璃，可在主题菜单切换回既有风格。
 
 ## 九、免责声明
 

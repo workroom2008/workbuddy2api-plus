@@ -85,10 +85,10 @@ function makeElement(id) {
 function makeHarness(seed) {
   const elements = new Map();
   for (const id of ['themeToggleIcon', 'themeToggleBtn', 'themeDropdown', 'themeDropdownWrap',
-                    'themeOptLight', 'themeOptDark', 'themeOptSystem', 'themeOptClaude', 'themeOptAlibaba', 'themeOptMaterial', 'themeOptMiuix']) {
+                    'themeOptLight', 'themeOptDark', 'themeOptSystem', 'themeOptGlass', 'themeOptClaude', 'themeOptAlibaba', 'themeOptMaterial', 'themeOptMiuix']) {
     elements.set(id, makeElement(id));
   }
-  const styleOpts = ['claude','alibaba','material','miuix'].map(x => {
+  const styleOpts = ['glass','claude','alibaba','material','miuix'].map(x => {
     const e = elements.get('themeOpt' + (x==='miuix'?'Miuix':x[0].toUpperCase()+x.slice(1)));
     e.getAttribute = k => k === 'data-theme-style-option' ? x : undefined;
     return e;
@@ -107,7 +107,7 @@ function makeHarness(seed) {
   const doc = {
     documentElement,
     getElementById: (id) => elements.get(id) || null,
-    querySelectorAll: (sel) => sel === '[data-theme-style-option]' ? ['claude','alibaba','material','miuix'].map(x => { const e=elements.get('themeOpt'+x[0].toUpperCase()+x.slice(1)); e.getAttribute = k => k === 'data-theme-style-option' ? x : undefined; return e; }) : [],
+    querySelectorAll: (sel) => sel === '[data-theme-style-option]' ? ['glass','claude','alibaba','material','miuix'].map(x => { const e=elements.get('themeOpt'+x[0].toUpperCase()+x.slice(1)); e.getAttribute = k => k === 'data-theme-style-option' ? x : undefined; return e; }) : [],
     addEventListener: (type, fn) => { (docListeners[type] = docListeners[type] || []).push(fn); },
   };
   const storage = {
@@ -214,7 +214,7 @@ assert.strictEqual(inside.el('themeDropdown').classList.contains('open'), true,
 
 
 // 风格维度：五套预设均应可选择、持久化，且不影响旧的明暗偏好。
-for (const style of ['claude','alibaba','material','miuix']) {
+for (const style of ['glass','claude','alibaba','material','miuix']) {
   const t = makeHarness({stored:'light'});
   t.win.selectStyle(style, evt());
   assert.strictEqual(t.documentElement.getAttribute('data-theme-style'), style, style + ' 应写入 data-theme-style');
@@ -224,7 +224,9 @@ for (const style of ['claude','alibaba','material','miuix']) {
   assert.strictEqual(t.documentElement.getAttribute('data-theme-style'), style, style + ' 不应被明暗切换覆盖');
 }
 const styleDefault = makeHarness({stored:'light'});
-assert.strictEqual(styleDefault.documentElement.getAttribute('data-theme-style'), 'alibaba', '缺少 style 偏好时默认 Alibaba');
+assert.strictEqual(styleDefault.documentElement.getAttribute('data-theme-style'), 'glass', '缺少 style 偏好时默认 Liquid Glass');
+const themeDefault = makeHarness({});
+assert.strictEqual(themeDefault.documentElement.getAttribute('data-theme'), 'dark', '缺少明暗偏好时默认深色科技感');
 const styleExisting = makeHarness({stored:'light', styleStored:'claude'});
 assert.strictEqual(styleExisting.documentElement.getAttribute('data-theme-style'), 'claude', '已有主题偏好应得到保留');
 
