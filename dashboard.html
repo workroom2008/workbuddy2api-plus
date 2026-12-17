@@ -9496,15 +9496,15 @@ async function loadModels(){
    生效选择，这里这份常量只是接口读不到时的兜底，两边必须一致。 */
 const DEFAULT_AGENT_MODELS = ['deepseek-v4.1-flash', 'deepseek-v4-pro',
   'glm-5.4', 'glm-5.3-flash', 'hy4flash-free'];
-/* 默认五模型的显示名（逐字如此；与 wb_settings / wb_agents 三处一致）。
-   hy4flash-free 的目录 name 与要求不一致，显式映射覆盖；id 保持小写
-   原样作次级小字。非五者用目录 name，目录缺 name 回退 id。 */
+/* 指定模型的显示名（逐字如此；与 wb_settings / wb_agents 三处一致）。
+   显式映射覆盖目录 name；hy4flash-free 用目录 name；id 保持小写
+   原样作次级小字。其余用目录 name，目录缺 name 回退 id。 */
 const MODEL_DISPLAY_NAMES = {
   'deepseek-v4.1-flash': 'DeepSeek-V4.1-Flash',
   'deepseek-v4-pro': 'DeepSeek-V4-Pro',
   'glm-5.4': 'GLM-5.4',
   'glm-5.3-flash': 'GLM-5.3-Flash',
-  'hy4flash-free': 'Xiaomi MiMo-V2.6-Pro'
+  'mimo-v2.6-pro': 'Xiaomi MiMo-V2.6-Pro'
 };
 function catalogModelName(id){
   try {

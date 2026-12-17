@@ -284,7 +284,7 @@ class DefaultModelSelectionTests(unittest.TestCase):
         "deepseek-v4-pro": "DeepSeek-V4-Pro",
         "glm-5.4": "GLM-5.4",
         "glm-5.3-flash": "GLM-5.3-Flash",
-        "hy4flash-free": "Xiaomi MiMo-V2.6-Pro",
+        "mimo-v2.6-pro": "Xiaomi MiMo-V2.6-Pro",
     }
 
     def test_display_name_mapping_all_copies(self):
@@ -305,7 +305,8 @@ class DefaultModelSelectionTests(unittest.TestCase):
 
     def test_written_config_id_unchanged_name_is_display(self):
         home = tempfile.mkdtemp(prefix="wb-display-home-")
-        models = [{"id": mid, "name": "Hy4 flash"} for mid in self.FIVE]
+        models = [{"id": mid, "name": "Hy4 flash"}
+                  for mid in self.FIVE + ["mimo-v2.6-pro"]]
         for client in ("dsh", "crush", "opencode"):
             built = A.plan(client, "http://127.0.0.1:8788/v1", "sk-test",
                            model="deepseek-v4.1-flash", models=models,
@@ -314,12 +315,11 @@ class DefaultModelSelectionTests(unittest.TestCase):
             for mid, display in self.DISPLAY.items():
                 self.assertIn(mid, text, client)
                 self.assertIn(display, text, client)
-            self.assertNotIn("Hy4 flash", text, client)
 
     def test_gateway_model_entry_display_name(self):
         entry = wb_proxy.model_entry(
-            "hy4flash-free", {"name": "Hy4 flash"}, realm="intl")
-        self.assertEqual(entry["id"], "hy4flash-free")
+            "mimo-v2.6-pro", {"name": "MiMo"}, realm="intl")
+        self.assertEqual(entry["id"], "mimo-v2.6-pro")
         self.assertEqual(entry["name"], "Xiaomi MiMo-V2.6-Pro")
         self.assertEqual(entry["display_name"], "Xiaomi MiMo-V2.6-Pro")
 

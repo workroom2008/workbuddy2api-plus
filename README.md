@@ -206,9 +206,10 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
   `deepseek-v4.1-flash`、`deepseek-v4-pro`、`glm-5.4`、`glm-5.3-flash`、
   `hy4flash-free`（顺序即默认顺序，第一个为智能体页默认模型），一键
   apply / 远程脚本写入的清单同此；已保存的选择永远优先，目录缺失的
-  id 自动跳过，明确全不选仍拒绝写入。五者的显示名分别为
+  id 自动跳过，明确全不选仍拒绝写入。指定模型的显示名分别为
   DeepSeek-V4.1-Flash、DeepSeek-V4-Pro、GLM-5.4、GLM-5.3-Flash、
-  Xiaomi MiMo-V2.6-Pro，面板主显示用显示名、id 作次级小字；写入
+  Xiaomi MiMo-V2.6-Pro（对应 mimo-v2.6-pro；hy4flash-free 用目录名
+  Hy4 flash），面板主显示用显示名、id 作次级小字；写入
   客户端配置时 id 保持小写原样、`name` 用显示名。
 - **智能体页远程可用**：NAS / 容器部署不再禁用。远程模式选客户端 /
   Key / 模型后下载一键脚本（Windows `.bat`、macOS/Linux `.sh`，内含

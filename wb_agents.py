@@ -36,20 +36,20 @@ import urllib.request
 PROVIDER_ID = "wb-proxy"
 PROVIDER_NAME = "WB Proxy"
 
-# 默认五模型的显示名（逐字如此；与 wb_settings.MODEL_DISPLAY_NAMES /
-# 面板 MODEL_DISPLAY_NAMES 三处一致，测试钉住）。hy4flash-free 的目录
-# name 与要求不一致，显式映射覆盖；写入时 id 保持小写原样。
+# 指定模型的显示名（逐字如此；与 wb_settings.MODEL_DISPLAY_NAMES /
+# 面板 MODEL_DISPLAY_NAMES 三处一致，测试钉住）。显式映射覆盖目录
+# name；hy4flash-free 用目录 name；写入时 id 保持小写原样。
 MODEL_DISPLAY_NAMES = {
     "deepseek-v4.1-flash": "DeepSeek-V4.1-Flash",
     "deepseek-v4-pro": "DeepSeek-V4-Pro",
     "glm-5.4": "GLM-5.4",
     "glm-5.3-flash": "GLM-5.3-Flash",
-    "hy4flash-free": "Xiaomi MiMo-V2.6-Pro",
+    "mimo-v2.6-pro": "Xiaomi MiMo-V2.6-Pro",
 }
 
 
 def model_display_name(model_id, catalog_name=None):
-    """主显示名：默认五模型用显式映射，其余用目录 name，缺失回退 id。"""
+    """主显示名：指定模型用显式映射，其余用目录 name，缺失回退 id。"""
     mid = str(model_id or "").strip()
     if mid in MODEL_DISPLAY_NAMES:
         return MODEL_DISPLAY_NAMES[mid]

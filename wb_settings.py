@@ -1499,20 +1499,20 @@ DEFAULT_AGENT_MODELS = (
 )
 
 
-# 默认五模型的显示名（逐字如此）。hy4flash-free 的目录 name 是
-# 「Hy4 flash」一类写法，与要求不一致，所以五者一律显式映射覆盖，
-# 不依赖目录 name；模型 id 本身保持小写原样不变。
+# 指定模型的显示名（逐字如此），显式映射覆盖目录 name，不依赖目录
+# 写法；hy4flash-free 不在此列，用目录 name（Hy4 flash）。模型 id
+# 本身保持小写原样不变。
 MODEL_DISPLAY_NAMES = {
     "deepseek-v4.1-flash": "DeepSeek-V4.1-Flash",
     "deepseek-v4-pro": "DeepSeek-V4-Pro",
     "glm-5.4": "GLM-5.4",
     "glm-5.3-flash": "GLM-5.3-Flash",
-    "hy4flash-free": "Xiaomi MiMo-V2.6-Pro",
+    "mimo-v2.6-pro": "Xiaomi MiMo-V2.6-Pro",
 }
 
 
 def model_display_name(model_id, catalog_name=None):
-    """主显示名：默认五模型用显式映射，其余用目录 name，缺失回退 id。"""
+    """主显示名：指定模型用显式映射，其余用目录 name，缺失回退 id。"""
     mid = str(model_id or "").strip()
     if mid in MODEL_DISPLAY_NAMES:
         return MODEL_DISPLAY_NAMES[mid]
