@@ -181,7 +181,7 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 283 个套件：213 个 Python + 70 个 JS；JS 需要 PATH 上有 `node`。
+- 284 个套件：214 个 Python + 70 个 JS；JS 需要 PATH 上有 `node`。
 - CI（`.github/workflows/tests.yml`）跑同一条命令：Ubuntu Python 3.9 / 3.12
   与 Windows Python 3.12；推送 `v*` tag 时额外断言 tag == 源码版本。
 - Docker 镜像由 `.github/workflows/docker-build-main.yml` 在 push main /
@@ -191,12 +191,25 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 
 ### Unreleased
 
+- **面板 v3 修复（真机反馈）**：用量布局整齐化（时序通栏、分布/每日/
+  最近请求成对等高、半宽孤卡自动通栏、旧布局存档失效回默认）；登录
+  闸门不透底（不透明极光背景 + 未鉴权整壳不渲染、登出清数据）；流畅
+  度优化（`backdrop-filter` 只留 Dock/顶栏/弹窗，卡片改高不透明度
+  静态渐变，极光滚动/后台暂停，图表 resize 防抖）。
 - **面板结构级改版 + 用量看板合并**：悬浮玻璃 Dock / 顶栏、每页 Hero、
   Bento 不对称网格、极光背景、分离式玻璃行卡表格；用量看板与 magpie
   Usage Board 合并为一套（KPI → 趋势 → 模型/账号分布 → 额度卡片墙 →
   TTFT/缓存/热力 → 最近请求/明细），模块可显隐/排序/宽窄/重置，
   布局存浏览器本地。未引入 ECharts（体积与单文件面板不匹配），图表为
   自有 canvas 渐变发光实现。
+- **一键接入默认五模型**：从未保存过勾选时，「网关模型清单」默认只勾选
+  `deepseek-v4.1-flash`、`deepseek-v4-pro`、`glm-5.4`、`glm-5.3-flash`、
+  `hy4flash-free`（顺序即默认顺序，第一个为智能体页默认模型），一键
+  apply / 远程脚本写入的清单同此；已保存的选择永远优先，目录缺失的
+  id 自动跳过，明确全不选仍拒绝写入。五者的显示名分别为
+  DeepSeek-V4.1-Flash、DeepSeek-V4-Pro、GLM-5.4、GLM-5.3-Flash、
+  Xiaomi MiMo-V2.6-Pro，面板主显示用显示名、id 作次级小字；写入
+  客户端配置时 id 保持小写原样、`name` 用显示名。
 - **智能体页远程可用**：NAS / 容器部署不再禁用。远程模式选客户端 /
   Key / 模型后下载一键脚本（Windows `.bat`、macOS/Linux `.sh`，内含
   所选 Key，请勿外传）到目标电脑运行；挂载模式把宿主机配置目录挂进

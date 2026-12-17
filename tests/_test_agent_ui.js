@@ -89,6 +89,7 @@ global.console.log = () => {};
 // 「网关模型清单」的勾选态：一键配置只把勾选中的模型写进客户端。
 // configured=false 模拟「服务端还没存过」——老安装升到带勾选这版后的第一屏。
 const SELECTED = {models: ['model-a', 'model-b'], configured: true};
+let AGENT_PAYLOAD_MODELS = [];
 // 勾选的默认态读的是 MODELS_DATA；面板里它挂在 window 上，测试的 window 不是真
 // 全局，所以先把真全局铺好，免得 loadModels 之外的路径拿到 undefined。
 global.MODELS_DATA = [];
@@ -103,7 +104,7 @@ const respond = (url, opts) => {
       ? {configured: true, selected_models: (JSON.parse(String(opts.body)).models || []).slice()}
       : {configured: SELECTED.configured, selected_models: SELECTED.models.slice()};
   } else if (u.includes('/agents')) {
-    payload = {clients: [], keys: [], models: [], gateway: {base_url: 'http://127.0.0.1:8788/v1'}};
+    payload = {clients: [], keys: [], models: AGENT_PAYLOAD_MODELS, gateway: {base_url: 'http://127.0.0.1:8788/v1'}};
   } else {
     payload = {rows: [], total: 0, accounts: [], slots: [], data: [], results: [], byAccount: []};
   }
@@ -254,37 +255,82 @@ const check = (label, cond, extra) => {
   CLIENTS.pop();   // 上面临时加的 dsh 卡片不留给后面的渲染断言
   select(['model-a', 'model-b']);
 
-  // ---- 默认态契约：服务端没存过 = 全部勾选 ---------------------------------
-  // 勾选这版之前，「一键配置」写的是整份目录。`agent_models` 还没落过时后端回
-  // configured=false，面板必须把空集合读成「全都要」——否则老安装升级后第一次点
-  // 一键配置会突然被拒绝，而用户一个模型都没动过。
+  // ---- 默认态契约：服务端没存过 = 默认五模型 -------------------------------
+  // `agent_models` 还没落过时后端回 configured=false + 生效选择（默认五
+  // 模型，顺序即默认顺序）。目录里只放其中三个 + 一个非默认模型，验证
+  // 缺失的默认 id 自动跳过、非默认模型不勾选、计数按交集写。
+  const DEFAULT_FIVE = ['deepseek-v4.1-flash', 'deepseek-v4-pro', 'glm-5.4',
+                        'glm-5.3-flash', 'hy4flash-free'];
   const MODEL_IDS = MODELS.map(m => m.id);
-  api.setModelsData(MODELS.slice());
+  api.setModelsData([
+    {id: 'glm-5.4'}, {id: 'model-a'}, {id: 'deepseek-v4.1-flash'},
+    {id: 'hy4flash-free'}, {id: 'model-b'},
+  ]);
   SELECTED.configured = false;
-  SELECTED.models = [];
+  SELECTED.models = DEFAULT_FIVE.slice();
   await api.loadAgentModelSelection();
   check('configured=false 时面板记为「没存过」', api.isConfigured() === false);
-  check('从未保存 ⇒ 每个模型都算勾选',
-        MODEL_IDS.every(id => api.isModelPicked(id)), JSON.stringify(api.selection()));
+  check('从未保存 ⇒ 生效选择是默认五模型且保序',
+        api.selection().join(',') === DEFAULT_FIVE.join(','),
+        JSON.stringify(api.selection()));
+  check('从未保存 ⇒ 非默认模型不算勾选',
+        !api.isModelPicked('model-a') && !api.isModelPicked('model-b')
+          && api.isModelPicked('deepseek-v4.1-flash'));
   api.syncModelPickBoxes();
-  check('从未保存 ⇒ 计数写全量',
-        /\(共 2 个\) · 已选 2/.test(element('availModelCount').textContent || ''),
+  check('从未保存 ⇒ 计数按目录交集写（缺失的默认 id 不计数）',
+        /\(共 5 个\) · 已选 3/.test(element('availModelCount').textContent || ''),
         element('availModelCount').textContent);
 
-  // 从全选态里取消一个：必须先把整份清单物化成显式集合，再动这一项。少了这一步，
-  // 「取消 model-b」会被存成「只选了 model-a」——语义正好反了。
+  // 智能体页默认模型下拉：只列目录里存在的默认模型、按默认顺序排，
+  // 用户没动过时预选第一个。
+  delete values.agentModelSelect;
+  element('agentModelSelect').value = '';
+  element('agentModelSelect').dataset = {};
+  api.setAgents({
+    clients: CLIENTS, keys: [],
+    models: [{id: 'glm-5.4'}, {id: 'model-a'}, {id: 'deepseek-v4.1-flash'},
+             {id: 'hy4flash-free'}],
+    gateway: {base_url: 'http://127.0.0.1:8788/v1'},
+    model_embedding_clients: ['dsh'],
+  }, [{id: 'glm-5.4'}, {id: 'model-a'}, {id: 'deepseek-v4.1-flash'},
+      {id: 'hy4flash-free'}]);
+  AGENT_PAYLOAD_MODELS = [{id: 'glm-5.4'}, {id: 'model-a'},
+    {id: 'deepseek-v4.1-flash'}, {id: 'hy4flash-free'}];
+  await api.loadAgents();
+  AGENT_PAYLOAD_MODELS = [];
+  const dropdownHtml = element('agentModelSelect').innerHTML || '';
+  check('默认模型下拉按默认顺序只列存在的默认模型',
+        dropdownHtml.indexOf('deepseek-v4.1-flash') !== -1
+          && dropdownHtml.indexOf('deepseek-v4.1-flash')
+             < dropdownHtml.indexOf('glm-5.4')
+          && dropdownHtml.indexOf('glm-5.4')
+             < dropdownHtml.indexOf('hy4flash-free')
+          && dropdownHtml.indexOf('model-a') === -1
+          && dropdownHtml.indexOf('deepseek-v4-pro') === -1,
+        dropdownHtml);
+  check('默认模型下拉预选第一个默认模型',
+        element('agentModelSelect').value === 'deepseek-v4.1-flash',
+        element('agentModelSelect').value);
+  values.agentModelSelect = 'model-a';
+
+  // 从默认态里取消一个：落盘的是默认五模型去掉这一项，而不是整份目录
+  // 或「只选这一项」。
+  api.setModelsData(MODELS.slice());
   requests.length = 0;
   fireDocument('change', {target: {
-    dataset: {modelId: 'model-b'}, checked: false,
+    dataset: {modelId: 'glm-5.4'}, checked: false,
     classList: {contains: name => name === 'model-pick'},
   }});
   await api.saveModelSelection();
   const materialiseReq = requests.find(r => r.url.indexOf('/agents/model-selection') !== -1);
   const materialiseBody = JSON.parse((materialiseReq && materialiseReq.opts.body) || '{}');
-  check('从未保存时取消一项 → 先物化全量再落盘（存成其余全部）',
-        Array.isArray(materialiseBody.models) && materialiseBody.models.length === 1
-          && materialiseBody.models[0] === 'model-a', JSON.stringify(materialiseBody.models));
+  check('从未保存时取消一项 → 落盘默认五模型其余四项',
+        JSON.stringify(materialiseBody.models) === JSON.stringify(
+          DEFAULT_FIVE.filter(id => id !== 'glm-5.4')),
+        JSON.stringify(materialiseBody.models));
   check('落一次盘就转入「已保存」态', api.isConfigured() === true);
+  // 后面的批量动作断言回到 model-a/model-b 目录语境
+  api.setSelection(['model-a']);
 
   // ---- 表头三个批量动作 ---------------------------------------------------
   // 做成按钮而不是「反选」复选框：反选是动作、不是状态，复选框形态要么得额外记

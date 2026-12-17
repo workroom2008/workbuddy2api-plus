@@ -198,7 +198,18 @@ def enrich_agent_models(models, specs):
     {"模型 id": 规格}；条目里显式带来的字段优先（空值不算显式）。
     """
     if not specs:
-        return models
+        out = []
+        for item in models or []:
+            if isinstance(item, dict) and item.get("id") and (
+                    item.get("name")
+                    or str(item.get("id")) in wb_settings.MODEL_DISPLAY_NAMES):
+                item = dict(item)
+                display = wb_settings.model_display_name(
+                    item.get("id"), item.get("name"))
+                item["name"] = display
+                item["display_name"] = display
+            out.append(item)
+        return out
     out = []
     for item in models or []:
         spec = specs.get(str((item or {}).get("id")))
@@ -207,6 +218,13 @@ def enrich_agent_models(models, specs):
             continue
         merged = dict(spec)
         merged.update({k: v for k, v in item.items() if v not in (None, "")})
+        # 写入客户端时 id 不变，name/displayName 用显示名（五者显式映射）。
+        if merged.get("name") or str(merged.get("id")) in \
+                wb_settings.MODEL_DISPLAY_NAMES:
+            display = wb_settings.model_display_name(
+                merged.get("id"), merged.get("name"))
+            merged["name"] = display
+            merged["display_name"] = display
         out.append(merged)
     return out
 
@@ -12307,9 +12325,12 @@ def model_entry(mid, meta, realm=None):
         "created": int(time.time()),
         "owned_by": "workbuddy",
     }
-    name = meta.get("name")
-    if name:
-        item["name"] = name
+    # 默认五模型显示名显式覆盖（hy4flash-free 目录 name 与要求不一致）；
+    # id 保持小写原样。非五者用目录 name，缺失回退 id。
+    display = wb_settings.model_display_name(mid, meta.get("name"))
+    if display:
+        item["name"] = display
+        item["display_name"] = display
     desc = meta.get("descriptionEn") or meta.get("descriptionZh")
     if desc:
         item["description"] = desc
@@ -23623,9 +23644,10 @@ class Handler(BaseHTTPRequestHandler):
                         entry["max_output"] = int(out)
                     except (TypeError, ValueError):
                         pass
-                name = meta.get("name")
-                if name:
-                    entry["name"] = name
+                display = wb_settings.model_display_name(mid, meta.get("name"))
+                if display:
+                    entry["name"] = display
+                    entry["display_name"] = display
                 # Vision support flag (DSH and clients use this)
                 vision = bool(meta.get("supportsImages")) and not meta.get("disabledMultimodal")
                 if mid == "glm-5.3-flash":
@@ -23700,13 +23722,17 @@ class Handler(BaseHTTPRequestHandler):
         else:
             clients = list(wb_agents.overview(ACCOUNTS_DIR).values())
             base_url = self._agents_base_url_hint()
+        catalog = self._agents_models()
         payload = {
             "enabled": True,
             "mode": mode,
             "direct_write": mode != "remote",
             "clients": clients,
-            "models": self._agents_models(),
-            "selected_models": selection or [],
+            "models": catalog,
+            "selected_models": wb_settings.effective_agent_model_selection(
+                ACCOUNTS_DIR,
+                [m.get("id") for m in catalog if isinstance(m, dict)]),
+            "default_models": list(wb_settings.DEFAULT_AGENT_MODELS),
             "models_configured": selection is not None,
             "model_embedding_clients": sorted(MODEL_EMBEDDING_CLIENTS),
             "keys": keys,
@@ -23726,11 +23752,23 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, payload)
 
     def _get_agents_model_selection(self):
-        """面板在「网关模型清单」勾选的模型（一键配置写进客户端的清单）。"""
+        """面板在「网关模型清单」勾选的模型（一键配置写进客户端的清单）。
+
+        selected_models 是实际生效的选择：已保存优先；从未保存时是
+        默认五模型（目录缺失的自动跳过）。configured 仍区分「存过没有」，
+        面板据此决定第一次改动要不要先物化。
+        """
         selection = wb_settings.agent_model_selection(ACCOUNTS_DIR)
+        try:
+            catalog_ids = [m.get("id") for m in self._agents_models()
+                           if isinstance(m, dict)]
+        except Exception:
+            catalog_ids = None
         return self._json(200, {
             "configured": selection is not None,
-            "selected_models": selection or [],
+            "selected_models": wb_settings.effective_agent_model_selection(
+                ACCOUNTS_DIR, catalog_ids),
+            "default_models": list(wb_settings.DEFAULT_AGENT_MODELS),
         })
 
     def _agents_resolve_key(self, payload, warnings):
@@ -23772,13 +23810,17 @@ class Handler(BaseHTTPRequestHandler):
         model = str(payload.get("model") or "").strip() or None
         models = payload.get("models")
         if models is None:
-            # 前端没带清单（老看板 / 直接调接口）：优先用「网关模型清单」里
-            # 勾选的模型；从未保存过勾选（升级前的老安装）才退回完整目录。
-            selection = wb_settings.agent_model_selection(ACCOUNTS_DIR)
-            if selection is None:
-                models = self._agents_models()
-            else:
-                models = [{"id": mid} for mid in selection]
+            # 前端没带清单（老看板 / 直接调接口）：用实际生效的勾选——
+            # 已保存优先，从未保存时是默认五模型（目录缺失自动跳过）；
+            # 明确全不选（保存了空列表）仍是空，下面会拒绝写入。
+            try:
+                catalog_ids = [m.get("id") for m in self._agents_models()
+                               if isinstance(m, dict)]
+            except Exception:
+                catalog_ids = None
+            models = [{"id": mid} for mid in
+                      wb_settings.effective_agent_model_selection(
+                          ACCOUNTS_DIR, catalog_ids)]
         if not isinstance(models, list):
             return self._error(400, "models must be a list",
                                "invalid_request_error")
@@ -23911,6 +23953,33 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(
                 400, "请先在「网关模型清单」中勾选至少一个模型",
                 "invalid_request_error")
+        # 脚本在目标电脑上只拿得到 API Key、读不到面板勾选，所以把生效
+        # 清单的 id 直接嵌进脚本（--models），CLI 按这份清单过滤目录，
+        # 缺失的 id 跳过。前端没带清单时用生效选择（已保存优先，
+        # 从未保存 = 默认五模型）；明确全不选上面已拒绝。
+        model_ids = []
+        if use_models:
+            if isinstance(models, list):
+                raw_ids = [m.get("id") if isinstance(m, dict) else m
+                           for m in models]
+            else:
+                try:
+                    catalog_ids = [m.get("id") for m in self._agents_models()
+                                   if isinstance(m, dict)]
+                except Exception:
+                    catalog_ids = None
+                raw_ids = wb_settings.effective_agent_model_selection(
+                    ACCOUNTS_DIR, catalog_ids)
+            for mid in raw_ids:
+                mid = str(mid or "").strip()
+                if mid and re.match(r"^[A-Za-z0-9._:/\-]+$", mid) \
+                        and mid not in model_ids:
+                    model_ids.append(mid)
+            if not model_ids:
+                return self._error(
+                    400, "请先在「网关模型清单」中勾选至少一个模型",
+                    "invalid_request_error")
+        models_arg = (" --models " + ",".join(model_ids)) if model_ids else ""
         label = wb_agents.CLIENTS[client_id]["label"]
         cli_url = origin + "/agents/cli"
         if platform == "windows":
@@ -23933,7 +24002,8 @@ class Handler(BaseHTTPRequestHandler):
                 '--key "%s"%s%s' % (
                     client_id, base_url, api_key,
                     (' --model "%s"' % model) if model else "",
-                    " --models-from-gateway" if use_models else " --no-models"),
+                    (" --models-from-gateway" + models_arg)
+                    if use_models else " --no-models"),
                 "if errorlevel 1 (echo setup failed & pause & exit /b 1)",
                 "echo Done. Restart %s to pick up the new config." % label,
                 "pause",
@@ -23942,9 +24012,11 @@ class Handler(BaseHTTPRequestHandler):
             filename = "wb-setup-%s.bat" % client_id
             command = ('powershell -Command "Invoke-WebRequest -Uri %s '
                        '-OutFile wb_agents.py"; py -3 wb_agents.py apply '
-                       '--client %s --base-url %s --key <你的Key>%s'
+                       '--client %s --base-url %s --key <你的Key>%s%s'
                        % (cli_url, client_id, base_url,
-                          (' --model ' + model) if model else ""))
+                          (' --model ' + model) if model else "",
+                          (" --models-from-gateway" + models_arg)
+                          if use_models else " --no-models"))
         else:
             def q(v):
                 return "'" + str(v).replace("'", "'\\''") + "'"
@@ -23962,16 +24034,19 @@ class Handler(BaseHTTPRequestHandler):
                 "--key %s%s%s" % (
                     client_id, q(base_url), q(api_key),
                     (" --model " + q(model)) if model else "",
-                    " --models-from-gateway" if use_models else " --no-models"),
+                    (" --models-from-gateway" + models_arg)
+                    if use_models else " --no-models"),
                 "echo 'Done. Restart %s to pick up the new config.'" % label,
             ]
             script = "\n".join(lines) + "\n"
             filename = "wb-setup-%s.sh" % client_id
             command = ("curl -fsSL %s -o wb_agents.py && python3 "
                        "wb_agents.py apply --client %s --base-url %s "
-                       "--key <你的Key>%s"
+                       "--key <你的Key>%s%s"
                        % (cli_url, client_id, base_url,
-                          (' --model ' + model) if model else ""))
+                          (' --model ' + model) if model else "",
+                          (" --models-from-gateway" + models_arg)
+                          if use_models else " --no-models"))
         body = json.dumps({
             "ok": True, "filename": filename, "script": script,
             "command": command,

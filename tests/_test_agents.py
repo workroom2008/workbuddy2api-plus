@@ -669,8 +669,10 @@ class MockHandler:
         return "mock-key-123"
 
     def _agents_models(self):
+        # 从未保存勾选时默认五模型生效：目录里只有 glm-5.4 在默认清单内，
+        # 其余目录模型不应被写进客户端。
         return [{"id": "model-fallback-1", "context_window": 128000},
-                {"id": "model-fallback-2", "context_window": 32000}]
+                {"id": "glm-5.4", "context_window": 32000}]
 
     def _json(self, code, obj):
         self.response = (code, obj)
@@ -704,8 +706,10 @@ try:
     with open(opencode_cfg, "r", encoding="utf-8") as fh:
         cfg_data = json.load(fh)
     wb_prov = (cfg_data.get("provider") or {}).get("wb-proxy") or {}
-    check("opencode models populated from catalog fallback",
-          "model-fallback-1" in (wb_prov.get("models") or {}), wb_prov)
+    check("opencode models populated from default-five fallback",
+          "glm-5.4" in (wb_prov.get("models") or {})
+          and "model-fallback-1" not in (wb_prov.get("models") or {}),
+          wb_prov)
 
     # Test 2: Frontend restore format (sends client_id)
     restore_payload_frontend = {"client_id": "opencode"}

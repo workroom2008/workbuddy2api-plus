@@ -88,7 +88,7 @@ const api = new Function(script + `
 
   const headers = headerLabels(rendered);
   const rows = bodyRows(rendered);
-  const rowOf = model => rows.find(r => r['模型'] === model);
+  const rowOf = model => rows.find(r => (r['模型'] || '').includes(model));
   const effortRow = rowOf('deepseek-v4.1-flash');
   const plainRow = rowOf('hy3');
 
@@ -101,8 +101,10 @@ const api = new Function(script + `
         rows.filter(r => chip(r['推理强度'])).length === 1
         && chip(effortRow && effortRow['推理强度']) && !chip(plainRow && plainRow['推理强度']),
         rows.map(r => r['模型'] + '=' + (r['推理强度'] || '')).join(', '));
-  check('the model cell holds only the model name',
-        effortRow && effortRow['模型'] === 'deepseek-v4.1-flash' && !chip(effortRow['模型']),
+  check('the model cell shows display name main, id secondary, no chip',
+        effortRow && effortRow['模型'].includes('DeepSeek-V4.1-Flash')
+        && effortRow['模型'].includes('deepseek-v4.1-flash')
+        && !chip(effortRow['模型']),
         effortRow && effortRow['模型']);
   check('the row without an effort shows a dash, not a chip',
         plainRow && !chip(plainRow['推理强度']) && /—/.test(plainRow['推理强度']),

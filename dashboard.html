@@ -20,6 +20,10 @@ const PANEL_REMEMBER_KEY = 'wb-proxy-panel-remember';
   var panelToken = '';
   try { panelToken = sessionStorage.getItem(PANEL_STORE) || ''; } catch(e){}
   try { panelToken = panelToken || localStorage.getItem(PANEL_STORE) || ''; } catch(e){}
+  /* fail-closed：鉴权确认前整壳不画（wb-locked），有令牌也只先藏闸门、
+     壳仍锁定，等 bootPanel 复核通过 panelHideGate() 才解锁——陈旧令牌
+     也看不到骨架/数据。 */
+  document.documentElement.classList.add('wb-locked');
   if(panelToken) document.documentElement.classList.add('wb-panel-session');
 })();
 /* 新导航使用显式 URL 参数启用，默认保留用户现有布局。 */
@@ -2753,11 +2757,11 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '请填写 0 或正数（像素）': 'Enter 0 or a positive number (pixels)',
     '网关模型清单': 'Gateway model catalog',
     // 「网关模型清单」勾选：静态说明、勾选框 tooltip、表头三个批量动作、已选计数与两个即时提示。
-    '只有勾选的模型才会写入 DSH 等客户端（一键配置）；默认全部勾选，可用表头「全选 / 全不选 / 反选」批量调整，改完请重新一键配置并重启客户端。': 'Only the models you tick are written into the one-click configuration for DSH and other clients; everything is ticked by default, the header buttons Select all / Clear all / Invert change them in bulk, so re-run the one-click configuration and restart the client after changing it.',
+    '只有勾选的模型才会写入 DSH 等客户端（一键配置）；从未保存过时默认勾选 deepseek-v4.1-flash、deepseek-v4-pro、glm-5.4、glm-5.3-flash、hy4flash-free 五个模型，可用表头「全选 / 全不选 / 反选」批量调整，改完请重新一键配置并重启客户端。': 'Only the models you tick are written into the one-click configuration for DSH and other clients; until you save a selection, five models are ticked by default (deepseek-v4.1-flash, deepseek-v4-pro, glm-5.4, glm-5.3-flash, hy4flash-free), the header buttons Select all / Clear all / Invert change them in bulk, so re-run the one-click configuration and restart the client after changing it.',
     '全选': 'Select all',
     '全不选': 'Clear all',
     '反选': 'Invert',
-    '把当前清单里的模型全部勾上（与「从未改过勾选」的默认态等价）': 'Tick every model in the current catalog - the same as the default state of never having touched the selection',
+    '把当前清单里的模型全部勾上': 'Tick every model in the current catalog',
     '取消全部勾选：DSH 等读取模型清单的客户端会被拦下，不会写出一份空清单': 'Untick everything: clients that read the model list, such as DSH, are stopped instead of being handed an empty list',
     '按当前勾选状态取反：只想排除个别模型时比逐个点快': 'Flip the current ticks: quicker than clicking one by one when you only want to exclude a few models',
     '勾选结果存在网关设置里，对所有版本视图生效；未勾选只影响一键配置写入客户端的模型清单，网关本身照常提供这些模型。': 'The selection is stored in the gateway settings and applies to every realm view; unticking only affects the model list written by the one-click configuration - the gateway still serves those models.',
@@ -4027,11 +4031,11 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "网关默认上游已切换并永久保存为: ": "閘道預設上游已切換並永久儲存為: ",
     "网关默认出口": "閘道預設出口",
     // 「网关模型清单」勾选：静态说明、勾选框 tooltip、表头三个批量动作、已选计数与两个即时提示。
-    "只有勾选的模型才会写入 DSH 等客户端（一键配置）；默认全部勾选，可用表头「全选 / 全不选 / 反选」批量调整，改完请重新一键配置并重启客户端。": "只有勾選的模型才會寫入 DSH 等客戶端（一鍵配置）；預設全部勾選，可用表頭「全選 / 全不選 / 反選」批次調整，改完請重新一鍵配置並重啟客戶端。",
+    "只有勾选的模型才会写入 DSH 等客户端（一键配置）；从未保存过时默认勾选 deepseek-v4.1-flash、deepseek-v4-pro、glm-5.4、glm-5.3-flash、hy4flash-free 五个模型，可用表头「全选 / 全不选 / 反选」批量调整，改完请重新一键配置并重启客户端。": "只有勾選的模型才會寫入 DSH 等客戶端（一鍵配置）；從未儲存過時預設勾選 deepseek-v4.1-flash、deepseek-v4-pro、glm-5.4、glm-5.3-flash、hy4flash-free 五個模型，可用表頭「全選 / 全不選 / 反選」批次調整，改完請重新一鍵配置並重啟客戶端。",
     "全选": "全選",
     "全不选": "全不選",
     "反选": "反選",
-    "把当前清单里的模型全部勾上（与「从未改过勾选」的默认态等价）": "把當前清單裡的模型全部勾上（與「從未改過勾選」的預設態等價）",
+    "把当前清单里的模型全部勾上": "把當前清單裡的模型全部勾上",
     "取消全部勾选：DSH 等读取模型清单的客户端会被拦下，不会写出一份空清单": "取消全部勾選：DSH 等讀取模型清單的客戶端會被攔下，不會寫出一份空清單",
     "按当前勾选状态取反：只想排除个别模型时比逐个点快": "按當前勾選狀態取反：只想排除個別模型時比逐個點快",
     "勾选结果存在网关设置里，对所有版本视图生效；未勾选只影响一键配置写入客户端的模型清单，网关本身照常提供这些模型。": "勾選結果存在閘道設定裡，對所有版本檢視生效；未勾選只影響一鍵配置寫入客戶端的模型清單，閘道本身照常提供這些模型。",
@@ -5694,6 +5698,179 @@ html[data-ui="next"] #panelGate > div{
   html[data-ui="next"] .next-nav-item:hover{transform:none}
 }
 </style>
+<style id="wb-glass-v3">
+/* ============================================================
+   Liquid Glass v3（2026-12-17 真机反馈修复）
+   1. 用量布局整齐：模块同行等高、半宽孤卡自动通栏（JS 侧），
+      分布行高统一、KPI 底部对齐、间距全站 14px。
+   2. 登录闸门不透底：闸门背景不透明（极光只画在闸门自己身上），
+      未鉴权时 html.wb-locked 把整个壳 visibility:hidden，
+      骨架与数据都不画、不进 Tab 顺序。
+   3. 流畅度性能预算：backdrop-filter 只留悬浮 Dock / 顶栏 /
+      弹窗遮罩 / 移动底栏四类小表面；卡片改高不透明度静态
+      渐变模拟玻璃（滚动时不再逐卡重采样模糊），阴影收敛，
+      极光层缩小且滚动/后台暂停，canvas 不再挂 drop-shadow。
+   ============================================================ */
+/* ---- 令牌：卡片更高不透明度（无模糊也读得清，浅色重点） ---- */
+html[data-ui="next"]{
+  --panel:rgba(255,255,255,.82); --panel2:rgba(255,255,255,.66);
+  --panel3:rgba(255,255,255,.92);
+  --dim:#33475e; --dim-light:#4a6178;
+  --header-bg:rgba(255,255,255,.72);
+  --chart-text:#42586e; --chart-axis:#7d97b0;
+  --glass-shadow:0 10px 28px rgba(23,64,115,.12),0 2px 8px rgba(23,64,115,.08);
+  --glass-grad:linear-gradient(150deg, rgba(255,255,255,.90), rgba(255,255,255,.78) 52%, rgba(222,236,255,.74));
+  --row-bg:rgba(255,255,255,.78);
+}
+html[data-ui="next"][data-theme="dark"]{
+  --panel:rgba(18,34,60,.86); --panel2:rgba(24,44,74,.74);
+  --panel3:rgba(38,62,98,.90);
+  --dim:#b3c9de; --dim-light:#93aec6;
+  --header-bg:rgba(10,20,38,.78);
+  --chart-text:#9db8d2; --chart-axis:#55708e;
+  --glass-shadow:0 12px 30px rgba(0,0,0,.38),0 3px 10px rgba(0,0,0,.28);
+  --glass-grad:linear-gradient(150deg, rgba(46,76,122,.88), rgba(20,40,70,.84) 52%, rgba(28,52,92,.80));
+  --row-bg:rgba(24,44,74,.78);
+}
+/* ---- 背景：极光层缩小、滚动/后台暂停、去掉 fixed 背景重绘 ---- */
+html[data-ui="next"] body{background-attachment:scroll}
+html[data-ui="next"] body::before{inset:-6vmax; will-change:auto}
+html.wb-scrolling[data-ui="next"] body::before,
+html.wb-doc-hidden[data-ui="next"] body::before{animation-play-state:paused}
+html[data-ui="next"] body::after{opacity:.32}
+/* ---- 玻璃材质：卡片去模糊，静态渐变 + 边缘高光模拟 ---- */
+html[data-ui="next"] main section, html[data-ui="next"] main .card,
+html[data-ui="next"] #pageAnalytics .panel, html[data-ui="next"] #pageAnalytics .kpi,
+html[data-ui="next"] .modal, html[data-ui="next"] details.fold,
+html[data-ui="next"] .gw-summary, html[data-ui="next"] .realm-card,
+html[data-ui="next"] .console-insight, html[data-ui="next"] .board-cell,
+html[data-ui="next"] .page-sidebar, html[data-ui="next"] .settings-cat-bar,
+html[data-ui="next"] .wb-hero-pill, html[data-ui="next"] .next-settings-groups,
+html[data-ui="next"] .seg, html[data-ui="next"] .chiprow,
+html[data-ui="next"] .dimtabs, html[data-ui="next"] .next-realm-switch{
+  -webkit-backdrop-filter:none!important; backdrop-filter:none!important;
+}
+html[data-ui="next"] main section, html[data-ui="next"] main .card,
+html[data-ui="next"] #pageAnalytics .panel, html[data-ui="next"] #pageAnalytics .kpi,
+html[data-ui="next"] .modal, html[data-ui="next"] details.fold,
+html[data-ui="next"] .gw-summary, html[data-ui="next"] .realm-card,
+html[data-ui="next"] .console-insight, html[data-ui="next"] .board-cell{
+  background:var(--glass-grad)!important;
+  box-shadow:var(--glass-shadow), inset 0 1px 0 var(--glass-spec)!important;
+}
+html[data-ui="next"] .page-sidebar, html[data-ui="next"] .settings-cat-bar{
+  background:var(--panel3)!important;
+  box-shadow:0 6px 18px rgba(23,64,115,.10), inset 0 1px 0 var(--glass-spec)!important;
+}
+html[data-ui="next"][data-theme="dark"] .page-sidebar,
+html[data-ui="next"][data-theme="dark"] .settings-cat-bar{
+  box-shadow:0 6px 18px rgba(0,0,0,.32), inset 0 1px 0 var(--glass-spec)!important;
+}
+/* 保留模糊的少数表面：半径收敛 */
+html[data-ui="next"] #nextSidebar, html[data-ui="next"] #nextTopbar{
+  -webkit-backdrop-filter:blur(16px) saturate(160%);
+  backdrop-filter:blur(16px) saturate(160%);
+}
+html[data-ui="next"] .modal-mask{
+  -webkit-backdrop-filter:blur(10px) saturate(140%);
+  backdrop-filter:blur(10px) saturate(140%);
+}
+@media (max-width:860px){
+  html[data-ui="next"] #nextBottomNav{
+    -webkit-backdrop-filter:blur(16px) saturate(160%);
+    backdrop-filter:blur(16px) saturate(160%);
+  }
+}
+/* ---- 动效收敛：只动 transform/opacity，不动阴影 ---- */
+html[data-ui="next"] #pageAnalytics canvas{filter:none}
+html[data-ui="next"] #pageAnalytics .kpi{transition:transform .16s cubic-bezier(.23,1,.32,1)}
+html[data-ui="next"] .next-nav-item{transition:transform .16s cubic-bezier(.23,1,.32,1), background-color .16s ease}
+html[data-ui="next"] main tbody tr{transition:none}
+.next-status-dot, .dot{animation:wb-breathe-v3 2.6s ease-in-out infinite}
+@keyframes wb-breathe-v3{0%,100%{opacity:1}50%{opacity:.45}}
+html.wb-doc-hidden .next-status-dot, html.wb-doc-hidden .dot{animation-play-state:paused}
+/* 长列表/折叠区离屏跳过渲染 */
+html[data-ui="next"] #pageAnalytics .fold{content-visibility:auto; contain-intrinsic-size:auto 56px}
+html[data-ui="next"] .quota-card{content-visibility:auto; contain-intrinsic-size:auto 128px}
+/* ---- 用量布局：等高、统一间距、底部对齐 ---- */
+#boardModules{align-items:stretch; gap:14px}
+#boardModules > [data-board-module]{display:flex; flex-direction:column; height:auto}
+#boardModules > [data-board-module] > .pbody,
+#boardModules > [data-board-module] > .dist-list,
+#boardModules > [data-board-module] > .quota-wall,
+#boardModules > [data-board-module] > .board-grid{flex:1 1 auto}
+#boardModules > [data-board-module] > .pbody{display:flex; flex-direction:column}
+#boardModules .recent-list{flex:0 1 auto; height:232px; max-height:none; min-height:0}
+#boardModules .daily-chart{flex:1 1 0px; height:0; min-height:170px; width:100%}
+.dist-list{justify-content:space-evenly; gap:8px; padding:8px 16px 16px}
+.dist-row{min-height:40px}
+.board-grid{align-items:stretch}
+.board-cell{display:flex; flex-direction:column}
+.board-cell .board-sub{margin-top:auto; padding-top:8px}
+.quota-wall{grid-template-columns:repeat(auto-fit,minmax(215px,1fr)); align-content:start}
+html[data-ui="next"] #pageAnalytics .kpi{display:flex; flex-direction:column; min-height:118px}
+html[data-ui="next"] #pageAnalytics .kpi:first-child{min-height:0}
+html[data-ui="next"] #pageAnalytics .kpi .spark{flex:1 1 0px; min-height:36px; height:0; margin-top:10px}
+html[data-ui="next"] #pageAnalytics .kpi:first-child .spark{min-height:72px}
+html[data-ui="next"] #pageAnalytics .kpi .v{font-size:30px!important}
+html[data-ui="next"] #pageAnalytics .kpi:first-child .v{font-size:50px!important}
+html[data-ui="next"] #pageAnalytics .panel{margin-bottom:0}
+html[data-ui="next"] #pageAnalytics .folds{margin-top:14px; gap:14px}
+@media (max-width:1100px) and (min-width:861px){
+  html[data-ui="next"] #pageAnalytics .kpi:nth-child(6){grid-column:span 3}
+  html[data-ui="next"] #pageAnalytics .kpi:first-child{grid-row:auto}
+}
+@media (max-width:860px){
+  html[data-ui="next"] #pageAnalytics .kpi:nth-child(6){grid-column:span 2}
+  html[data-ui="next"] #pageAnalytics .kpi{min-height:104px}
+}
+/* 分段控件选中态：压过 #pageAnalytics 的 ID 规则，白底白字不再出现 */
+html[data-ui="next"] #pageAnalytics .seg button.on,
+html[data-ui="next"] #pageAnalytics .chiprow button.on,
+html[data-ui="next"] #pageAnalytics .dimtabs button.on{
+  background:transparent!important; color:#fff!important; border-color:transparent!important;
+}
+/* ---- 其余页面同类空洞 ---- */
+@media (min-width:1180px){
+  html[data-ui="next"] #pageSettings .page-nav-body{align-items:stretch}
+  html[data-ui="next"] #pageSettings .page-nav-body > section.wb-span-full{
+    grid-column:1 / -1;
+  }
+}
+html[data-ui="next"] .realm-cards-grid{align-items:stretch}
+html[data-ui="next"] .realm-card{display:flex; flex-direction:column}
+html[data-ui="next"] .console-insights{align-items:stretch}
+html[data-ui="next"] #cards{align-items:stretch}
+html[data-ui="next"] #cards .card{display:flex; flex-direction:column; justify-content:center}
+/* ---- 登录闸门：不透明 + 未鉴权整壳不画 ---- */
+html.wb-locked #nextShell, html.wb-locked body > header,
+html.wb-locked #tunerBox{visibility:hidden!important}
+html[data-ui="next"] #panelGate, #panelGate{
+  background:
+    radial-gradient(46vmax 34vmax at 14% 6%, rgba(0,140,255,.34), transparent 62%),
+    radial-gradient(40vmax 32vmax at 90% 2%, rgba(45,212,191,.28), transparent 60%),
+    radial-gradient(42vmax 38vmax at 78% 96%, rgba(124,92,255,.28), transparent 62%),
+    linear-gradient(165deg,#eef4fc 0%,#dbe7f6 48%,#e4edf9 100%)!important;
+  -webkit-backdrop-filter:none!important; backdrop-filter:none!important;
+}
+html[data-ui="next"][data-theme="dark"] #panelGate, html[data-theme="dark"] #panelGate{
+  background:
+    radial-gradient(52vmax 40vmax at 12% 4%, rgba(37,99,235,.50), transparent 74%),
+    radial-gradient(46vmax 36vmax at 92% 0%, rgba(20,184,166,.42), transparent 72%),
+    radial-gradient(50vmax 44vmax at 80% 98%, rgba(124,58,237,.42), transparent 74%),
+    linear-gradient(165deg,#0a1a33 0%,#06101f 52%,#040912 100%)!important;
+}
+html[data-ui="next"] #panelGate, #panelGate{background-color:#dbe7f6!important}
+html[data-ui="next"][data-theme="dark"] #panelGate, html[data-theme="dark"] #panelGate{background-color:#06101f!important}
+html[data-ui="next"] #panelGate > div{
+  background:var(--glass-grad)!important;
+  -webkit-backdrop-filter:none!important; backdrop-filter:none!important;
+  box-shadow:var(--glass-shadow), inset 0 1px 0 var(--glass-spec)!important;
+}
+@media (prefers-reduced-motion:reduce){
+  .next-status-dot,.dot{animation:none}
+}
+</style>
 </head>
 <body>
 <header>
@@ -6118,7 +6295,7 @@ html[data-ui="next"] #panelGate > div{
   <!-- 版本模型库与能力清单 -->
   <section id="gatewayModelsSection">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
-      <h2 style="margin:0">网关模型清单<em id="modelsRealmTag" style="color:var(--dim);font-weight:500"></em><em id="availModelCount"></em><span id="modelPickActions" class="page-nav-exclude" style="font-weight:400;margin-left:10px;white-space:nowrap"><button class="sec mini" onclick="applyModelPickAction('all')" title="把当前清单里的模型全部勾上（与「从未改过勾选」的默认态等价）">全选</button><button class="sec mini" onclick="applyModelPickAction('none')" title="取消全部勾选：DSH 等读取模型清单的客户端会被拦下，不会写出一份空清单">全不选</button><button class="sec mini" onclick="applyModelPickAction('invert')" title="按当前勾选状态取反：只想排除个别模型时比逐个点快">反选</button></span></h2>
+      <h2 style="margin:0">网关模型清单<em id="modelsRealmTag" style="color:var(--dim);font-weight:500"></em><em id="availModelCount"></em><span id="modelPickActions" class="page-nav-exclude" style="font-weight:400;margin-left:10px;white-space:nowrap"><button class="sec mini" onclick="applyModelPickAction('all')" title="把当前清单里的模型全部勾上">全选</button><button class="sec mini" onclick="applyModelPickAction('none')" title="取消全部勾选：DSH 等读取模型清单的客户端会被拦下，不会写出一份空清单">全不选</button><button class="sec mini" onclick="applyModelPickAction('invert')" title="按当前勾选状态取反：只想排除个别模型时比逐个点快">反选</button></span></h2>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         <div style="font-size:12px;color:var(--dim)">展示当前视图下官方对话大模型、上下文容量、推理/视觉能力、思考控制、默认采样参数及在售倍率</div>
         <!-- 手动刷新：强制走一次上游 /v3/config（只在当前视图的版本上，用该
@@ -6129,14 +6306,14 @@ html[data-ui="next"] #panelGate > div{
     </div>
     <!-- 勾选语义（静态说明）：复选框只决定「一键配置」把哪些模型写进 DSH 等
          客户端，不改网关路由（未勾选的模型在网关侧照常可用）。选择是全局一份，
-         不按版本视图分开；服务端没存过时按「全部勾选」画（= 升级前行为）。 -->
+         不按版本视图分开；服务端没存过时按默认五模型画。 -->
     <div class="console-filterbar" aria-label="模型清单筛选">
       <input id="modelCatalogFilter" class="console-search" type="search" placeholder="搜索模型 ID、名称或能力" aria-label="搜索模型清单" oninput="MODEL_CATALOG_FILTER=this.value;renderAvailableModels()">
       <span class="console-filter-count" id="modelCatalogFilterCount"></span>
       <button type="button" class="sec mini" onclick="clearModelCatalogFilter()">清除筛选</button>
     </div>
     <div id="modelPickHint" style="font-size:12px;color:var(--dim);margin:0 0 10px;line-height:1.6"
-         title="勾选结果存在网关设置里，对所有版本视图生效；未勾选只影响一键配置写入客户端的模型清单，网关本身照常提供这些模型。">只有勾选的模型才会写入 DSH 等客户端（一键配置）；默认全部勾选，可用表头「全选 / 全不选 / 反选」批量调整，改完请重新一键配置并重启客户端。</div>
+         title="勾选结果存在网关设置里，对所有版本视图生效；未勾选只影响一键配置写入客户端的模型清单，网关本身照常提供这些模型。">只有勾选的模型才会写入 DSH 等客户端（一键配置）；从未保存过时默认勾选 deepseek-v4.1-flash、deepseek-v4-pro、glm-5.4、glm-5.3-flash、hy4flash-free 五个模型，可用表头「全选 / 全不选 / 反选」批量调整，改完请重新一键配置并重启客户端。</div>
     <!-- 清单来源横幅：API 获取 → 绿色状态条（附刷新时间）；非 API（项目默认
          信息/缓存文件）→ 黄色警示「模型、倍率数据可能不一致」。内容由
          /v1/models 的 catalog 字段驱动，见 renderModelsSourceLine。 -->
@@ -9312,12 +9489,51 @@ async function loadModels(){
    这张表每行前面的复选框只决定「一键配置」把哪些模型写进 DSH 等客户端，不改
    网关路由：未勾选的模型在网关侧照常可以调用。选择是全局的（不按版本视图划
    分），后端存一份 id 列表，见 /agents/model-selection。
-   默认态是「全部勾选」：服务端还没存过时（configured=false）空集合表示
-   「全都要」，所以升级后第一次打开面板看到的就是全勾，一键配置写出的清单与
-   升级前逐字相同。只有用户改过（含表头的批量动作）才会落一份显式列表。 */
-let AGENT_MODEL_SELECTION = new Set();
-// 服务端是否存过勾选。false = 从未保存 = 视作全部勾选（与「明确全不选」区分开，
-// 后端的 agent_models 也是这个三态：None / [] / 非空）。
+   默认态是默认五模型（顺序即默认顺序）：服务端还没存过时
+   （configured=false）生效选择就是这五个，目录里缺失的自动跳过；用户
+   保存过的选择永远优先。只有用户改过（含表头的批量动作）才会落一份
+   显式列表。服务端 /agents/model-selection 回的 selected_models 已是
+   生效选择，这里这份常量只是接口读不到时的兜底，两边必须一致。 */
+const DEFAULT_AGENT_MODELS = ['deepseek-v4.1-flash', 'deepseek-v4-pro',
+  'glm-5.4', 'glm-5.3-flash', 'hy4flash-free'];
+/* 默认五模型的显示名（逐字如此；与 wb_settings / wb_agents 三处一致）。
+   hy4flash-free 的目录 name 与要求不一致，显式映射覆盖；id 保持小写
+   原样作次级小字。非五者用目录 name，目录缺 name 回退 id。 */
+const MODEL_DISPLAY_NAMES = {
+  'deepseek-v4.1-flash': 'DeepSeek-V4.1-Flash',
+  'deepseek-v4-pro': 'DeepSeek-V4-Pro',
+  'glm-5.4': 'GLM-5.4',
+  'glm-5.3-flash': 'GLM-5.3-Flash',
+  'hy4flash-free': 'Xiaomi MiMo-V2.6-Pro'
+};
+function catalogModelName(id){
+  try {
+    const pools = [(typeof MODELS_DATA !== 'undefined' ? MODELS_DATA : []),
+                   (typeof AGENT_MODELS !== 'undefined' ? AGENT_MODELS : [])];
+    for(const pool of pools){
+      const hit = (pool || []).find(m => m && String(m.id || m.model || '') === id);
+      if(hit && hit.name) return String(hit.name);
+    }
+  } catch(e){}
+  return '';
+}
+function modelDisplayName(id, catalogName){
+  const mid = String(id || '').trim();
+  if(MODEL_DISPLAY_NAMES[mid]) return MODEL_DISPLAY_NAMES[mid];
+  const name = String(catalogName || '').trim() || catalogModelName(mid);
+  return name || mid;
+}
+/* 主显示名 + id 次级小字（两者相同只显示一份）。 */
+function modelLabelHtml(id, catalogName){
+  const mid = String(id || '');
+  const display = modelDisplayName(mid, catalogName);
+  if(!mid || display === mid) return esc(display || mid);
+  return esc(display) + '<span style="display:block;font-size:10.5px;'
+    + 'color:var(--dim-light);font-weight:400">' + esc(mid) + '</span>';
+}
+let AGENT_MODEL_SELECTION = new Set(DEFAULT_AGENT_MODELS);
+// 服务端是否存过勾选。false = 从未保存 = 默认五模型（与「明确全不选」
+// 区分开，后端的 agent_models 也是这个三态：None / [] / 非空）。
 let MODEL_SELECTION_CONFIGURED = false;
 // 上一次确认写进服务端的那份选择：失败回滚与「没变化就不重发」都靠它。
 // null = 还没保存过（与空集合语义不同）。
@@ -9336,7 +9552,7 @@ function currentModelSelection(){
 // 某个模型当前算不算被勾选。所有「读勾选」的地方都走这里，别直接看集合，
 // 否则「从未保存」的全选态会被读成「全都不要」。
 function isModelPicked(id){
-  return !MODEL_SELECTION_CONFIGURED || AGENT_MODEL_SELECTION.has(id);
+  return AGENT_MODEL_SELECTION.has(id);
 }
 // 批量动作始终针对当前目录全量 id，不受纯展示筛选隐藏的行影响。
 function allModelPickIds(){
@@ -9356,7 +9572,8 @@ function updateAvailModelCount(){
   const em = document.getElementById('availModelCount');
   if(!em) return;
   const total = MODELS_DATA.length;
-  const picked = MODEL_SELECTION_CONFIGURED ? AGENT_MODEL_SELECTION.size : total;
+  const picked = (MODELS_DATA || [])
+    .filter(m => isModelPicked(String((m && m.id) || ''))).length;
   em.textContent = '(共 ' + total + ' 个) · 已选 ' + picked;
 }
 
@@ -9375,15 +9592,19 @@ async function loadAgentModelSelection(){
   try{
     const r = await getJSON('/agents/model-selection');
     const list = (r && (r.selected_models || r.models)) || [];
-    // configured=false 表示服务端还没存过：这时维持「全部勾选」的默认态，
-    // 空集合在这里读作「全都要」。存过之后才按存的那份画。
+    // selected_models 是服务端算好的生效选择：已保存优先，从未保存时
+    // 是默认五模型。旧服务端 configured=false 时回空列表，这里兜底成
+    // 默认五模型，不能读成「全不选」。
     MODEL_SELECTION_CONFIGURED = !!(r && r.configured);
-    AGENT_MODEL_SELECTION = new Set(MODEL_SELECTION_CONFIGURED ? list.map(String) : []);
+    AGENT_MODEL_SELECTION = new Set(
+      (!MODEL_SELECTION_CONFIGURED && !list.length)
+        ? DEFAULT_AGENT_MODELS : list.map(String));
     MODEL_SELECTION_SAVED = MODEL_SELECTION_CONFIGURED ? new Set(AGENT_MODEL_SELECTION) : null;
     syncModelPickBoxes();
+    if(AGENT_MODELS.length) renderAgentConnForm();
   }catch(e){
-    // 读不到就维持「全部勾选」的默认态（等价于升级前的行为：整份目录都写进客户端），
-    // 不打断页面其它加载；授权失效由面板登录门统一处理，这里不重复弹提示。
+    // 读不到就维持默认五模型，不打断页面其它加载；授权失效由面板登录门
+    // 统一处理，这里不重复弹提示。
     if(!isAuthError(e)) console.error('loadAgentModelSelection error:', e);
   }finally{
     MODEL_SELECTION_LOADING = false;
@@ -9402,8 +9623,8 @@ async function saveModelSelection(){
   if(MODEL_SELECTION_SAVING){ MODEL_SELECTION_QUEUED = true; return; }
   const payload = currentModelSelection();
   const key = modelSelectionKey(payload);
-  // 还没存过时（SAVED=null）不能拿空集合当"上次保存的结果"比，否则用户从全选态
-  // 里取消一个模型，会被误判成"没变化"而永远发不出去。
+  // 还没存过时（SAVED=null）不能拿默认五模型当"上次保存的结果"比，否则
+  // 用户从默认态里取消一个模型，会被误判成"没变化"而永远发不出去。
   if(MODEL_SELECTION_SAVED && key === modelSelectionKey(Array.from(MODEL_SELECTION_SAVED))) return;
   MODEL_SELECTION_SAVING = true;
   try{
@@ -9427,7 +9648,8 @@ async function saveModelSelection(){
     // 面板上的勾选必须和服务器保持一致：回滚到上次成功的快照并重画。智能体页
     // 的默认模型下拉是按勾选集合画的，回滚后也要跟着重画，否则它会继续列一个
     // 已经被取消勾选的模型。
-    AGENT_MODEL_SELECTION = MODEL_SELECTION_SAVED ? new Set(MODEL_SELECTION_SAVED) : new Set();
+    AGENT_MODEL_SELECTION = MODEL_SELECTION_SAVED
+      ? new Set(MODEL_SELECTION_SAVED) : new Set(DEFAULT_AGENT_MODELS);
     MODEL_SELECTION_CONFIGURED = !!MODEL_SELECTION_SAVED;
     syncModelPickBoxes();
     if(AGENT_MODELS.length) renderAgentConnForm();
@@ -9453,9 +9675,8 @@ document.addEventListener('change', function(ev){
   const id = box.dataset ? box.dataset.modelId : '';
   if(!id) return;
   if(!MODEL_SELECTION_CONFIGURED){
-    // 从「从未保存」的全选态改起：先把整份清单落成显式集合，再应用这一次改动。
-    // 少了这一步，「取消一个模型」会被存成「只选这一个」的反面。
-    AGENT_MODEL_SELECTION = new Set(allModelPickIds());
+    // 从「从未保存」的默认五模型改起：集合里已经是生效选择，直接应用
+    // 这一次改动并转入已保存态，落盘的就是改完的显式清单。
     MODEL_SELECTION_CONFIGURED = true;
   }
   if(box.checked) AGENT_MODEL_SELECTION.add(id);
@@ -9697,7 +9918,7 @@ function renderAvailableModels(){
     }
 
     // 6. 名称（默认模型带星标；描述挂在名称的悬浮提示上）
-    const nm = String(m.name || '').trim();
+    const nm = MODEL_DISPLAY_NAMES[m.id] || String(m.name || '').trim();
     const nmDesc = String(m.description || '').trim();
     const nameCell = '<td style="text-align:left" data-label="名称">'
       + (m.is_default ? '<span title="默认模型" style="color:var(--accent)">★</span> ' : '')
@@ -9718,13 +9939,14 @@ function renderAvailableModels(){
 
     // 8. 模型 ID 前的「一键配置」复选框：勾上才会被写进 DSH 等客户端的模型
     //    清单（选择全局一份，见 AGENT_MODEL_SELECTION）。服务端还没存过勾选时
-    //    isModelPicked() 一律返回 true——默认全部勾选，首屏不必等 GET 回来。
+    //    集合初始就是默认五模型，首屏不必等 GET 回来。
     const picked = isModelPicked(m.id);
     return '<tr>'
       + '<td style="text-align:left" class="mono model-id-cell" data-label="模型 ID" title="' + esc(m.id) + '">'
       + '<label><input type="checkbox" class="model-pick" data-model-id="' + esc(m.id) + '"'
       + (picked ? ' checked' : '')
-      + ' title="勾选后该模型才会写入 DSH 等客户端的一键配置"><b>' + esc(m.id) + '</b></label>' + '</td>'
+      + ' title="勾选后该模型才会写入 DSH 等客户端的一键配置"><b>'
+      + modelLabelHtml(m.id, m.name) + '</b></label>' + '</td>'
       + nameCell
       + '<td style="text-align:center" class="rate-cell" data-label="消费倍率">' + credBadge + '</td>'
       + '<td style="text-align:center" data-label="能力">' + capHtml + '</td>'
@@ -13682,7 +13904,7 @@ function renderConsoleInsights(rows, accts){
   const share = document.getElementById('consoleModelShare');
   if(share) share.innerHTML = ranked.length ? ranked.map(([id, tokens]) => {
     const ratio = total ? tokens / total * 100 : 0;
-    return '<div class="console-share-row"><span class="console-share-name" title="' + esc(id) + '">' + esc(id) + '</span>'
+    return '<div class="console-share-row"><span class="console-share-name" title="' + esc(id) + '">' + modelLabelHtml(id) + '</span>'
       + '<span class="console-share-track"><span class="console-share-fill" style="display:block;width:' + ratio + '%"></span></span>'
       + '<span class="console-share-value">' + fmtCompact(tokens) + ' · ' + ratio.toFixed(1) + '%</span></div>';
   }).join('') : '<div style="padding:8px 0;color:var(--dim);font-size:12px">暂无模型用量分布</div>';
@@ -13855,7 +14077,7 @@ async function refreshInner(gen){
         if(costKey) COST_TIP_ROWS.set(costKey, r);
         return '<tr>'
         + '<td class="mono" data-label="时间">' + esc((r.iso||'').replace('T',' ').slice(5)) + '</td>'
-        + '<td class="mono" data-label="模型">' + esc(r.model) + '</td>'
+        + '<td class="mono" data-label="模型">' + modelLabelHtml(r.model) + '</td>'
         + '<td data-label="推理强度">' + (r.reasoning_effort ? ('<span class="badge-effort">' + esc(r.reasoning_effort) + '</span>') : '<span style="color:var(--dim)">—</span>') + '</td>'
         + '<td class="mono" style="font-size:11px;color:var(--dim)" data-label="账号" title="' + esc(r.account||'') + '">' + esc(acctName(r.account)) + '</td>'
         + '<td class="mono" style="font-size:11px;color:var(--dim)" data-label="API Key" title="' + esc(r.key||'') + '">' + esc(r.key_name || '—') + '</td>'
@@ -14038,11 +14260,44 @@ function panelRememberChanged(el){
   try { localStorage.setItem(PANEL_REMEMBER_KEY, PANEL_REMEMBER ? '1' : '0'); } catch(e){}
 }
 
+/* 登出/会话失效时清掉已渲染数据：闸门不透明 + wb-locked 隐藏整壳是
+   视觉保证，这里再把数据从 DOM 里摘掉，重新登录由 startDashboard
+   全量重拉。只清数据容器与表格体/画布，不动控件结构。 */
+function clearPanelData(){
+  const containers = ['cards', 'codeartsCards', 'distModelList', 'distAccountList',
+    'quotaWall', 'recentList', 'hmGrid', 'hmStats', 'boardHeat', 'disabledList',
+    'keyList', 'activityList', 'mediaTasksList', 'consoleModelShare',
+    'consoleAccountHealth', 'remainingBudgetsIntl', 'remainingBudgetsCn',
+    'makeupCards', 'logTerminalBody', 'kTokensFlow'];
+  containers.forEach(function(id){
+    const el = document.getElementById(id);
+    if(el) el.innerHTML = '';
+  });
+  document.querySelectorAll('tbody').forEach(function(el){ el.innerHTML = ''; });
+  document.querySelectorAll('canvas').forEach(function(cv){
+    try { cv.width = cv.width; } catch(e){}
+  });
+  const texts = ['kTokens', 'kReqs', 'kSpeed', 'kCache', 'kCost', 'ringPct',
+    'kTokensSub', 'kReqsSub', 'kSpeedSub', 'kCacheSub', 'kCostSub', 'kSuccessSub',
+    'deltaTokens', 'deltaReqs', 'deltaCache', 'deltaCost', 'boardTtftP50',
+    'boardTtftP90', 'boardTtftP99', 'boardTtftSub', 'boardCache24', 'boardCacheSub',
+    'boardExtraHint', 'dailyHint', 'quotaHint', 'hmSummary', 'hmMeta', 'recentMeta',
+    'pageSub', 'meta', 'consoleHealthSummary', 'schedTimes', 'tabIntlAvailCred',
+    'tabIntlCredits', 'tabIntlAccts', 'tabCnAvailCred', 'tabCnCredits', 'tabCnAccts'];
+  texts.forEach(function(id){
+    const el = document.getElementById(id);
+    if(el) el.textContent = '—';
+  });
+  const bar = document.getElementById('boardCacheBar');
+  if(bar) bar.style.width = '0';
+}
+
 function panelNeedsLogin(){
   // 闸门的可见性有两处来源：markup 上的 display:flex，和 <head> 首帧判定加的
   // html.wb-panel-session（!important）。必须先摘掉那个类，否则闸门永远出不来
   // ——会话过期、登录失败都靠这个函数把登录框放回屏幕。
   document.documentElement.classList.remove('wb-panel-session');
+  document.documentElement.classList.add('wb-locked');
   const gate = document.getElementById('panelGate');
   if(gate) gate.style.display = 'flex';
   panelSyncRemember();
@@ -14072,6 +14327,7 @@ function panelSessionLost(){
   resetAccountFilters();
   const msg = document.getElementById('panelLoginMsg');
   if(msg) msg.textContent = '会话已失效，请重新输入密码';
+  clearPanelData();
   panelNeedsLogin();
 }
 
@@ -14079,6 +14335,7 @@ function panelHideGate(){
   // 首帧判定的类只在「复核还没回来」时有用；一旦确认已登录就清掉，
   // 让「有类 ⇔ 闸门被首帧判定隐藏」这条不变式只作用于启动阶段。
   document.documentElement.classList.remove('wb-panel-session');
+  document.documentElement.classList.remove('wb-locked');
   const gate = document.getElementById('panelGate');
   if(gate) gate.style.display = 'none';
 }
@@ -14132,6 +14389,8 @@ async function panelLogout(){
   PANEL_TIMERS.forEach(t => clearInterval(t));
   PANEL_TIMERS = [];
   panelClearToken();
+  clearPanelData();
+  panelNeedsLogin();
   location.reload();
 }
 
@@ -17492,7 +17751,7 @@ function renderQuotaScanModels(){
     return '<label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer">'
          + '<input type="checkbox" data-model="' + esc(id) + '"'
          + (selected[id] ? ' checked' : '') + ' style="width:14px;height:14px">'
-         + '<span class="mono">' + esc(id) + '</span></label>';
+         + '<span class="mono">' + modelLabelHtml(id, m.name) + '</span></label>';
   }).join('');
   // A model that was saved earlier but is no longer published upstream cannot
   // be unchecked through the catalogue; say so rather than silently dropping it.
@@ -17967,7 +18226,7 @@ async function renderKeyPickers(i){
         const tag = (m && m._realm === 'codearts')
           ? '<span class="realm-badge-codearts" style="font-size:10px;padding:0 5px;margin-left:4px">CodeArts</span>'
           : '';
-        return '<label class="key-pick-row" data-search="' + esc(id.toLowerCase()) + '" style="display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 4px"><input type="checkbox" value="' + esc(id) + '"' + checked + ' onchange="toggleKeyModel(' + i + ',this)">' + esc(id) + tag + '</label>';
+        return '<label class="key-pick-row" data-search="' + esc(id.toLowerCase()) + '" style="display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 4px"><input type="checkbox" value="' + esc(id) + '"' + checked + ' onchange="toggleKeyModel(' + i + ',this)">' + modelLabelHtml(id, m && m.name) + tag + '</label>';
       }).join('');
     }
     updateKeyModelSummary(i);
@@ -18827,19 +19086,33 @@ function renderAgentConnForm(){
   const modelSel = document.getElementById('agentModelSelect');
   if(modelSel){
     const prev = modelSel.value;
-    let html = '<option value="">(不指定模型)</option>';
+    if(!modelSel.dataset.touchedBound){
+      modelSel.dataset.touchedBound = '1';
+      modelSel.addEventListener('change', () => { modelSel.dataset.touched = '1'; });
+    }
+    // 只列「网关模型清单」里勾选的模型，并按勾选顺序排（从未保存时
+    // 就是默认五模型的顺序）；目录里缺失的 id 不出现、不报错。
+    const byId = {};
     AGENT_MODELS.forEach(m => {
       const id = String((typeof m === 'string' ? m : (m.id || m.model || '')) || '');
-      if(!id) return;
-      // 只列「网关模型清单」里勾选的模型：一键配置只写这份清单，下拉里出现
-      // 没勾选的模型会让用户以为它也会被写进去。
-      if(!isModelPicked(id)) return;
+      if(id && !(id in byId)) byId[id] = m;
+    });
+    const pickedIds = currentModelSelection().filter(id => id in byId);
+    let html = '<option value="">(不指定模型)</option>';
+    pickedIds.forEach(id => {
+      const m = byId[id];
       const cw = (typeof m === 'object' && m) ? (m.context_window || m.contextWindow || 0) : 0;
-      const label = id + (cw ? ' (' + fmt(cw) + ' ctx)' : '');
+      const display = modelDisplayName(id, m && m.name);
+      const label = display + (display !== id ? ' · ' + id : '')
+        + (cw ? ' (' + fmt(cw) + ' ctx)' : '');
       html += '<option value="' + esc(id) + '">' + esc(label) + '</option>';
     });
     modelSel.innerHTML = html;
-    if(prev && modelSel.querySelector('option[value="' + prev.replace(/"/g, '\\"') + '"]')) modelSel.value = prev;
+    // 用户没动过下拉时默认选中勾选清单第一个（默认态即
+    // deepseek-v4.1-flash）；动过之后尊重其选择（含「不指定」）。
+    if(modelSel.dataset.touched && pickedIds.indexOf(prev) !== -1) modelSel.value = prev;
+    else if(!modelSel.dataset.touched && pickedIds.length) modelSel.value = pickedIds[0];
+    else modelSel.value = pickedIds.indexOf(prev) !== -1 ? prev : '';
   }
 }
 
@@ -18914,7 +19187,9 @@ function renderAgentCards(){
       appliedHtml = '<div style="font-size:11px;color:var(--dim);margin-top:8px;line-height:1.7">'
         + '<div>应用时间: <span class="mono">' + at + '</span></div>'
         + '<div>base_url: <span class="mono">' + esc(applied.base_url || '-') + '</span></div>'
-        + '<div>模型: <span class="mono">' + esc(applied.model || '(未指定)') + '</span></div>'
+        + '<div>模型: <span class="mono">'
+        + (applied.model ? modelLabelHtml(applied.model) : '(未指定)')
+        + '</span></div>'
         + '</div>';
       if(applied.external_change){
         warnHtml = '<div class="badge warn" style="margin-top:8px" title="配置文件在应用之后被外部修改过">'
@@ -18967,9 +19242,10 @@ async function applyAgent(id, btn){
   // 只把「网关模型清单」里勾选的模型写进客户端（与 AGENT_MODELS 取交集，避免
   // 把不在当前模型目录里的 id 也发上去）。一个都没勾就先别发请求：后端对 DSH
   // 这类客户端收到空列表会返回 400，这里给一句更明确的下一步提示。
-  const pickedModels = (AGENT_MODELS || [])
+  const catalogIds = new Set((AGENT_MODELS || [])
     .map(m => String((typeof m === 'object' ? (m.id || m.model || '') : m) || ''))
-    .filter(id => id && isModelPicked(id));
+    .filter(Boolean));
+  const pickedModels = currentModelSelection().filter(id => catalogIds.has(id));
   // 只有把模型清单写进自身配置的客户端（DSH / OpenCode / Crush / ZCode，
   // 后端 /agents 的 model_embedding_clients 声明）才需要「至少勾一个」；
   // Claude Code / Codex 不读这份清单，别因为没勾模型就把它们的一键配置也挡掉。
@@ -19039,9 +19315,10 @@ async function fetchAgentScript(id, platform){
   const baseInput = document.getElementById('agentBaseUrl');
   const keySel = document.getElementById('agentKeySelect');
   const modelSel = document.getElementById('agentModelSelect');
-  const pickedModels = (AGENT_MODELS || [])
+  const catalogIds = new Set((AGENT_MODELS || [])
     .map(m => String((typeof m === 'object' ? (m.id || m.model || '') : m) || ''))
-    .filter(mid => mid && isModelPicked(mid));
+    .filter(Boolean));
+  const pickedModels = currentModelSelection().filter(id => catalogIds.has(id));
   return postJSON('/agents/script', {
     client: id, platform: platform,
     base_url: baseInput ? baseInput.value.trim() : (location.origin + '/v1'),
@@ -19609,7 +19886,9 @@ function fillMatrixFilters(usage){
     const ids = Object.keys(modelCount).filter(id => modelCount[id] > 0).sort();
     if(matrixModelFilter && ids.indexOf(matrixModelFilter) === -1) matrixModelFilter = '';
     modelSel.innerHTML = '<option value="">全部模型</option>' + ids.map(id =>
-      '<option value="' + esc(id) + '"' + (id === matrixModelFilter ? ' selected' : '') + '>' + esc(id) + '</option>'
+      '<option value="' + esc(id) + '"' + (id === matrixModelFilter ? ' selected' : '') + '>'
+        + esc(modelDisplayName(id)) + (modelDisplayName(id) !== id ? ' · ' + esc(id) : '')
+        + '</option>'
     ).join('');
   }
 }
@@ -19897,6 +20176,7 @@ function renderPerfMatrix(usage, perf){
    显示「—」，热力格为空态。 */
 let _boardExtraBusy = false;
 async function loadBoardExtras(){
+  if(document.documentElement.classList.contains('wb-locked')) return;
   if(_boardExtraBusy || !document.getElementById('boardExtra')) return;
   _boardExtraBusy = true;
   try {
@@ -20176,7 +20456,7 @@ const emptyRow = '<tr><td colspan="6" style="text-align:center;color:var(--dim)"
         : '';
       return '<tr>'
         + '<td style="text-align:left">' + esc(r.nickname || (r.uid || '').slice(0, 8)) + '</td>'
-        + '<td style="text-align:left">' + esc(r.model) + ' ' + flags.join(' ') + '</td>'
+        + '<td style="text-align:left">' + modelLabelHtml(r.model) + ' ' + flags.join(' ') + '</td>'
         + '<td style="text-align:center;font-size:11px;color:var(--dim)">'
         + esc((r.window_iso || '').slice(5, 16)) + '</td>'
         + '<td style="text-align:right"' + usedTitle + '>' + fmtTok(r.used) + '</td>'
@@ -20887,7 +21167,7 @@ async function loadRecent(){
       const nm = nicknameOf(x.account);
       return `<div class="recent-item">
         <span class="t">${recentStamp(x.iso)}</span>
-        <span class="m"><b>${x.model || ''}</b> → ${nm.length > 16 ? nm.slice(0, 16) + '…' : nm}${ok ? '' : ' <span class="err">[' + (x.outcome || '失败') + ']</span>'}</span>
+        <span class="m"><b>${modelLabelHtml(x.model || '')}</b> → ${nm.length > 16 ? nm.slice(0, 16) + '…' : nm}${ok ? '' : ' <span class="err">[' + (x.outcome || '失败') + ']</span>'}</span>
         <span class="r"><b>${fmtCompact(x.total_tokens || 0)}</b> tok · ${((x.elapsed_ms || 0) / 1000).toFixed(1)}s</span>
       </div>`;
     }).join('') || '<div class="empty">暂无请求记录</div>';
@@ -21335,7 +21615,7 @@ const dimDefs = {
       const list = Array.isArray(a.models) ? a.models : Object.entries(a.models || {}).map(([name,v])=>({model:name, window:v}));
       return list.map(m => ({
         key: m.model || m.name,
-        who: `<div class="who"><b>${m.model || m.name || '—'}</b><span>${fmtCompact(m.window.requests)} 次请求</span></div>`,
+        who: `<div class="who"><b>${modelLabelHtml(m.model || m.name || '—')}</b><span>${fmtCompact(m.window.requests)} 次请求</span></div>`,
         req: m.window.requests,
         tok: m.window.total_tokens ?? m.window.tokens,
         tokSub: `思考 ${fmtCompact(m.window.reasoning_tokens ?? m.window.reasoning ?? 0)} · 缓存 ${fmtCompact(m.window.cached_tokens ?? 0)}`,
@@ -21558,7 +21838,7 @@ function buildExpandRow(rowKey){
   }
   const list = shown.map((x, i) => `<div class="exp-item">
       <i style="background:${colors[i % colors.length]}"></i>
-      <span class="nm" title="${x.name}">${x.name}</span>
+      <span class="nm" title="${x.name}">${state.dim === 'account' ? modelLabelHtml(x.name) : x.name}</span>
       <span class="pct">${(x.tokens / total * 100).toFixed(1)}%</span>
       <span class="val" ${Number.isFinite(x.tokens) ? `data-tip="${fullNum(x.tokens)}"` : ''}>${fmtCompact(x.tokens)}</span>
     </div>`).join('');
@@ -21683,7 +21963,16 @@ if(dimColumnsBtn && dimColumnsMenu){
   });
 }
 renderDimColumnsMenu();
-window.addEventListener('resize', () => { drawSeries(); drawSparks(); });
+/* 图表 resize 防抖：拖窗口时不逐帧重绘；用量页不在前台不重绘。 */
+let _analyticsResizeTimer = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(_analyticsResizeTimer);
+  _analyticsResizeTimer = setTimeout(() => {
+    const page = document.getElementById('pageAnalytics');
+    if(!page || !page.classList.contains('active') || document.hidden) return;
+    drawSeries(); drawSparks();
+  }, 160);
+});
 
 /* 数字悬停：复用面板全局 [data-tip] 气泡（ensureHoverTip 的委托监听），
    本页的 numSpan/data-tip 元素自动生效。 */
@@ -22660,7 +22949,15 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
       var group = nextSettingsSectionGroup(sec);
       var permanentlyHidden = sec.getAttribute('data-next-hidden') === '1';
       sec.hidden = permanentlyHidden || group !== key;
+      sec.classList.remove('wb-span-full');
     });
+    /* 可见 section 为奇数时末卡通栏，不留半行空白（CSS 数不了可见数）。 */
+    var visibleSecs = Array.prototype.filter.call(sections, function(sec){
+      return !sec.hidden;
+    });
+    if(visibleSecs.length % 2 === 1){
+      visibleSecs[visibleSecs.length - 1].classList.add('wb-span-full');
+    }
     Array.prototype.forEach.call(document.querySelectorAll('#nextSettingsGroups .next-settings-group'), function(b){
       b.classList.toggle('active', b.getAttribute('data-settings-group') === key);
     });
@@ -22853,20 +23150,32 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
           .observe(box, {attributes:true, attributeFilter:['class'], subtree:true});
       }
     });
+    var segResizePending = false;
     window.addEventListener('resize', function(){
-      Array.prototype.forEach.call(boxes, segThumb);
+      if(segResizePending) return;
+      segResizePending = true;
+      requestAnimationFrame(function(){
+        segResizePending = false;
+        Array.prototype.forEach.call(boxes, function(box){
+          if(box.offsetParent !== null) segThumb(box);
+        });
+      });
     });
   }
   /* ---- 用量看板模块合并与编辑模式 ---- */
-  var BOARD_KEY = 'wb-board-layout-v1';
+  /* v2：默认排版整齐化后升级键名，v1 存档（可能含半行孤卡/空洞）
+     直接失效回默认，不迁移。重置时一并清掉 v1。 */
+  var BOARD_KEY = 'wb-board-layout-v2';
+  var BOARD_KEY_V1 = 'wb-board-layout-v1';
+  /* 默认顺序按行配对：通栏 / 半+半 / 半+半 / 通栏…，无半行空白。 */
   var BOARD_DEFS = [
     {id:'modSeries', name:'Token 趋势', half:false},
     {id:'modDistModel', name:'按模型分布', half:true},
     {id:'modDistAccount', name:'按账号分布', half:true},
-    {id:'modDaily', name:'每日趋势', half:false},
-    {id:'modQuota', name:'额度与剩余', half:false},
+    {id:'modDaily', name:'每日趋势', half:true},
+    {id:'modRecentPanel', name:'最近请求', half:true},
     {id:'boardExtra', name:'性能与活跃', half:false},
-    {id:'modRecentPanel', name:'最近请求', half:false},
+    {id:'modQuota', name:'额度与剩余', half:false},
     {id:'modHeatPanel', name:'工作回溯', half:false},
     {id:'modDimPanel', name:'用量明细', half:false}
   ];
@@ -22896,10 +23205,25 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     var wrap = document.getElementById('boardModules');
     if(!wrap) return;
     var layout = boardLayout();
+    /* 半宽孤卡自动通栏：可见序列里落单的半宽模块（后继不是半宽，
+       或排在末尾）渲染为通栏，存档里的宽窄偏好不动——编辑模式
+       怎么排序/隐藏都不会再排出一行半卡 + 整片空白。 */
+    var visible = layout.order.filter(function(id){
+      return layout.hidden.indexOf(id) < 0 && document.getElementById(id);
+    });
+    var renderHalf = {};
+    for(var i = 0; i < visible.length; i++){
+      if(layout.half[visible[i]] && i + 1 < visible.length
+          && layout.half[visible[i + 1]]){
+        renderHalf[visible[i]] = true;
+        renderHalf[visible[i + 1]] = true;
+        i++;
+      }
+    }
     layout.order.forEach(function(id){
       var el = document.getElementById(id);
       if(!el) return;
-      el.classList.toggle('wb-half', !!layout.half[id]);
+      el.classList.toggle('wb-half', !!renderHalf[id]);
       el.hidden = layout.hidden.indexOf(id) >= 0;
       wrap.appendChild(el);
     });
@@ -22930,7 +23254,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     reset.type = 'button'; reset.className = 'sec mini';
     reset.textContent = '重置布局';
     reset.onclick = function(){
-      try { localStorage.removeItem(BOARD_KEY); } catch(e){}
+      try { localStorage.removeItem(BOARD_KEY); localStorage.removeItem(BOARD_KEY_V1); } catch(e){}
       applyBoardLayout();
     };
     tray.appendChild(reset);
@@ -22945,12 +23269,6 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
   function installBoard(){
     var page = document.getElementById('pageAnalytics');
     if(!page || document.getElementById('boardModules')) return;
-    var mainGrid = page.querySelector('.maingrid');
-    if(mainGrid){
-      mainGrid.id = 'modSeries';
-      var recent = mainGrid.children[1];
-      if(recent && !recent.id) recent.id = 'modRecentPanel';
-    }
     var wrap = document.createElement('div');
     wrap.id = 'boardModules';
     var anchor = document.getElementById('boardExtra');
@@ -22958,6 +23276,20 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     var tray = document.createElement('div');
     tray.id = 'boardHiddenTray';
     wrap.parentNode.insertBefore(tray, wrap);
+    var mainGrid = page.querySelector('.maingrid');
+    if(mainGrid){
+      /* v3 修复：时序与最近请求是两个独立模块。旧版把整个 .maingrid
+         当 modSeries、再把最近请求抽走，时序卡只占两栏网格的左栏，
+         右半整片空白。现在两张卡各自成模块搬进 wrap（必须先搬卡
+         再摘空壳，否则卡随空壳脱离文档、getElementById 找不到）。 */
+      var series = mainGrid.children[0];
+      var recent = mainGrid.children[1];
+      if(series && !series.id) series.id = 'modSeries';
+      if(recent && !recent.id) recent.id = 'modRecentPanel';
+      if(series) wrap.appendChild(series);
+      if(recent) wrap.appendChild(recent);
+      if(mainGrid.parentNode) mainGrid.parentNode.removeChild(mainGrid);
+    }
     BOARD_DEFS.forEach(function(def){
       var el = document.getElementById(def.id);
       if(!el) return;
@@ -23024,11 +23356,13 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
         + '<div class="dist-val">' + fmtN(r.tokens) + '<span>' + pct + '</span></div></div>';
     }).join('');
   }
+  var dailyRowsCache = null;
   function drawDaily(rows){
+    if(rows) dailyRowsCache = rows;
     var cv = document.getElementById('dailyCanvas');
     if(!cv) return;
     var dpr = window.devicePixelRatio || 1;
-    var W = cv.clientWidth || 600, H = 170;
+    var W = cv.clientWidth || 600, H = cv.clientHeight || 170;
     cv.width = W * dpr; cv.height = H * dpr;
     var ctx = cv.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -23115,7 +23449,9 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
       var pct = cap > 0 && m.total_remaining != null
         ? Math.max(2, Math.min(100, m.total_remaining / cap * 100)) : null;
       return '<div class="quota-card"><div class="q-realm">' + escHtml(realmName[m.realm] || m.realm || '')
-        + '</div><div class="q-model" title="' + escHtml(m.model) + '">' + escHtml(m.model) + '</div>'
+        + '</div><div class="q-model" title="' + escHtml(m.model) + '">'
+        + escHtml(modelDisplayName(m.model)) + '</div>'
+        + '<div class="q-realm">' + escHtml(m.model) + '</div>'
         + '<div class="q-big">' + (m.total_remaining == null ? '—' : fmtN(m.total_remaining)) + '</div>'
         + '<div class="q-sub">总剩余 · 可用 ' + (m.available || 0) + ' · 冷却 ' + (m.cooling || 0) + '</div>'
         + (pct == null ? '' : '<div class="board-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>')
@@ -23140,6 +23476,8 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
   var boardBusy = false;
   var boardLastKey = '', boardLastAt = 0;
   window.loadBoardModules = async function(){
+    /* 未鉴权绝不发数据请求、不写 DOM：闸门锁定期间直接返回。 */
+    if(document.documentElement.classList.contains('wb-locked')) return;
     if(boardBusy || !document.getElementById('modDistModel')) return;
     var q = '?realm=all&range=today';
     var br = window.__wbBoardRange || 'today';
@@ -23166,8 +23504,11 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
             return {model:k, window:a.models[k]};
           })).map(function(m){
         var w = m.window || {};
-        return {name:m.model || m.name || '—', tokens:Number(w.total_tokens || w.tokens || 0),
-                sub:fmtN(w.requests || 0) + ' 次请求'};
+        const mid = m.model || m.name || '—';
+        const display = modelDisplayName(mid);
+        return {name:display, tokens:Number(w.total_tokens || w.tokens || 0),
+                sub:(display !== mid ? mid + ' · ' : '')
+                  + fmtN(w.requests || 0) + ' 次请求'};
       });
       renderDist('distModelList', modelRows);
       var realmName = {intl:'国际版', cn:'国内版', codearts:'CodeArts'};
@@ -23183,9 +23524,32 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
       if(typeof isAuthError !== 'function' || !isAuthError(err)) console.error('loadBoardModules failed:', err);
     } finally { boardBusy = false; }
   };
+  /* 极光动画只动 transform；滚动与后台时暂停，省合成层重绘。 */
+  function installAuroraPause(){
+    var root = document.documentElement;
+    var scrollTimer = 0;
+    window.addEventListener('scroll', () => {
+      if(!root.classList.contains('wb-scrolling')) root.classList.add('wb-scrolling');
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(function(){ root.classList.remove('wb-scrolling'); }, 180);
+    }, {passive:true});
+    document.addEventListener('visibilitychange', function(){
+      root.classList.toggle('wb-doc-hidden', !!document.hidden);
+    });
+    /* 每日图 resize 防抖重绘；用量页不可见时不重绘。 */
+    var resizeTimer = 0;
+    window.addEventListener('resize', function(){
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function(){
+        var page = document.getElementById('pageAnalytics');
+        if(!page || !page.classList.contains('active') || document.hidden) return;
+        if(dailyRowsCache) drawDaily(dailyRowsCache);
+      }, 160);
+    });
+  }
   function bootGlassV2(){
-    [installHeroes, installBoard, installSegThumbs].forEach(function(fn){
-      try { fn(); } catch(e){ console.error('glass v2:', e); }
+    [installHeroes, installBoard, installSegThumbs, installAuroraPause].forEach(function(fn){
+      try { fn(); } catch(e){ console.error('glass v3:', e); }
     });
     setTimeout(function(){
       try { installHeroes(); installSegThumbs(); } catch(e){}

@@ -22,7 +22,10 @@ class LiquidGlassTests(unittest.TestCase):
 
     def test_glass_material_with_fallback(self):
         self.assertIn('id="wb-liquid-glass"', HTML)
-        self.assertIn("backdrop-filter:blur(24px) saturate(180%)", HTML)
+        # v3 性能预算：卡片去模糊，只剩 Dock/顶栏/弹窗小表面保留。
+        self.assertIn('id="wb-glass-v3"', HTML)
+        self.assertIn("backdrop-filter:none!important", HTML)
+        self.assertIn("backdrop-filter:blur(16px) saturate(160%)", HTML)
         self.assertIn("@supports not ((backdrop-filter:blur(1px))", HTML)
         self.assertIn("prefers-reduced-motion:reduce", HTML)
         self.assertIn("--glass-spec", HTML)
@@ -45,7 +48,7 @@ class LiquidGlassTests(unittest.TestCase):
                        "border-spacing:0 7px", "seg-thumb",
                        'id="modDistModel"', 'id="modDistAccount"',
                        'id="modDaily"', 'id="modQuota"',
-                       'id="boardEditBtn"', "wb-board-layout-v1",
+                       'id="boardEditBtn"', "wb-board-layout-v2",
                        "/usage/remaining", "/accounts/credits/grants"):
             self.assertIn(marker, HTML)
 

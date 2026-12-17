@@ -85,16 +85,16 @@ function runFirstPaint(tokenOrThrow, store) {
   return added;
 }
 
-assert.deepStrictEqual(runFirstPaint(null), [],
-  '没有面板令牌时不能隐藏闸门（无痕 / 首次访问必须直接看到登录框）');
-assert.deepStrictEqual(runFirstPaint('panel-token'), ['wb-panel-session'],
-  '有面板令牌时先隐藏闸门，避免已登录用户反而闪一下登录框');
-assert.deepStrictEqual(runFirstPaint('local-token', 'local'), ['wb-panel-session'],
+assert.deepStrictEqual(runFirstPaint(null), ['wb-locked'],
+  '没有面板令牌时不能隐藏闸门，且整壳锁定不画（无痕 / 首次访问只看到登录框）');
+assert.deepStrictEqual(runFirstPaint('panel-token'), ['wb-locked', 'wb-panel-session'],
+  '有面板令牌时先隐藏闸门，但壳仍锁定到复核通过，避免陈旧令牌看到骨架');
+assert.deepStrictEqual(runFirstPaint('local-token', 'local'), ['wb-locked', 'wb-panel-session'],
   'localStorage 里的持久令牌也要在首帧隐藏闸门');
-assert.deepStrictEqual(runFirstPaint('session-token', 'local-blocked'), ['wb-panel-session'],
+assert.deepStrictEqual(runFirstPaint('session-token', 'local-blocked'), ['wb-locked', 'wb-panel-session'],
   'localStorage 不可用时仍应识别 sessionStorage 中的令牌');
-assert.deepStrictEqual(runFirstPaint('throw'), [],
-  '读 sessionStorage 抛错（隐私模式）时按「没有令牌」处理，不能把页面弄崩');
+assert.deepStrictEqual(runFirstPaint('throw'), ['wb-locked'],
+  '读 sessionStorage 抛错（隐私模式）时按「没有令牌」处理且保持锁定，不能把页面弄崩');
 assert.ok(!/<input id="panelRemember"[^>]*\bchecked\b/.test(html), '保持登录默认关闭');
 
 /* ---- 4. 页面行为：两个开关闸门的函数都要摘掉那个类 -------------------- */
@@ -127,12 +127,16 @@ root.classList.add('wb-panel-session');
 page.panelNeedsLogin();
 assert.ok(!root.classList.contains('wb-panel-session'),
   'panelNeedsLogin() 必须先摘掉 html.wb-panel-session，否则 !important 会压住内联的 display:flex');
+assert.ok(root.classList.contains('wb-locked'),
+  'panelNeedsLogin() 必须锁定整壳，未登录时看不到后面的骨架/数据');
 assert.strictEqual(gate.style.display, 'flex', 'panelNeedsLogin() 要把闸门显示出来');
 
 root.classList.add('wb-panel-session');
 page.panelHideGate();
 assert.ok(!root.classList.contains('wb-panel-session'),
   'panelHideGate() 也要摘类，让「有类 ⇔ 首帧判定隐藏了闸门」这条不变式只作用于启动阶段');
+assert.ok(!root.classList.contains('wb-locked'),
+  'panelHideGate() 必须解锁整壳，否则登录后还是空白');
 assert.strictEqual(gate.style.display, 'none', 'panelHideGate() 要把闸门藏起来');
 
 /* ---- 5. ?pwd= 登录失败：闸门必须留在屏幕上（旧行为是永久空白看板） ---- */

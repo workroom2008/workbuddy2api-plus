@@ -22,6 +22,7 @@ os.environ.setdefault("WB_PROXY_USAGE_DIR", tempfile.mkdtemp(prefix="wb-agents-r
 
 import wb_agents as A  # noqa: E402
 import wb_proxy  # noqa: E402
+import wb_settings  # noqa: E402
 
 
 class FakeHandler:
@@ -208,6 +209,120 @@ class StationsRemovedTests(unittest.TestCase):
         src = open(os.path.join(ROOT, "wb_proxy.py"), encoding="utf-8").read()
         self.assertNotIn("_station_dispatch", src)
         self.assertNotIn("models_entries", src)
+
+
+class DefaultModelSelectionTests(unittest.TestCase):
+    FIVE = ["deepseek-v4.1-flash", "deepseek-v4-pro", "glm-5.4",
+            "glm-5.3-flash", "hy4flash-free"]
+
+    def test_default_five_in_order(self):
+        self.assertEqual(list(wb_settings.DEFAULT_AGENT_MODELS), self.FIVE)
+
+    def test_never_saved_uses_defaults_missing_skipped(self):
+        acct = tempfile.mkdtemp(prefix="wb-default-models-")
+        self.assertIsNone(wb_settings.agent_model_selection(acct))
+        self.assertEqual(
+            wb_settings.effective_agent_model_selection(acct), self.FIVE)
+        self.assertEqual(
+            wb_settings.effective_agent_model_selection(
+                acct, ["glm-5.4", "other", "deepseek-v4.1-flash"]),
+            ["deepseek-v4.1-flash", "glm-5.4"])
+
+    def test_saved_selection_wins_and_empty_stays_empty(self):
+        acct = tempfile.mkdtemp(prefix="wb-default-models-")
+        wb_settings.set_agent_model_selection(acct, ["model-x"])
+        self.assertEqual(
+            wb_settings.effective_agent_model_selection(acct, self.FIVE),
+            ["model-x"])
+        wb_settings.set_agent_model_selection(acct, [])
+        self.assertEqual(
+            wb_settings.effective_agent_model_selection(acct, self.FIVE), [])
+
+    def test_script_embeds_effective_models(self):
+        gen = ScriptGenerationTests()
+        h = gen.generate(models=self.FIVE)
+        data = json.loads(h.wfile.getvalue().decode())
+        self.assertIn("--models " + ",".join(self.FIVE), data["script"])
+        self.assertIn("--models " + ",".join(self.FIVE), data["command"])
+
+    def test_script_without_models_uses_defaults(self):
+        gen = ScriptGenerationTests()
+        payload = script_payload()
+        del payload["models"]
+        h = FakeHandler()
+        acct = tempfile.mkdtemp(prefix="wb-default-models-")
+        with mock.patch.object(wb_proxy, "API_KEY", "sk-wb-plus-" + "a" * 32), \
+                mock.patch.object(wb_proxy, "ACCOUNTS_DIR", acct), \
+                mock.patch.object(wb_proxy.Handler, "_agents_models",
+                                  return_value=[{"id": m} for m in self.FIVE]):
+            wb_proxy.Handler._handle_agents_script(h, payload)
+        data = json.loads(h.wfile.getvalue().decode())
+        self.assertIn("--models " + ",".join(self.FIVE), data["script"])
+
+    def test_cli_fetch_filters_to_selection_in_order(self):
+        payload = {"data": [{"id": "glm-5.4"}, {"id": "other"},
+                            {"id": "deepseek-v4.1-flash"}]}
+
+        class Resp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self):
+                return json.dumps(payload).encode()
+
+        with mock.patch.object(A.urllib.request, "urlopen",
+                               return_value=Resp()):
+            models = A.fetch_models_from_gateway(
+                "http://127.0.0.1:8788/v1", "sk-test", only=self.FIVE)
+        self.assertEqual([m["id"] for m in models],
+                         ["deepseek-v4.1-flash", "glm-5.4"])
+    DISPLAY = {
+        "deepseek-v4.1-flash": "DeepSeek-V4.1-Flash",
+        "deepseek-v4-pro": "DeepSeek-V4-Pro",
+        "glm-5.4": "GLM-5.4",
+        "glm-5.3-flash": "GLM-5.3-Flash",
+        "hy4flash-free": "Xiaomi MiMo-V2.6-Pro",
+    }
+
+    def test_display_name_mapping_all_copies(self):
+        self.assertEqual(wb_settings.MODEL_DISPLAY_NAMES, self.DISPLAY)
+        self.assertEqual(A.MODEL_DISPLAY_NAMES, self.DISPLAY)
+        html = open(os.path.join(ROOT, "dashboard.html"),
+                    encoding="utf-8").read()
+        for mid, display in self.DISPLAY.items():
+            self.assertIn("'%s': '%s'" % (mid, display), html)
+            # 目录 name 不一致时也以映射为准；非五者用目录 name / 回退 id。
+            self.assertEqual(
+                wb_settings.model_display_name(mid, "Hy4 flash"), display)
+            self.assertEqual(A.model_display_name(mid, "Hy4 flash"), display)
+        self.assertEqual(
+            wb_settings.model_display_name("other", "Other Name"),
+            "Other Name")
+        self.assertEqual(wb_settings.model_display_name("other"), "other")
+
+    def test_written_config_id_unchanged_name_is_display(self):
+        home = tempfile.mkdtemp(prefix="wb-display-home-")
+        models = [{"id": mid, "name": "Hy4 flash"} for mid in self.FIVE]
+        for client in ("dsh", "crush", "opencode"):
+            built = A.plan(client, "http://127.0.0.1:8788/v1", "sk-test",
+                           model="deepseek-v4.1-flash", models=models,
+                           home=home)
+            text = "\n".join(f["content"] for f in built["files"])
+            for mid, display in self.DISPLAY.items():
+                self.assertIn(mid, text, client)
+                self.assertIn(display, text, client)
+            self.assertNotIn("Hy4 flash", text, client)
+
+    def test_gateway_model_entry_display_name(self):
+        entry = wb_proxy.model_entry(
+            "hy4flash-free", {"name": "Hy4 flash"}, realm="intl")
+        self.assertEqual(entry["id"], "hy4flash-free")
+        self.assertEqual(entry["name"], "Xiaomi MiMo-V2.6-Pro")
+        self.assertEqual(entry["display_name"], "Xiaomi MiMo-V2.6-Pro")
+
 
 
 if __name__ == "__main__":

@@ -120,7 +120,8 @@ function rowsById(html){
       const label = (cell[1].match(/data-label="([^"]*)"/) || [])[1];
       if(label) cells[label] = cell[2];
     }
-    const id = text(cells['模型 ID']);
+    const title = (row[1].match(/data-label="模型 ID" title="([^"]*)"/) || [])[1];
+    const id = title || text(cells['模型 ID']);
     if(id) rows[id] = cells;
   }
   return rows;
@@ -135,7 +136,8 @@ let rows = rowsById(render([{
 }]));
 let r = rows['hy3'];
 check('the reader finds the row by its bare id', !!r, JSON.stringify(Object.keys(rows)));
-check('the id cell stays the bare id', text(r['模型 ID']) === 'hy3', r['模型 ID']);
+check('the id cell shows display name main, id secondary',
+      text(r['模型 ID']) === '混元 3hy3', r['模型 ID']);
 check('name column shows the display name', r['名称'].includes('混元 3'), r['名称']);
 check('default model carries the star', r['名称'].includes('★'), r['名称']);
 check('description rides the name tooltip',

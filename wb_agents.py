@@ -35,6 +35,26 @@ import urllib.request
 
 PROVIDER_ID = "wb-proxy"
 PROVIDER_NAME = "WB Proxy"
+
+# 默认五模型的显示名（逐字如此；与 wb_settings.MODEL_DISPLAY_NAMES /
+# 面板 MODEL_DISPLAY_NAMES 三处一致，测试钉住）。hy4flash-free 的目录
+# name 与要求不一致，显式映射覆盖；写入时 id 保持小写原样。
+MODEL_DISPLAY_NAMES = {
+    "deepseek-v4.1-flash": "DeepSeek-V4.1-Flash",
+    "deepseek-v4-pro": "DeepSeek-V4-Pro",
+    "glm-5.4": "GLM-5.4",
+    "glm-5.3-flash": "GLM-5.3-Flash",
+    "hy4flash-free": "Xiaomi MiMo-V2.6-Pro",
+}
+
+
+def model_display_name(model_id, catalog_name=None):
+    """主显示名：默认五模型用显式映射，其余用目录 name，缺失回退 id。"""
+    mid = str(model_id or "").strip()
+    if mid in MODEL_DISPLAY_NAMES:
+        return MODEL_DISPLAY_NAMES[mid]
+    name = str(catalog_name or "").strip()
+    return name or mid
 CREDENTIAL_REF = "WB_PROXY_API_KEY"
 
 # WorkBuddy 的模型冷却（429）通常持续一分钟左右，而 DSH 自带的重试策略是
@@ -803,7 +823,13 @@ def _apply_opencode(paths, ctx):
             limits["context"] = context
         if output > 0:
             limits["output"] = output
-        models[mid] = {"limit": limits} if limits else {}
+        item = {}
+        display = model_display_name(mid, entry.get("name"))
+        if display != mid:
+            item["name"] = display
+        if limits:
+            item["limit"] = limits
+        models[mid] = item
     provider = {
         "npm": "@ai-sdk/openai-compatible",
         "name": PROVIDER_NAME,
@@ -1025,7 +1051,10 @@ def _apply_dsh(paths, ctx):
         mid = entry.get("id")
         if not mid:
             continue
-        item = {"id": mid}
+        item = {"id": mid,
+                "name": model_display_name(mid, entry.get("name"))}
+        if item["name"] == mid:
+            del item["name"]
         if entry.get("context_window"):
             item["contextWindow"] = entry["context_window"]
         if entry.get("max_output"):
@@ -1090,7 +1119,8 @@ def _apply_crush(paths, ctx):
         mid = entry.get("id")
         if not mid:
             continue
-        item = {"id": mid, "name": mid}
+        item = {"id": mid,
+                "name": model_display_name(mid, entry.get("name"))}
         if entry.get("context_window"):
             item["context_window"] = entry["context_window"]
         if entry.get("max_output"):
@@ -1591,8 +1621,13 @@ def restore(accounts_dir, client_id, home=None, confine_home=None,
 # serve clients on every other machine.
 
 
-def fetch_models_from_gateway(base_url, api_key, timeout=10):
+def fetch_models_from_gateway(base_url, api_key, timeout=10, only=None):
     """The gateway's model list, for clients that embed model definitions.
+
+    ``only`` is the panel's effective selection (saved choice, or the
+    default five when never saved): the fetched catalog is filtered to
+    those ids, in that order, and ids missing from the catalog are
+    skipped silently. Without ``only`` the full catalog is returned.
 
     Reads the OpenAI-compatible ``GET /v1/models``, which is reachable with
     the API key alone (it is not a panel route). Doubles as key validation:
@@ -1659,10 +1694,11 @@ def fetch_models_from_gateway(base_url, api_key, timeout=10):
                 vision = capabilities.get("vision")
         if vision:
             entry["supports_vision"] = True
-        name = item.get("name")
-        if name:
-            entry["name"] = str(name)
+        entry["name"] = model_display_name(mid, item.get("name"))
         models.append(entry)
+    if only:
+        by_id = {entry["id"]: entry for entry in models}
+        models = [by_id[mid] for mid in only if mid in by_id]
     # Same cap as the panel's apply: a runaway catalog must not turn into a
     # megabyte config file.
     return models[:80]
@@ -1736,6 +1772,10 @@ def main(argv=None):
                               "(this is the default)")
     apply_p.add_argument("--no-models", action="store_true", dest="no_models",
                          help="skip the model list; also skips key validation")
+    apply_p.add_argument("--models", default=None,
+                         help="comma-separated model ids to write (the "
+                              "panel's effective selection); ids missing "
+                              "from the gateway catalog are skipped")
     apply_p.add_argument("--dry-run", action="store_true", dest="dry_run",
                          help="print what would be written; touch nothing")
 
@@ -1813,12 +1853,19 @@ def main(argv=None):
 
         models = []
         if not args.no_models:
+            only = [mid.strip() for mid in str(args.models or "").split(",")
+                    if mid.strip()] or None
             try:
-                models = fetch_models_from_gateway(base_url, key)
+                models = fetch_models_from_gateway(base_url, key, only=only)
             except AgentConfigError as exc:
                 return _cli_error(
                     "%s - retry, or pass --no-models to configure without "
                     "the model list and key validation" % exc)
+            if only and not models:
+                return _cli_error(
+                    "none of the selected models (%s) exist in the gateway "
+                    "catalog - tick at least one available model in the "
+                    "panel first" % ",".join(only))
 
         if args.dry_run:
             try:

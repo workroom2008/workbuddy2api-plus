@@ -1487,20 +1487,73 @@ def _clean_agent_models(models):
     return out
 
 
-def agent_model_selection(accounts_dir):
-    """面板勾选的模型 id；None 表示还没保存过（与空列表语义不同）。
+# 一键接入的默认模型（顺序即默认顺序，第一个是智能体页默认模型）。
+# 从未保存过勾选时默认只选这五个，不再是整份目录；用户保存过的选择
+# 永远优先，目录里缺失的 id 自动跳过。
+DEFAULT_AGENT_MODELS = (
+    "deepseek-v4.1-flash",
+    "deepseek-v4-pro",
+    "glm-5.4",
+    "glm-5.3-flash",
+    "hy4flash-free",
+)
 
-    None 让一键配置退回完整目录（升级前的老安装行为）；[] 是用户明确全部
-    取消，一键配置会拒绝写一个空的模型清单。
+
+# 默认五模型的显示名（逐字如此）。hy4flash-free 的目录 name 是
+# 「Hy4 flash」一类写法，与要求不一致，所以五者一律显式映射覆盖，
+# 不依赖目录 name；模型 id 本身保持小写原样不变。
+MODEL_DISPLAY_NAMES = {
+    "deepseek-v4.1-flash": "DeepSeek-V4.1-Flash",
+    "deepseek-v4-pro": "DeepSeek-V4-Pro",
+    "glm-5.4": "GLM-5.4",
+    "glm-5.3-flash": "GLM-5.3-Flash",
+    "hy4flash-free": "Xiaomi MiMo-V2.6-Pro",
+}
+
+
+def model_display_name(model_id, catalog_name=None):
+    """主显示名：默认五模型用显式映射，其余用目录 name，缺失回退 id。"""
+    mid = str(model_id or "").strip()
+    if mid in MODEL_DISPLAY_NAMES:
+        return MODEL_DISPLAY_NAMES[mid]
+    name = str(catalog_name or "").strip()
+    return name or mid
+
+
+def default_agent_models(catalog_ids=None):
+    """默认五模型；给了目录 id 集合时只保留目录里存在的（保序）。"""
+    if catalog_ids is None:
+        return list(DEFAULT_AGENT_MODELS)
+    known = {str(mid) for mid in catalog_ids}
+    return [mid for mid in DEFAULT_AGENT_MODELS if mid in known]
+
+
+def agent_model_selection(accounts_dir):
+    """面板保存过的勾选 id；None 表示还没保存过（与空列表语义不同）。
+
+    None 时一键配置用 DEFAULT_AGENT_MODELS 默认五模型；[] 是用户明确
+    全部取消，一键配置会拒绝写一个空的模型清单。
     """
     with _lock:
         data = load(accounts_dir)
     raw = data.get(AGENT_MODELS_KEY)
     if not isinstance(raw, list):
-        # 手编坏了的键（字符串 / 对象 / null）按「没保存过」处理：宁可按老行为
-        # 退回完整目录，也不要因为一条脏数据让一键配置永远拒绝写模型清单。
+        # 手编坏了的键（字符串 / 对象 / null）按「没保存过」处理，用默认
+        # 五模型，不要因为一条脏数据让一键配置永远拒绝写模型清单。
         return None
     return _clean_agent_models(raw)
+
+
+def effective_agent_model_selection(accounts_dir, catalog_ids=None):
+    """实际生效的勾选：已保存优先；从未保存时是默认五模型。
+
+    catalog_ids 给定时，默认五模型里目录缺失的 id 自动跳过不报错；
+    已保存的选择原样返回（与目录取交集是调用方的事）。
+    """
+    saved = agent_model_selection(accounts_dir)
+    if saved is not None:
+        return saved
+    return default_agent_models(catalog_ids)
 
 
 def set_agent_model_selection(accounts_dir, models):
