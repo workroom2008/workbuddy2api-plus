@@ -171,14 +171,18 @@ def shared_ssl_context():
             ident, build = _resolve_ssl_factory()
             key = (ident, ca_bundle_path())
             if _SSL_CONTEXT is None or _SSL_CONTEXT_KEY != key:
+                # Always build through the stdlib factory seam, bundle or
+                # not: bypassing it when a bundle is configured (e.g. a
+                # host-level SSL_CERT_FILE) silently ignored a swapped
+                # default factory, which is exactly the seam tests and
+                # embedders rely on to substitute the context.
+                _SSL_CONTEXT = build()
                 if key[1]:
-                    # Keep the system roots and add the private bundle on top:
-                    # a gateway that talks to both a normal CDN and a local
-                    # TLS-inspecting proxy must not lose either trust set.
-                    _SSL_CONTEXT = ssl.create_default_context()
+                    # Keep the factory's roots and add the private bundle
+                    # on top: a gateway that talks to both a normal CDN
+                    # and a local TLS-inspecting proxy must not lose
+                    # either trust set.
                     _SSL_CONTEXT.load_verify_locations(cafile=key[1])
-                else:
-                    _SSL_CONTEXT = build()
                 _SSL_CONTEXT_KEY = key
     return _SSL_CONTEXT
 
