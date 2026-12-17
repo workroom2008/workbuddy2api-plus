@@ -1,0 +1,30 @@
+# workbuddy2api-plus Docker Compose
+# 部署：docker compose up -d
+# 更新：docker compose pull && docker compose up -d
+# 与现用部署兼容：服务名、容器名、端口、环境变量、持久化挂载保持不变，
+# 从现用镜像切换时只需改 image 一行。
+services:
+  wb-proxy:
+    image: ghcr.io/workroom2008/workbuddy2api-plus:latest
+    container_name: workbuddy2api
+    restart: unless-stopped
+    # 默认 root (0:0)，与历史行为一致；如需以宿主机用户运行，设置 PUID/PGID
+    # 并保证 ./accounts 与 ./usage 对该 uid 可写。
+    user: "${PUID:-0}:${PGID:-0}"
+    ports:
+      # 宿主机端口:容器端口（右侧必须与下面的 PORT 保持一致）
+      - "8788:8788"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8788
+      # 已有 accounts/settings.json 时面板 Key 继续生效；全新部署留空会自动生成并写入 settings.json。
+      # 如需固定初始 Key，在同目录 .env 里设置 API_KEY 后取消下一行的注释式写法即可：
+      - API_KEY=${API_KEY:-}
+      - TZ=Asia/Shanghai
+    volumes:
+      # 持久化数据目录：升级与重建容器时绝不丢失配置与用量
+      # NAS 现用部署把宿主机侧换成绝对路径即可，容器内路径不变：
+      #   /vol1/1000/Docker/workbuddy2api/accounts:/app/accounts
+      #   /vol1/1000/Docker/workbuddy2api/log:/app/usage
+      - ./accounts:/app/accounts
+      - ./usage:/app/usage
