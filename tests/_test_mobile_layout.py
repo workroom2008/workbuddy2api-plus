@@ -89,6 +89,66 @@ class MobileLayoutTests(unittest.TestCase):
                       '"effort effort sample"', self.css)
         self.assertIn('#modelsTable td[data-label="名称"]{display:none}', self.css)
 
+    def test_drawer_width_capped_narrow(self):
+        # v2.1.3: drawer is min(232px, 60vw) — icon+label only, never
+        # ~80% of a phone screen. No wider drawer width may remain.
+        widths = re.findall(r"#nextSidebar\{[^}]*?width:min\((\d+)px,(\d+)vw\)",
+                            self.css, re.S)
+        self.assertTrue(widths, "mobile drawer width rule missing")
+        for px, vw in widths:
+            self.assertLessEqual(int(px), 240)
+            self.assertLessEqual(int(vw), 60)
+        self.assertIn("width:min(232px,60vw)", self.css)
+        self.assertNotIn("84vw", self.css)
+        self.assertNotIn("86vw", self.css)
+
+    def test_drawer_close_button_mobile_only(self):
+        # Button exists in brand row, closes via nextOpenSidebar(false),
+        # >=40px touch target, i18n aria-label + label (zh/Hant/en).
+        m = re.search(r'<button[^>]*id="nextSidebarClose"[^>]*>', HTML)
+        self.assertIsNotNone(m, "nextSidebarClose button missing")
+        tag = m.group(0)
+        self.assertIn('onclick="nextOpenSidebar(false)"', tag)
+        self.assertIn('aria-label="收起导航"', tag)
+        brand = HTML[HTML.index('class="next-brand"'):HTML.index('class="next-nav-label"')]
+        self.assertIn('id="nextSidebarClose"', brand)
+        self.assertIn("<span>收起</span>", brand)
+        # PC: hidden by the base (non-mobile) rule.
+        self.assertIn('html[data-ui="next"] .next-sidebar-close{display:none}',
+                      HTML)
+        # Mobile layer: shown with >=40px touch target.
+        self.assertRegex(
+            self.css,
+            r"\.next-sidebar-close\{[^}]*display:inline-flex[^}]*"
+            r"min-width:40px;min-height:40px")
+        # i18n dictionaries carry both strings.
+        self.assertIn("'收起导航': 'Collapse navigation'", HTML)
+        self.assertIn("'收起': 'Collapse'", HTML)
+        self.assertIn('"收起导航": "收起導航"', HTML)
+
+    def test_brand_text_wraps_in_narrow_drawer(self):
+        self.assertRegex(
+            self.css,
+            r"\.next-brand-text > span\{[^}]*white-space:normal")
+        self.assertRegex(
+            self.css,
+            r"\.next-brand-text\{flex:1 1 auto;min-width:0\}")
+
+    def test_brand_shows_version_only(self):
+        # v2.1.3: sidebar brand is just vX.Y.Z — no 'gateway console',
+        # no build SHA (SHA stays in settings runtime info + /health).
+        brand = HTML[HTML.index('class="next-brand"'):HTML.index('class="next-nav-label"')]
+        self.assertNotIn("gateway console", brand)
+        self.assertIn('<span id="nextBrandVersion">-</span>', brand)
+        # Neither brand setter may assign version_display (carries SHA).
+        self.assertNotRegex(HTML, r"brandVer\.textContent = data\.version_display")
+        self.assertNotRegex(HTML, r"brand\.textContent = data\.version_display")
+        self.assertIn("brandVer.textContent = data.version ? ('v' + data.version)", HTML)
+        self.assertIn("? ('v' + data.current_version)", HTML)
+        # Settings runtime info still shows the full display version.
+        self.assertIn("set('setVersion', data.version_display || data.version)", HTML)
+        self.assertIn("set('setUpdateCurrent', data.version_display)", HTML)
+
     def test_no_new_backdrop_filter(self):
         self.assertNotIn("backdrop-filter", re.sub(r"/\*.*?\*/", "", self.css, flags=re.S))
 

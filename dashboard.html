@@ -2819,6 +2819,8 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '操作失败:': 'Operation failed:',
     '支持查看各账号的总消耗及调用的每个具体模型细分占比': 'Shows the total usage of each account and the breakdown per model it called',
     '收起本页导航': 'Collapse section navigation',
+    '收起导航': 'Collapse navigation',
+    '收起': 'Collapse',
     '数据看板': 'Analytics',
     '整点排程': 'Scheduled hourly',
     '文件不是合法 JSON': 'The file is not valid JSON',
@@ -3578,6 +3580,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '猫猫正在旅行途中，请稍后再来查看！': 'The cat is still travelling; check again later!'
   };
   var HANT_PHRASES = {
+    "收起导航": "收起導航",
     "API 等价花费": "API 等價花費",
     "API 等价": "API 等價",
     " · 周期已过": " · 週期已過",
@@ -4775,6 +4778,8 @@ html[data-ui="next"] #nextSidebar{
   background:var(--panel);border-right:1px solid var(--line);
 }
 html[data-ui="next"] .next-brand{display:flex;align-items:center;gap:10px;padding:2px 8px 18px}
+/* 抽屉收起按钮仅移动端显示（见 wb-mobile 层），PC 侧栏零改动 */
+html[data-ui="next"] .next-sidebar-close{display:none}
 html[data-ui="next"] .next-brand-mark{
   width:31px;height:31px;border-radius:9px;background:var(--accent);color:#fff;
   display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;
@@ -6409,7 +6414,7 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
   html[data-ui="next"] .next-pill{font-size:12px;padding:7px 10px;min-height:32px}
   /* 抽屉侧栏关时完全离屏（不露边），开时留安全区 */
   html[data-ui="next"] #nextSidebar{
-    width:min(280px,86vw);flex-basis:auto;
+    width:min(232px,60vw);flex-basis:auto;
     transform:translateX(calc(-100% - 32px));box-shadow:none!important;
     padding-top:calc(16px + env(safe-area-inset-top,0px));
     padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
@@ -6544,7 +6549,7 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
   html[data-ui="next"] #nextSidebar{
     left:8px;top:calc(8px + env(safe-area-inset-top,0px));
     bottom:calc(8px + env(safe-area-inset-bottom,0px));
-    width:min(272px,84vw);height:auto;max-height:none;
+    width:min(232px,60vw);height:auto;max-height:none;
     overflow-y:auto;overscroll-behavior:contain;z-index:80;
     background:var(--panel)!important;
     -webkit-overflow-scrolling:touch;touch-action:pan-y}
@@ -6598,6 +6603,26 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
   #modelsTable td[data-label="思考档位"] div{display:inline!important;margin-left:6px}
   #modelsTable .badge,#modelsTable .badge-effort{font-size:10.5px!important;
     padding:1px 5px;margin:1px 0}
+  /* ---- v2.1.3 真机反馈：抽屉收窄 + 明确收起按钮 ----
+     宽度 min(232px,60vw)：够图标+文字即可，不再占屏约 80%。 */
+  html[data-ui="next"] .next-brand{gap:8px;padding:2px 2px 14px}
+  html[data-ui="next"] .next-brand-mark{width:32px;height:32px;flex:0 0 32px;
+    font-size:15px;border-radius:10px!important}
+  html[data-ui="next"] .next-brand-text{flex:1 1 auto;min-width:0}
+  html[data-ui="next"] .next-brand-text b{font-size:14px;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  html[data-ui="next"] .next-brand-text > span{font-size:9.5px;line-height:1.35;
+    white-space:normal;overflow-wrap:anywhere}
+  html[data-ui="next"] .next-sidebar-close{
+    display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;
+    min-width:40px;min-height:40px;padding:0 9px;margin-left:auto;
+    appearance:none;border:1px solid var(--line);border-radius:10px;
+    background:var(--panel2);color:var(--fg);font:inherit;font-size:13px;
+    font-weight:600;cursor:pointer}
+  html[data-ui="next"] .next-sidebar-close svg{width:16px;height:16px;flex:0 0 16px}
+  html[data-ui="next"] .next-sidebar-close:active{background:var(--accent-soft);
+    color:var(--accent)}
+  html[data-ui="next"] .next-nav-item{gap:10px;padding:8px 10px!important}
 }
 @media (max-width:400px){
   html[data-ui="next"] #nextShell{padding:8px}
@@ -6749,7 +6774,8 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
   <aside id="nextSidebar" aria-label="主导航">
     <div class="next-brand">
       <div class="next-brand-mark">W</div>
-      <div class="next-brand-text"><b>WorkBuddy</b><span>gateway console · <span id="nextBrandVersion">-</span></span></div>
+      <div class="next-brand-text"><b>WorkBuddy</b><span id="nextBrandVersion">-</span></div>
+      <button type="button" id="nextSidebarClose" class="next-sidebar-close" onclick="nextOpenSidebar(false)" aria-label="收起导航"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg><span>收起</span></button>
     </div>
     <div class="next-nav-label">工作台</div>
     <nav class="next-nav" id="nextNav">
@@ -16461,7 +16487,9 @@ async function loadSettings(showToast){
     set('setVersion', data.version_display || data.version);
     const brandVer = document.getElementById('nextBrandVersion');
     if(brandVer && (data.version_display || data.version)){
-      brandVer.textContent = data.version_display || ('v' + data.version);
+      // 侧栏品牌区只显示版本号；构建 SHA 留在设置「运行信息」与 /health。
+      brandVer.textContent = data.version ? ('v' + data.version)
+        : String(data.version_display).split(' ')[0];
     }
     const classicVer = document.getElementById('classicVersion');
     if(classicVer && (data.version_display || data.version)){
@@ -17825,11 +17853,13 @@ function applyUpdateStatus(data){
   if(enabled) enabled.checked = data.enabled === true;
   const autoInstall = document.getElementById('setUpdateAutoInstall');
   if(autoInstall) autoInstall.checked = data.auto_install_enabled === true;
-  // 当前版本带构建短 SHA 一起显示，一眼辨别跑的是哪一版。
+  // 设置「更新」当前版本带构建短 SHA；侧栏品牌区只显示版本号。
   if(data.version_display){
     set('setUpdateCurrent', data.version_display);
     const brand = document.getElementById('nextBrandVersion');
-    if(brand) brand.textContent = data.version_display;
+    if(brand) brand.textContent = data.current_version
+      ? ('v' + data.current_version)
+      : String(data.version_display).split(' ')[0];
     const classic = document.getElementById('classicVersion');
     if(classic) classic.textContent = data.version_display;
   }

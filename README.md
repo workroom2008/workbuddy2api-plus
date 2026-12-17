@@ -363,8 +363,8 @@ curl http://<NAS地址>:8788/v1/models -H "Authorization: Bearer <API_KEY>"
 ### 版本号规则
 
 - 语义化版本 `vX.Y.Z`：不兼容变更升 X，新功能升 Y，修复升 Z。
-- 仓库根目录 `VERSION` 文件是**单一事实源**（当前 `2.1.2`）；发版先改它，
-  再打同名标签 `v2.1.2`，CI 校验标签、`VERSION`、OpenWrt `PKG_VERSION`
+- 仓库根目录 `VERSION` 文件是**单一事实源**（当前 `2.1.3`）；发版先改它，
+  再打同名标签 `v2.1.3`，CI 校验标签、`VERSION`、OpenWrt `PKG_VERSION`
   三者一致才出包。此前 `2.0.1` 是写死在代码里的内部版本号，`v2.1.0`
   是首个正式标签，保证旧部署的更新检查能看到新版。
 - 镜像标签：正式标签构建同时推 `:vX.Y.Z` 与 `:latest` 双标签，
@@ -372,8 +372,9 @@ curl http://<NAS地址>:8788/v1/models -H "Authorization: Bearer <API_KEY>"
   被自动更新跨版本带走，回滚就是改回旧标签再 `up -d`。
 - 构建注入：镜像带 OCI label（`org.opencontainers.image.version` /
   `.revision`）与环境变量 `WB_VERSION` / `WB_BUILD_SHA`。
-- **在哪看当前版本**：面板侧栏品牌下与设置「更新 / 运行信息」显示
-  `vX.Y.Z · 短SHA`；`GET /health` 返回 `version` 与 `build_sha`；
+- **在哪看当前版本**：面板侧栏品牌下只显示 `vX.Y.Z`；设置「更新 /
+  运行信息」显示 `vX.Y.Z · 短SHA`，`GET /health` 返回 `version`
+  与 `build_sha`；
   启动日志第一行也打印版本。
 
 ### 自动检查与提醒（默认关）
@@ -437,6 +438,16 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
   main 推 `:latest` 与 `:sha-*`），并注入版本与构建 SHA。
 
 ## 八、版本更新记录
+
+### v2.1.3
+
+- **移动端抽屉收窄 + 收起按钮**：真机反馈侧边栏抽屉太宽（占屏约
+  80%）且无明确收起入口。抽屉宽度收至 `min(232px, 60vw)`，够图标
+  与文字即可，品牌区只显示版本号（构建 SHA 留在设置「运行信息」
+  与 `/health`）；品牌区右侧新增
+  「‹ 收起」按钮（触控 ≥40px，仅移动端显示，点击收起抽屉，文案
+  随简/繁/英切换）。点遮罩关闭、选页关闭与抽屉打开时锁滚动保持
+  不变；PC 端侧边栏零改动。
 
 ### v2.1.2
 
