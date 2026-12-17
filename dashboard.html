@@ -2026,12 +2026,14 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
   };
 
   // 3. Tab 初始化（与下方主脚本的 MAIN_TABS 保持一致）
-  var TABS = ['overview','gateway','connect','accounts','tasks','media','analytics','agents','settings','logs'];
+  var TABS = ['overview','gateway','accounts','tasks','media','analytics','agents','settings','logs'];
   var fallback = window.__NEXT_UI__ ? 'overview' : 'gateway';
   var pick = null;
   try {
     var q = new URLSearchParams(location.search).get('tab');
     var s = localStorage.getItem('wb-proxy-main-tab');
+    if(q === 'connect' || s === 'connect'){ q = 'settings'; s = 'settings';
+      try { localStorage.setItem('wb-next-settings-group', 'api'); } catch(e2){} }
     pick = [q, s].find(function(t){ return TABS.indexOf(t) !== -1; }) || fallback;
   } catch(e) { pick = fallback; }
   window.__MAIN_TAB__ = pick;
@@ -2086,9 +2088,17 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '把本机 AI 客户端一键指向当前网关。': 'Point local AI clients at this gateway in one click.',
     '图片与视频生成任务、额度、价格和账号分配。': 'Image and video jobs, quotas, pricing and account assignment.',
     '实时运行日志、筛选、导出和落库状态。': 'Live logs, filters, export and persistence status.',
-    '接入': 'Connect',
-    '协议端点': 'Endpoints',
-    '常用客户端配置': 'Client configuration',
+    '接入方式': 'How to connect',
+    '环境变量片段': 'Environment variables',
+    '更多': 'More',
+    '用量': 'Usage',
+    '模型清单': 'Model list',
+    '复制 Base URL': 'Copy Base URL',
+    '复制 cURL': 'Copy cURL',
+    '每个 Key 可绑定专属出口，双出口并发。': 'Each key can pin its own exit realm for parallel use.',
+    '鉴权': 'Auth',
+    '，Key 在左侧创建。': '; create keys on the left.',
+    '表格较宽，可横向滚动查看全部列 →': 'Wide table — scroll sideways for all columns →',
     '媒体': 'Media',
     '媒体生成': 'Media generation',
     '生图 / 生视频的开关与限额只在本页设置，能力以模型目录为准：目录里有带媒体标签的模型才有对应能力。每次生成都会真实扣账号积分。': 'Image / video switches and limits live only on this page, and capability follows the model catalogue: a capability exists only when a media-tagged model is listed. Every generation really spends account credits.',
@@ -6208,6 +6218,159 @@ html[data-ui="next"] #panelGate > div{
 .connect-row{display:flex;align-items:center;justify-content:space-between;gap:12px;
   padding:10px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .connect-row:first-of-type{border-top:none}
+
+/* ============================================================
+   v5 排版精简：设置瀑布流 + API/接入配对、Key 紧凑行、
+   账号表完整显示、工具栏更多菜单。克制灰阶不变，无新增 blur。
+   ============================================================ */
+/* 设置页瀑布流两列：短卡不再被同行长卡撑出整片空白。
+   API Key 与接入方式配对行、宽表卡通栏。 */
+@media (min-width:1180px){
+  html[data-ui="next"] #pageSettings .page-nav-body{
+    display:block!important; columns:2; column-gap:16px;
+  }
+  html[data-ui="next"] #pageSettings .page-nav-body > section{
+    break-inside:avoid; margin-bottom:16px!important;
+  }
+  html[data-ui="next"] #pageSettings .next-settings-groups,
+  html[data-ui="next"] #pageSettings .next-settings-head,
+  html[data-ui="next"] #pageSettings .wb-hero,
+  html[data-ui="next"] #pageSettings .wb-api-pair,
+  html[data-ui="next"] #pageSettings section.wb-span-full{
+    column-span:all;
+  }
+}
+.wb-api-pair{display:grid; grid-template-columns:1fr; gap:16px; margin-bottom:16px}
+.wb-api-pair[hidden]{display:none!important}
+.wb-api-pair > section{margin-bottom:0!important; display:flex; flex-direction:column}
+.wb-api-pair .connect-env{margin-top:auto}
+@media (min-width:1180px){
+  .wb-api-pair{grid-template-columns:1fr 1fr; align-items:stretch}
+}
+/* API Key 紧凑列表行：去嵌套卡片边框，只留发丝分隔线 */
+#keyList .key-card{
+  background:transparent; border:none; border-radius:0; box-shadow:none;
+  padding:10px 2px; margin-bottom:0; border-top:1px solid var(--line);
+}
+#keyList .key-card:first-child{border-top:none; padding-top:2px}
+#keyList .key-card:hover{border-color:var(--line); box-shadow:none}
+#keyList .key-card.disabled{opacity:.65; background:transparent}
+#keyList .key-card.editing{
+  border:1px solid var(--accent); border-radius:12px; background:var(--panel2);
+  padding:14px; margin:8px 0;
+}
+#keyList .key-card-main{flex-wrap:nowrap; gap:12px}
+#keyList .key-action-btn{
+  padding:4px 10px; border-radius:8px; box-shadow:none; background:transparent;
+  white-space:nowrap;
+}
+#keyList .key-action-btn:hover{background:var(--panel2)}
+@media (max-width:640px){
+  #keyList .key-card-main{flex-wrap:wrap}
+}
+/* 接入方式（设置右列）：紧凑行，环境变量折叠 */
+.connect-row{padding:7px 0}
+.connect-desc{font-size:12px; color:var(--dim); text-align:right}
+.connect-base{border-top:none; margin-top:6px}
+.connect-env{margin-top:12px; border-top:1px solid var(--line); padding-top:10px}
+.connect-env summary{cursor:pointer; font-size:12px; color:var(--dim); font-weight:600}
+.connect-env summary:hover{color:var(--fg)}
+#settingsConnectSection .connect-code{font-size:11.5px; padding:10px 12px}
+/* 账号表完整显示：总宽收进内容区，昵称/meta 换行不截断，
+   操作只留停用/测试/更多；窄于表宽时横滚 + 吸顶操作列 + 提示 */
+@media (min-width:641px){
+  table.account-cards{min-width:900px}
+  table.account-cards th:nth-child(2),table.account-cards td:nth-child(2){width:auto}
+  table.account-cards th,table.account-cards td{padding-left:8px; padding-right:8px}
+  table.account-cards td.acct-actions{min-width:140px; width:140px}
+  table.account-cards .acct-actions-row{flex-wrap:nowrap}
+  table.account-cards .acct-actions button.mini{padding:4px 8px; white-space:nowrap}
+  table.account-cards td[data-label="状态"] .badge,
+  table.account-cards td[data-label="今日活动"] .badge{
+    white-space:normal; text-align:center; line-height:1.35;
+  }
+  table.account-cards td[data-label="出口"] .slot-select{width:100%; max-width:none}
+}
+table.account-cards .acct-name-row{flex-wrap:wrap}
+table.account-cards .acct-name{
+  white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere;
+}
+table.account-cards .acct-meta{white-space:normal; overflow:visible; text-overflow:clip}
+.acct-usage{display:flex; justify-content:space-between; gap:8px; font-size:11px; line-height:1.5}
+.acct-usage span{color:var(--dim)}
+.acct-usage b{font-weight:600; color:var(--fg); font-variant-numeric:tabular-nums}
+.acct-scroll-hint{display:none; font-size:11px; color:var(--dim); margin-top:8px; text-align:right}
+@media (max-width:1180px) and (min-width:641px){
+  .acct-scroll-hint{display:block}
+}
+/* 账号行更多菜单（固定定位） */
+.acct-more-menu{
+  position:fixed; z-index:90; min-width:196px; padding:6px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px;
+  box-shadow:var(--shadow-md); display:flex; flex-direction:column; gap:2px;
+}
+.acct-more-menu > button{
+  text-align:left; background:transparent; border:none; box-shadow:none;
+  color:var(--fg); padding:7px 10px; border-radius:8px; font-size:12.5px; width:100%;
+}
+.acct-more-menu > button:hover{background:var(--panel2)}
+.acct-more-menu > button.bad{color:var(--bad)}
+.acct-more-menu > button.danger{color:var(--bad)}
+.acct-more-sep{height:1px; background:var(--line); margin:4px 2px}
+.acct-more-id{display:flex; align-items:center; gap:8px; padding:5px 10px}
+/* 工具栏更多菜单（details） */
+.wb-menu{position:relative}
+.wb-menu > summary{
+  list-style:none; cursor:pointer; font-size:12px; font-weight:500;
+  padding:6px 14px; border-radius:8px; border:1px solid var(--line);
+  background:var(--panel); color:var(--fg); box-shadow:var(--shadow-sm);
+  user-select:none; white-space:nowrap;
+}
+.wb-menu > summary::-webkit-details-marker{display:none}
+.wb-menu > summary:hover{background:var(--panel2)}
+.wb-menu-panel{
+  position:absolute; right:0; top:calc(100% + 6px); z-index:60; width:248px;
+  padding:6px; background:var(--panel); border:1px solid var(--line);
+  border-radius:12px; box-shadow:var(--shadow-md);
+  display:flex; flex-direction:column; gap:2px;
+}
+.wb-menu-panel button.sec{
+  text-align:left; background:transparent!important; border:none!important; box-shadow:none!important;
+  padding:7px 10px; border-radius:8px; font-size:12.5px; width:100%;
+}
+.wb-menu-panel button.sec:hover{background:var(--panel2)!important}
+.wb-menu-label{
+  font-size:11px; font-weight:650; color:var(--dim);
+  letter-spacing:.06em; padding:6px 10px 2px;
+}
+.wb-menu-panel .tb-bulk{display:flex; flex-direction:column; gap:2px}
+
+table.account-cards td[data-label="今日活动"] .badge{
+  border-radius:8px!important; font-size:10.5px; padding:4px 6px;
+  overflow-wrap:normal; line-height:1.45;
+}
+
+table.account-cards td[data-label="状态"] .badge{white-space:nowrap; padding:2px 4px}
+table.account-cards .realm-badge-intl,table.account-cards .realm-badge-cn{padding:2px 5px; font-size:10.5px}
+
+/* v5 修：分组条通栏、Key 行操作不换行、账号徽章不溢出 */
+html[data-ui="next"] #pageSettings .next-settings-groups{
+  display:flex!important; width:fit-content; max-width:100%; flex-wrap:wrap;
+}
+#keyList .key-card-main{display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center}
+#keyList .key-meta{white-space:nowrap}
+#keyList .key-actions{flex-shrink:0}
+@media (max-width:640px){
+  #keyList .key-card-main{grid-template-columns:1fr}
+  #keyList .key-meta{white-space:normal}
+}
+@media (min-width:641px){
+  table.account-cards td{padding-top:7px; padding-bottom:7px}
+  table.account-cards td[data-label="状态"] .badge{padding:2px 6px}
+  table.account-cards td[data-label="今日活动"] .badge{
+    display:block; max-width:100%; margin:1px 0;
+  }
+}
 </style>
 </head>
 <body>
@@ -6349,10 +6512,6 @@ html[data-ui="next"] #panelGate > div{
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>
         <span>网关</span>
       </button>
-      <button type="button" class="next-nav-item" data-next-tab="connect" onclick="nextGo('connect')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7zM12 16v5"/></svg>
-        <span>接入</span>
-      </button>
       <button type="button" class="next-nav-item" data-next-tab="accounts" onclick="nextGo('accounts')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c.4-3.2 2.4-5 5.5-5s5.1 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.5 14.5c2.7.2 4.3 1.8 4.8 4.5"/></svg>
         <span>账号</span>
@@ -6426,7 +6585,6 @@ html[data-ui="next"] #panelGate > div{
     <div class="console-nav-group">
       <div class="console-nav-caption">工作台</div>
       <button class="main-nav-btn active" id="btnNavGateway" aria-current="page" onclick="switchMainTab('gateway')"><span id="navGatewayLabel">网关</span></button>
-      <button class="main-nav-btn" id="btnNavConnect" onclick="switchMainTab('connect')">接入</button>
     </div>
     <div class="console-nav-group">
       <div class="console-nav-caption">资源管理</div>
@@ -6658,58 +6816,6 @@ html[data-ui="next"] #panelGate > div{
 
   </div><!-- /pageGateway -->
 
-  <div id="pageConnect" class="main-page">
-    <div style="margin-bottom:16px">
-      <h2 style="margin:0;font-size:17px;color:var(--fg);font-weight:600">接入</h2>
-      <div style="font-size:12px;color:var(--dim);margin-top:4px">把任意 OpenAI / Anthropic 兼容客户端指向本网关：地址、Key 与端点都在这里，复制即可用。想一键写入本机客户端配置，去「智能体」页。</div>
-    </div>
-
-    <section>
-      <h2 style="margin:0 0 6px">Base URL 与 API Key</h2>
-      <div style="font-size:12px;color:var(--dim);margin-bottom:12px">Base URL 是当前面板地址加 <code>/v1</code>；鉴权统一使用 <code>Authorization: Bearer &lt;API_KEY&gt;</code>。Key 在设置页创建与绑定出口。</div>
-      <div class="connect-row">
-        <span class="mono" id="connectBaseUrl" style="color:var(--fg);word-break:break-all"></span>
-        <span style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="sec mini" type="button" onclick="copyApiKeyExample('base', this)">复制 Base URL</button>
-          <button class="sec mini" type="button" onclick="switchMainTab('settings')">管理 API Key</button>
-        </span>
-      </div>
-      <div style="font-size:12px;color:var(--dim);margin-top:10px">LAN 模式下把 Base URL 换成其他设备可访问的网关地址，端口与路径保持不变。</div>
-    </section>
-
-    <section>
-      <h2 style="margin:0 0 6px">协议端点</h2>
-      <div style="font-size:12px;color:var(--dim);margin-bottom:8px">同一 Base URL 下的四条协议入口，按客户端支持的协议选一条。</div>
-      <div class="connect-row"><span><code>GET /v1/models</code></span><span style="font-size:12px;color:var(--dim)">模型清单</span></div>
-      <div class="connect-row"><span><code>POST /v1/chat/completions</code></span><span style="font-size:12px;color:var(--dim)">OpenAI Chat Completions</span></div>
-      <div class="connect-row"><span><code>POST /v1/responses</code></span><span style="font-size:12px;color:var(--dim)">OpenAI Responses</span></div>
-      <div class="connect-row"><span><code>POST /v1/messages</code></span><span style="font-size:12px;color:var(--dim)">Anthropic Messages（需先在「智能体接入」中开启）</span></div>
-    </section>
-
-    <section>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-        <h2 style="margin:0">cURL 示例</h2>
-        <button class="sec mini" type="button" onclick="copyApiKeyExample('curl', this)">复制 cURL</button>
-      </div>
-      <pre id="connectCurl" class="connect-code mono"></pre>
-    </section>
-
-    <section>
-      <h2 style="margin:0 0 6px">常用客户端配置</h2>
-      <div style="font-size:12px;color:var(--dim);margin-bottom:12px">手动配置时粘贴对应片段；本机客户端也可以在「智能体」页一键写入，不用手改文件。</div>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-        <span style="font-size:13px;font-weight:600;color:var(--fg)">OpenAI 兼容（环境变量）</span>
-        <button class="sec mini" type="button" onclick="copyApiKeyExample('openai-env', this)">复制</button>
-      </div>
-      <pre id="connectOpenaiEnv" class="connect-code mono" style="margin-bottom:16px"></pre>
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px">
-        <span style="font-size:13px;font-weight:600;color:var(--fg)">Anthropic 兼容（环境变量）</span>
-        <button class="sec mini" type="button" onclick="copyApiKeyExample('anthropic-env', this)">复制</button>
-      </div>
-      <pre id="connectAnthropicEnv" class="connect-code mono" style="margin-bottom:16px"></pre>
-      <button type="button" class="sec" onclick="switchMainTab('agents')">去智能体页一键配置</button>
-    </section>
-  </div><!-- /pageConnect -->
 
   
   <div id="pageAccounts" class="main-page">
@@ -6769,29 +6875,32 @@ html[data-ui="next"] #panelGate > div{
          并在 updateUI() 里恢复它按视图显隐。 -->
     <button class="sec" id="btnDailyChatWeb" onclick="doDailyChatWeb(this)" style="display:none">网页通道打卡 (国际版)</button>
     </div>
-    <div class="tb-group">
-    <!-- 桌面客户端自 2026-09-24 起把 token 改成加密存储（$wbEncrypted 信封）。
-         网关现在会从正在运行的桌面端进程内存里回收静态密钥来解密（只读、密钥
-         只留在内存里，实现见 wb_atrest.py），所以这个入口重新放出来。 -->
-    <button class="sec" id="btnScanDesktop" onclick="scanDesktop(this)">扫描桌面客户端</button>
-    <!-- 活动记录入口：只读 GET /activity/history，账号区自己的控件，不另开页面。 -->
-    <button class="sec" onclick="openActivityHistory()">签到记录</button>
-    <button class="sec" onclick="openImport()">导入</button>
-    <button class="sec" onclick="exportAccounts(this)">导出</button>
-    </div>
-    <div class="tb-group">
     <button class="sec" onclick="fetchCredits(this)">一键刷新积分</button>
-    <button class="sec" onclick="refreshAccounts(this)" title="逐个刷新所有账号的上游访问凭证（相当于对每个账号点一次「刷新凭证」）">一键刷新凭证</button>
     <button class="sec" onclick="testAccounts(this)" title="逐个真发一条最小请求，并同时检查本机到上游的网络：能分清「账号坏了」和「本机断网了」，测试通过还会清掉该账号的熔断/降权计数">一键测试</button>
-    </div>
-    <div class="tb-group tb-bulk">
-    <button class="sec" onclick="autoAssignSlots()" title="把尚未绑定出口的已启用账号依次分配到已启用的代理槽；已有绑定的账号不受影响">一键分配代理</button>
-    <button class="sec" id="btnProductAll" onclick="cycleAllProducts(this)" title="把全部账号（含另一个版本）的出站身份切到下一个：WB → VSC → CLI">一键切换所有出站身份：<span id="productAllLabel">WB</span></button>
-    <button class="sec" onclick="setAll(true, this)">全部启用</button>
-    <button class="sec" onclick="setAll(false, this)">全部停用</button>
-    <button class="sec" onclick="setCurrentGroup(true, this)">当前分组启用</button>
-    <button class="sec" onclick="setCurrentGroup(false, this)">当前分组停用</button>
-    </div>
+    <details class="wb-menu" id="accountsMoreMenu">
+      <summary class="sec" aria-haspopup="menu">更多</summary>
+      <div class="wb-menu-panel" role="menu">
+        <div class="wb-menu-label">账号</div>
+        <!-- 桌面客户端自 2026-09-24 起把 token 改成加密存储（$wbEncrypted 信封）。
+             网关现在会从正在运行的桌面端进程内存里回收静态密钥来解密（只读、密钥
+             只留在内存里，实现见 wb_atrest.py），所以这个入口重新放出来。 -->
+        <button class="sec" id="btnScanDesktop" onclick="scanDesktop(this)">扫描桌面客户端</button>
+        <!-- 活动记录入口：只读 GET /activity/history，账号区自己的控件，不另开页面。 -->
+        <button class="sec" onclick="openActivityHistory()">签到记录</button>
+        <button class="sec" onclick="openImport()">导入</button>
+        <button class="sec" onclick="exportAccounts(this)">导出</button>
+        <button class="sec" onclick="refreshAccounts(this)" title="逐个刷新所有账号的上游访问凭证（相当于对每个账号点一次「刷新凭证」）">一键刷新凭证</button>
+        <div class="wb-menu-label">批量</div>
+        <div class="tb-bulk">
+        <button class="sec" onclick="autoAssignSlots()" title="把尚未绑定出口的已启用账号依次分配到已启用的代理槽；已有绑定的账号不受影响">一键分配代理</button>
+        <button class="sec" id="btnProductAll" onclick="cycleAllProducts(this)" title="把全部账号（含另一个版本）的出站身份切到下一个：WB → VSC → CLI">一键切换所有出站身份：<span id="productAllLabel">WB</span></button>
+        <button class="sec" onclick="setAll(true, this)">全部启用</button>
+        <button class="sec" onclick="setAll(false, this)">全部停用</button>
+        <button class="sec" onclick="setCurrentGroup(true, this)">当前分组启用</button>
+        <button class="sec" onclick="setCurrentGroup(false, this)">当前分组停用</button>
+        </div>
+      </div>
+    </details>
   </div>
     <div id="accounts"></div>
       </div>
@@ -7373,8 +7482,8 @@ html[data-ui="next"] #panelGate > div{
     </div>
     <!-- 二级分类胶囊导航 -->
     <div id="settingsCatBar" class="settings-cat-bar">
-      <button type="button" class="settings-cat-btn active" data-cat="all" onclick="filterSettingsCategory('all')">全部 <span class="cat-count">36</span></button>
-      <button type="button" class="settings-cat-btn" data-cat="access" onclick="filterSettingsCategory('access')">🔑 访问与密钥 <span class="cat-count">6</span></button>
+      <button type="button" class="settings-cat-btn active" data-cat="all" onclick="filterSettingsCategory('all')">全部 <span class="cat-count">37</span></button>
+      <button type="button" class="settings-cat-btn" data-cat="access" onclick="filterSettingsCategory('access')">🔑 访问与密钥 <span class="cat-count">7</span></button>
       <button type="button" class="settings-cat-btn" data-cat="models" onclick="filterSettingsCategory('models')">🤖 模型与调度 <span class="cat-count">10</span></button>
       <button type="button" class="settings-cat-btn" data-cat="limits" onclick="filterSettingsCategory('limits')">🛡️ 限额与并发 <span class="cat-count">4</span></button>
       <button type="button" class="settings-cat-btn" data-cat="network" onclick="filterSettingsCategory('network')">🌐 出口与网络 <span class="cat-count">7</span></button>
@@ -7464,27 +7573,54 @@ html[data-ui="next"] #panelGate > div{
       </div>
     </section>
 
+    <div class="wb-api-pair">
     <section data-cat="access">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
           <h2 style="margin:0">API Key <em id="setKeyState"></em></h2>
-          <div style="font-size:12px;color:var(--dim);margin-top:4px">
-            为每个 Key 绑定专属出口。客户端使用该 Key 请求将固定走对应区域，实现双出口并发。
-          </div>
+          <div style="font-size:12px;color:var(--dim);margin-top:4px">每个 Key 可绑定专属出口，双出口并发。</div>
         </div>
         <button onclick="addApiKeyRow()">+ 添加 API Key</button>
       </div>
       <div id="keyList"></div>
-      <div style="margin-top:14px;font-size:12px;color:var(--dim)">
-        Base URL、cURL 示例与各协议端点已独立到「接入」页。
-        <button type="button" class="sec mini" style="margin-left:8px" onclick="switchMainTab('connect')">去接入页</button>
-      </div>
       <!-- 已删除的 Key 只留名字和日期：密钥已抹掉，所以这里没有「复制」。
            历史用量按 id 记账，删掉这一行会让那些请求变成「未知 key」。 -->
       <div id="deletedKeySection"></div>
     </section>
 
-    <section data-cat="network">
+    <section data-cat="access" id="settingsConnectSection">
+      <h2 style="margin:0">接入方式</h2>
+      <div style="font-size:12px;color:var(--dim);margin-top:4px">鉴权 <code>Authorization: Bearer &lt;API_KEY&gt;</code>，Key 在左侧创建。</div>
+      <div class="connect-row connect-base">
+        <span class="mono" id="connectBaseUrl" style="color:var(--fg);word-break:break-all"></span>
+        <button class="sec mini" type="button" onclick="copyApiKeyExample('base', this)">复制 Base URL</button>
+      </div>
+      <div class="connect-row"><span><code>GET /v1/models</code></span><span class="connect-desc">模型清单</span></div>
+      <div class="connect-row"><span><code>POST /v1/chat/completions</code></span><span class="connect-desc">OpenAI Chat Completions</span></div>
+      <div class="connect-row"><span><code>POST /v1/responses</code></span><span class="connect-desc">OpenAI Responses</span></div>
+      <div class="connect-row"><span><code>POST /v1/messages</code></span><span class="connect-desc">Anthropic Messages（需先在「智能体接入」中开启）</span></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 8px">
+        <span style="font-size:13px;font-weight:600;color:var(--fg)">cURL 示例</span>
+        <button class="sec mini" type="button" onclick="copyApiKeyExample('curl', this)">复制 cURL</button>
+      </div>
+      <pre id="connectCurl" class="connect-code mono"></pre>
+      <details class="connect-env">
+        <summary>环境变量片段</summary>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 6px">
+          <span class="connect-desc">OpenAI 兼容</span>
+          <button class="sec mini" type="button" onclick="copyApiKeyExample('openai-env', this)">复制</button>
+        </div>
+        <pre id="connectOpenaiEnv" class="connect-code mono"></pre>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 6px">
+          <span class="connect-desc">Anthropic 兼容</span>
+          <button class="sec mini" type="button" onclick="copyApiKeyExample('anthropic-env', this)">复制</button>
+        </div>
+        <pre id="connectAnthropicEnv" class="connect-code mono"></pre>
+      </details>
+    </section>
+    </div><!-- /wb-api-pair -->
+
+    <section data-cat="network" class="wb-span-full">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
           <h2 style="margin:0">账号代理槽 <em id="slotState"></em></h2>
@@ -7502,7 +7638,7 @@ html[data-ui="next"] #panelGate > div{
       <div id="slotDiscover"></div>
     </section>
 
-    <section data-cat="limits">
+    <section data-cat="limits" class="wb-span-full">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
         <div>
           <h2 style="margin:0">账号限额 <em id="setLimitsState"></em></h2>
@@ -8411,7 +8547,7 @@ html[data-ui="next"] #panelGate > div{
   <div id="pageAgents" class="main-page">
     <div style="margin-bottom:16px">
       <h2 style="margin:0;font-size:17px;color:var(--fg);font-family:var(--serif);font-weight:600;letter-spacing:.02em">智能体配置</h2>
-      <div style="font-size:12px;color:var(--dim);margin-top:4px">检测本机已安装的 AI 编程客户端，一键把它们的配置指向本网关；原始文件会先备份，随时可一键还原。只想手动填地址与协议端点，看「接入」页。<button type="button" class="sec mini" style="margin-left:8px" onclick="switchMainTab('connect')">去接入页</button></div>
+      <div style="font-size:12px;color:var(--dim);margin-top:4px">检测本机已安装的 AI 编程客户端，一键把它们的配置指向本网关；原始文件会先备份，随时可一键还原。只想手动填地址与协议端点，看设置「API 与出口」里的接入方式。<button type="button" class="sec mini" style="margin-left:8px" onclick="gotoSettingsConnect()">接入方式</button></div>
     </div>
 
     <!-- 远程 / 容器部署（看板不是从网关所在机器打开的）时一键配置没有落点：apply
@@ -8576,10 +8712,6 @@ html[data-ui="next"] #panelGate > div{
     <div class="next-more-handle"></div>
     <div class="next-more-title">更多</div>
     <div class="next-more-grid">
-      <button type="button" class="next-more-item" data-next-tab="connect" onclick="nextGo('connect')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7zM12 16v5"/></svg>
-        <span>接入</span>
-      </button>
       <button type="button" class="next-more-item" data-next-tab="tasks" onclick="nextGo('tasks')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>
         <span>自动化</span>
@@ -10301,7 +10433,7 @@ const SORT_COL_KINDS = {
   analyticsKeyTable: ['text', 'text', 'num', 'num', 'num', 'num', 'num', null],
   perfMatrix:       ['text', 'text', 'text', 'num', 'num', 'num', 'num', 'num',
                      'num', 'num', 'num', 'num', 'num'],
-  accounts:         ['text', 'text', 'text', null, 'num', 'num', 'num', 'num', null],
+  accounts:         ['text', 'text', 'text', null, null, 'num', 'num', 'num', null],
   // 名称 / 代理地址是 <input>（textContent 恒为空串，按它排等于没排）、启用是复选框、
   // 操作是按钮列——登记成 null，别让表头挂上一个点了没反应的箭头。
   slotList:         [null, null, 'text', null, 'num', null],
@@ -11022,7 +11154,7 @@ function fmtLeft(seconds){
 const TIP_COOL_HIT = '上游判定该模型额度用满（code 6004）；仅此模型受限，同账号其他模型照常接单';
 const TIP_COOL_PLAIN = '上游临时限流（429），到点自动恢复；仅此模型受限，同账号其他模型照常接单';
 const TIP_LIMIT = '该模型今日 token 用量达到「按模型每日 Token 限额」；仅此模型受限，同账号其他模型照常接单';
-const COOL_ROW_COLS = 11;   // 与 accounts 表头的列数一致
+const COOL_ROW_COLS = 9;   // 与 accounts 表头的列数一致
 function coolRow(a){
   const list = a && Array.isArray(a.modelCooldowns) ? a.modelCooldowns : [];
   const pills = list.map(c => {
@@ -11162,11 +11294,11 @@ function activityStatusChip(a){
   const stkTip = '成长计划连登活跃：' + status.streak.state
                + (status.streak.at ? ' · ' + status.streak.at : '');
 
-  return '<div style="display:inline-flex;flex-direction:column;gap:4px;align-items:center">'
-    + '<span class="' + mainStatus.cls + '" style="cursor:pointer;white-space:nowrap" title="' + esc(gasTip) + '"'
+  return '<div style="display:flex;flex-direction:column;gap:4px;align-items:stretch">'
+    + '<span class="' + mainStatus.cls + '" style="cursor:pointer" title="' + esc(gasTip) + '"'
     + ' onclick="openActivityHistory(&quot;' + uidAttr + '&quot;)">'
     + esc('Buddy 加油站 · ' + status.gas.state) + '</span>'
-    + '<span class="' + stkCls + '" style="cursor:pointer;white-space:nowrap" title="' + esc(stkTip) + '"'
+    + '<span class="' + stkCls + '" style="cursor:pointer" title="' + esc(stkTip) + '"'
     + ' onclick="openActivityHistory(&quot;' + uidAttr + '&quot;)">'
     + esc('成长计划 · ' + (status.streak.kind === 'done' ? '已签到' : '无本地记录')) + '</span>'
     + '</div>'
@@ -11604,33 +11736,96 @@ function accountRow(a){
     + '<td style="text-align:center;white-space:nowrap" data-label="权重">'
     +   '<select class="mini-select" title="' + esc(WEIGHT_TIP) + '" onchange="setAccountWeight(&quot;' + uidAttr + '&quot;, this.value, this)">' + weightOpts + '</select></td>'
     + '<td style="text-align:left;white-space:normal" data-label="积分">' + credText + '</td>'
-    + '<td style="text-align:right" data-label="请求">' + fmt(usage.requests) + '</td>'
-    + '<td style="text-align:right" data-label="总 token" data-tip="' + fmt(usage.total_tokens) + '">' + fmtCompact(usage.total_tokens) + '</td>'
-    + '<td style="text-align:right" data-label="缓存" data-tip="' + fmt(usage.cached_tokens) + '">' + fmtCompact(usage.cached_tokens) + '</td>'
+    + '<td style="text-align:right" data-label="用量" data-sort="' + (Number(usage.requests) || 0) + '">'
+    +   '<div class="acct-usage"><span>请求</span><b>' + fmt(usage.requests) + '</b></div>'
+    +   '<div class="acct-usage" data-tip="总 token ' + fmt(usage.total_tokens) + '"><span>token</span><b>' + fmtCompact(usage.total_tokens) + '</b></div>'
+    +   '<div class="acct-usage" data-tip="缓存 ' + fmt(usage.cached_tokens) + '"><span>缓存</span><b>' + fmtCompact(usage.cached_tokens) + '</b></div>'
+    + '</td>'
     + '<td class="acct-actions" style="text-align:center;white-space:nowrap;vertical-align:middle">'
     + '<div class="acct-actions-col">'
     +   '<div class="acct-actions-row">'
     +     '<button class="sec mini" onclick="toggleAccount(&quot;' + uidAttr + '&quot;,' + (!a.enabled) + ', this)">' + (a.enabled ? '停用' : '启用') + '</button>'
     +     '<button class="sec mini" onclick="testAccount(&quot;' + uidAttr + '&quot;, this)">测试</button>'
-    +     (isTokenBad
-          ? '<button class="bad mini" onclick="openLoginModal(&quot;' + realmAttr + '&quot;)" title="凭证已失效，点击重新扫码授权并自动更新该账号">重新登录</button>'
-          : '<button class="sec mini" onclick="refreshOne(&quot;' + uidAttr + '&quot;, this)">刷新凭证</button>')
-    +     '<button class="sec mini" onclick="syncProfile(&quot;' + uidAttr + '&quot;, this)" title="从 Web 控制台同步最新昵称（改名后免重登）">同步昵称</button>'
-    +     '<button class="sec mini" onclick="exportOne(&quot;' + uidAttr + '&quot;)">导出</button>'
-    +   '</div>'
-    +   '<div class="acct-actions-row">'
-    +     '<span class="id-btn-label">出站身份：</span>'
-    +     '<div class="id-btn-group" title="出站身份：WB = WorkBuddy 独立桌面客户端（默认），VSC = 官方 VSCode 插件，CLI = 官方 CodeBuddy CLI；三者对应不同的出站指纹与配额通道。">'
-    +       '<button class="id-btn' + ((!a.product || a.product === 'workbuddy') ? ' active' : '') + '" onclick="setAccountProduct(&quot;' + uidAttr + '&quot;, &quot;workbuddy&quot;, this)">WB</button>'
-    +       '<button class="id-btn' + (a.product === 'vscode' ? ' active' : '') + '" onclick="setAccountProduct(&quot;' + uidAttr + '&quot;, &quot;vscode&quot;, this)">VSC</button>'
-    +       '<button class="id-btn' + (a.product === 'cli' ? ' active' : '') + '" onclick="setAccountProduct(&quot;' + uidAttr + '&quot;, &quot;cli&quot;, this)">CLI</button>'
-    +     '</div>'
-    +     '<button class="danger mini" onclick="deleteAccount(&quot;' + uidAttr + '&quot;,&quot;' + nameAttr + '&quot;, this)">删除</button>'
+    +     '<button class="sec mini acct-more-btn" aria-haspopup="menu" data-uid="' + uidAttr + '"'
+    +       ' data-realm="' + realmAttr + '" data-name="' + nameAttr + '"'
+    +       ' data-token-bad="' + (isTokenBad ? '1' : '') + '"'
+    +       ' data-product="' + esc(a.product || 'workbuddy') + '"'
+    +       ' onclick="openAcctMore(this)">更多</button>'
     +   '</div>'
     + '</div>'
     + '</td></tr>'
     + alertRows;
 }
+
+/* 账号行「更多」菜单：低频操作收进来，操作列只留停用/测试/更多，
+   表格不必再为一排按钮横向截断。菜单固定定位挂 body，表格横滚、
+   区块限高都裁不到它；点外部 / Esc / 滚动即关。 */
+function closeAcctMore(){
+  var m = document.getElementById('acctMoreMenu');
+  if(m) m.remove();
+}
+function openAcctMore(btn){
+  closeAcctMore();
+  var uid = btn.getAttribute('data-uid') || '';
+  var realm = btn.getAttribute('data-realm') || 'intl';
+  var name = btn.getAttribute('data-name') || '';
+  var tokenBad = btn.getAttribute('data-token-bad') === '1';
+  var product = btn.getAttribute('data-product') || 'workbuddy';
+  var q = function(v){ return '&quot;' + esc(v) + '&quot;'; };
+  var item = function(handler, label, cls, title){
+    return '<button type="button" class="' + (cls || 'sec') + '" role="menuitem"'
+      + (title ? ' title="' + esc(title) + '"' : '')
+      + ' onclick="closeAcctMore();' + handler + '">' + label + '</button>';
+  };
+  var idBtn = function(prod, label){
+    return '<button type="button" class="id-btn' + (product === prod ? ' active' : '') + '"'
+      + ' onclick="closeAcctMore();setAccountProduct(' + q(uid) + ',' + q(prod) + ', this)">' + label + '</button>';
+  };
+  var menu = document.createElement('div');
+  menu.id = 'acctMoreMenu';
+  menu.className = 'acct-more-menu';
+  menu.setAttribute('role', 'menu');
+  menu.innerHTML =
+    (tokenBad
+      ? item('openLoginModal(' + q(realm) + ')', '重新登录', 'bad',
+             '凭证已失效，点击重新扫码授权并自动更新该账号')
+      : item('refreshOne(' + q(uid) + ', this)', '刷新凭证'))
+    + item('syncProfile(' + q(uid) + ', this)', '同步昵称', 'sec',
+           '从 Web 控制台同步最新昵称（改名后免重登）')
+    + item('exportOne(' + q(uid) + ')', '导出')
+    + '<div class="acct-more-sep"></div>'
+    + '<div class="acct-more-id"><span class="id-btn-label">出站身份：</span>'
+    +   '<div class="id-btn-group" title="出站身份：WB = WorkBuddy 独立桌面客户端（默认），VSC = 官方 VSCode 插件，CLI = 官方 CodeBuddy CLI；三者对应不同的出站指纹与配额通道。">'
+    +     idBtn('workbuddy', 'WB') + idBtn('vscode', 'VSC') + idBtn('cli', 'CLI')
+    +   '</div></div>'
+    + '<div class="acct-more-sep"></div>'
+    + item('deleteAccount(' + q(uid) + ',' + q(name) + ', this)', '删除', 'danger');
+  document.body.appendChild(menu);
+  var r = btn.getBoundingClientRect();
+  var mw = menu.offsetWidth, mh = menu.offsetHeight;
+  var x = Math.max(8, Math.min(r.right - mw, window.innerWidth - mw - 8));
+  var y = r.bottom + 6;
+  if(y + mh > window.innerHeight - 8) y = Math.max(8, r.top - mh - 6);
+  menu.style.left = x + 'px';
+  menu.style.top = y + 'px';
+  var first = menu.querySelector('button');
+  if(first) first.focus();
+}
+document.addEventListener('click', function(ev){
+  var m = document.getElementById('acctMoreMenu');
+  if(m && !m.contains(ev.target) && !ev.target.closest('.acct-more-btn')) closeAcctMore();
+  // 工具栏「更多」details：点菜单项或点外部都收起
+  document.querySelectorAll('details.wb-menu[open]').forEach(function(d){
+    if(!d.contains(ev.target) || ev.target.closest('.wb-menu-panel button')){
+      d.removeAttribute('open');
+    }
+  });
+});
+document.addEventListener('keydown', function(ev){
+  if(ev.key === 'Escape') closeAcctMore();
+});
+window.addEventListener('scroll', closeAcctMore, true);
+window.addEventListener('resize', closeAcctMore);
 
 // 「!」帮助标记的展开/收起：说明文本只写一份（在 .help-detail 里），
 // 点击标记才显示，再点一次收起。
@@ -12112,19 +12307,18 @@ function renderAccounts(){
       + '</div>';
     return;
   }
-  const tableHtml = body => '<div class="table-wrap"><table class="data-cards account-cards"><thead><tr>'
-    + '<th style="text-align:center;width:76px">版本</th>'
+  const tableHtml = body => '<div class="table-wrap acct-table-wrap"><table class="data-cards account-cards"><thead><tr>'
+    + '<th style="text-align:center;width:58px">版本</th>'
     + '<th style="text-align:left">账号</th>'
-    + '<th style="text-align:center;width:84px">状态</th>'
-    + '<th style="text-align:center;width:118px">今日活动</th>'
-    + '<th style="text-align:center;width:150px">出口</th>'
-    + '<th style="text-align:center;width:78px">权重</th>'
-    + '<th style="text-align:left;width:120px">积分</th>'
-    + '<th style="text-align:right;width:70px">请求</th>'
-    + '<th style="text-align:right;width:88px">总 token</th>'
-    + '<th style="text-align:right;width:80px">缓存</th>'
-    + '<th style="text-align:center;width:232px">操作</th>'
-    + '</tr></thead><tbody>' + body + '</tbody></table></div>';
+    + '<th style="text-align:center;width:74px">状态</th>'
+    + '<th style="text-align:center;width:96px">今日活动</th>'
+    + '<th style="text-align:center;width:104px">出口</th>'
+    + '<th style="text-align:center;width:54px">权重</th>'
+    + '<th style="text-align:left;width:90px">积分</th>'
+    + '<th style="text-align:right;width:88px">用量</th>'
+    + '<th style="text-align:center;width:140px">操作</th>'
+    + '</tr></thead><tbody>' + body + '</tbody></table></div>'
+    + '<div class="acct-scroll-hint">表格较宽，可横向滚动查看全部列 →</div>';
   const pager = ACCT_TOTAL_PAGES > 1 ? acctPagerHtml(list.length) : '';
   const lo = (ACCT_PAGE - 1) * ACCT_PAGE_SIZE;
   ACCT_FIXED_KINDS = null;
@@ -13997,7 +14191,7 @@ function generatePageList(current, total){
 
 // Tab ids in nav order. One list so the restore path and the nav cannot
 // drift apart.
-const MAIN_TABS = ['overview', 'gateway', 'connect', 'accounts', 'tasks', 'media', 'analytics', 'agents', 'settings', 'logs'];
+const MAIN_TABS = ['overview', 'gateway', 'accounts', 'tasks', 'media', 'analytics', 'agents', 'settings', 'logs'];
 const MAIN_TAB_STORE = 'wb-proxy-main-tab';
 let currentMainTab = 'gateway';
 let analyticsRange = 'today';
@@ -14472,6 +14666,11 @@ function filterSettingsCategory(cat){
     const match = (CURRENT_SETTINGS_CAT === 'all' || sec.dataset.cat === CURRENT_SETTINGS_CAT);
     sec.style.display = match ? '' : 'none';
   });
+  const pair = page.querySelector('.wb-api-pair');
+  if(pair){
+    pair.style.display = Array.from(pair.querySelectorAll('section'))
+      .some(sec => sec.style.display !== 'none') ? '' : 'none';
+  }
 
   // 3. Refresh left sidebar navigation so it dynamically matches the filtered sections
   if(typeof refreshPageNav === 'function'){
@@ -14708,7 +14907,7 @@ function navPageLabel(row){
   // 设置里的「顶部页签显示」要跟着新壳走，不能把旧标签又露出来。
   if(window.__NEXT_UI__){
     const nextLabels = {
-      gateway: '网关', connect: '接入', accounts: '账号', tasks: '自动化', analytics: '用量',
+      gateway: '网关', accounts: '账号', tasks: '自动化', analytics: '用量',
       agents: '智能体', settings: '设置', logs: '日志'
     };
     if(nextLabels[row.key]) return nextLabels[row.key];
@@ -15324,7 +15523,7 @@ function toggleConsoleLayout(evt){
 const CONSOLE_COLLAPSE_KEY = 'wb-console-nav-collapsed';
 const CONSOLE_PAGE_LABELS = {
   gateway: '运行概览', accounts: '账号管理', tasks: '任务与福利',
-  media: '媒体', analytics: '数据看板', logs: '运行日志', settings: '网关设置', agents: '智能体接入', connect: '接入方式'
+  media: '媒体', analytics: '数据看板', logs: '运行日志', settings: '网关设置', agents: '智能体接入'
 };
 function consoleNavIsMobile(){
   return !!(window.matchMedia && window.matchMedia('(max-width:760px)').matches);
@@ -17852,7 +18051,7 @@ function renderKeyRows(){
       const options = realmChoices.map(([val, lbl]) =>
         '<option value="' + val + '"' + ((row.realm || '') === val ? ' selected' : '') + '>' + lbl + '</option>'
       ).join('');
-      return '<div class="key-card" style="border-color:var(--accent);background:var(--panel);box-shadow:0 0 0 1px var(--accent), var(--shadow-md)">'
+      return '<div class="key-card editing">'
         + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">'
         +   '<div style="font-size:14px;font-weight:700;color:var(--fg)">' + (row.id ? '编辑 API Key' : '新建 API Key') + '</div>'
         +   '<span class="badge s mini">设置出口</span>'
@@ -17944,21 +18143,21 @@ function renderKeyRows(){
 
     return '<div class="key-card' + (row.enabled ? '' : ' disabled') + '">'
       + '<div class="key-card-main">'
-      +   '<div>'
-      +     '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap">'
-      +       '<span style="font-size:15px;font-weight:700;color:var(--fg)">' + esc(row.name || '未命名') + '</span>'
+      +   '<div class="key-main-left">'
+      +     '<div class="key-name-row" style="display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap">'
+      +       '<span style="font-size:14px;font-weight:650;color:var(--fg)">' + esc(row.name || '未命名') + '</span>'
       +       statusBadge
       +       realmBadge
       +       modelBadge
         +       accountBadge
         +       concBadge
       +     '</div>'
-      +     '<div style="font-size:12px;color:var(--dim);display:flex;align-items:center;gap:16px;flex-wrap:wrap">'
+      +     '<div class="key-meta" style="font-size:11.5px;color:var(--dim);display:flex;align-items:center;gap:8px;flex-wrap:nowrap">'
       +       '<span>Key: <span class="mono" style="color:var(--fg);font-weight:500">' + esc(displayKey) + '</span></span>'
       +       (createdStr ? ('<span>' + createdStr + '</span>') : '')
       +     '</div>'
       +   '</div>'
-      +   '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+      +   '<div class="key-actions" style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap">'
       +     '<button class="key-action-btn" id="copyBtn' + i + '" onclick="copyKeyRow(' + i + ')">复制</button>'
       +     '<button class="key-action-btn" onclick="openEditKey(' + i + ')">编辑</button>'
       +     '<button class="key-action-btn" onclick="toggleKeyRow(' + i + ')">' + (row.enabled ? '禁用' : '启用') + '</button>'
@@ -18797,7 +18996,17 @@ async function loadAgentsAvailability(){
   } catch(e){}
 }
 
+function gotoSettingsConnect(){
+  switchMainTab('settings');
+  if(typeof window.nextSettingsGroup === 'function'){
+    window.nextSettingsGroup('api', null, { noScroll: true });
+  }
+  renderConnectPage();
+  var sec = document.getElementById('settingsConnectSection');
+  if(sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 function switchMainTab(tab){
+  if(tab === 'connect'){ gotoSettingsConnect(); return; }
   // 被「顶部页签显示」收起来的页面：书签与上次停留的页签都不能把内容调出来，
   // 否则页面容器带着 hidden 被点亮，屏幕上一片空白。
   if(pageHidden(tab)) tab = firstVisiblePage();
@@ -18830,7 +19039,6 @@ function switchMainTab(tab){
   const btnAgents = document.getElementById('btnNavAgents');
   const pageOverview = document.getElementById('pageOverview');
   const btnMedia = document.getElementById('btnNavMedia');
-  const btnConnect = document.getElementById('btnNavConnect');
   const pageGateway = document.getElementById('pageGateway');
   const pageTasks = document.getElementById('pageTasks');
   const pageAccounts = document.getElementById('pageAccounts');
@@ -18839,11 +19047,9 @@ function switchMainTab(tab){
   const pageSettings = document.getElementById('pageSettings');
   const pageAgents = document.getElementById('pageAgents');
   const pageMedia = document.getElementById('pageMedia');
-  const pageConnect = document.getElementById('pageConnect');
   const tabs = [
     ['overview', btnOverview, pageOverview],
     ['gateway', btnGateway, pageGateway],
-    ['connect', btnConnect, pageConnect],
     ['accounts', btnAccounts, pageAccounts],
     ['tasks', btnTasks, pageTasks],
     ['analytics', btnAnalytics, pageAnalytics],
@@ -18874,7 +19080,7 @@ function switchMainTab(tab){
   if(tab === 'settings'){ loadSettings(); loadProxySlots(); }
   if(tab === 'agents'){ loadAgents(); }
   if(tab === 'media'){ loadMediaPage(); }
-  if(tab === 'connect'){ renderConnectPage(); }
+  if(tab === 'settings'){ renderConnectPage(); }
   if(tab === 'logs'){
     startLogPolling();
     fetchNewLogs(true);
@@ -22583,7 +22789,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
   'use strict';
 
   var NEXT = !!window.__NEXT_UI__;
-  var MORE_TABS = ['connect', 'tasks', 'agents', 'media', 'settings', 'logs'];
+  var MORE_TABS = ['tasks', 'agents', 'media', 'settings', 'logs'];
 
   function nextCurrentTab(){
     var page = document.querySelector('.main-page.active');
@@ -22591,7 +22797,6 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     var id = page.id || '';
     if(id === 'pageOverview') return 'overview';
     if(id === 'pageGateway') return 'gateway';
-    if(id === 'pageConnect') return 'connect';
     if(id === 'pageAccounts') return 'accounts';
     if(id === 'pageTasks') return 'tasks';
     if(id === 'pageAnalytics') return 'analytics';
@@ -22611,7 +22816,6 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
   var NEXT_META = {
     overview: { title: '总览', desc: '出口、账号健康和最近请求一屏看完。' },
     gateway: { title: '网关', desc: '模型目录、能力、思考档位与在售倍率。' },
-    connect: { title: '接入', desc: 'Base URL、API Key 与各协议端点，复制即可用。' },
     accounts: { title: '账号', desc: 'WorkBuddy 账号、积分和签到记录。' },
     analytics: { title: '用量', desc: 'Token、请求、缓存、成本和剩余额度。' },
     tasks: { title: '自动化', desc: '每日活跃、成长任务和后台调度器。' },
@@ -22630,7 +22834,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
   }
 
   function nextHideLegacyHeaders(){
-    [['pageSettings', '网关设置'], ['pageTasks', '任务与福利'], ['pageAgents', '智能体配置'], ['pageConnect', '接入']].forEach(function(pair){
+    [['pageSettings', '网关设置'], ['pageTasks', '任务与福利'], ['pageAgents', '智能体配置']].forEach(function(pair){
       var page = document.getElementById(pair[0]);
       if(!page) return;
       var heads = page.querySelectorAll('h2');
@@ -22649,7 +22853,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     try {
       if(typeof _hiddenPages !== 'undefined' && Array.isArray(_hiddenPages)) hidden = _hiddenPages;
     } catch(e){}
-    var order = ['overview', 'gateway', 'connect', 'accounts', 'analytics', 'tasks', 'agents', 'media', 'settings', 'logs'];
+    var order = ['overview', 'gateway', 'accounts', 'analytics', 'tasks', 'agents', 'media', 'settings', 'logs'];
     var firstVisible = '';
     order.forEach(function(key){
       var off = hidden.indexOf(key) >= 0;
@@ -22749,8 +22953,8 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     },
     api: {
       title: 'API 与出口',
-      desc: 'API Key、代理槽、账号限额和出站身份。',
-      items: ['API Key', '账号代理槽', '账号限额', '自动切换出站身份', '出站身份版本号', '跨出口回退']
+      desc: 'API Key、接入方式、代理槽、账号限额和出站身份。',
+      items: ['API Key', '接入方式', '账号代理槽', '账号限额', '自动切换出站身份', '出站身份版本号', '跨出口回退']
     },
     model: {
       title: '模型与定价',
@@ -22822,14 +23026,12 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
       var group = nextSettingsSectionGroup(sec);
       var permanentlyHidden = sec.getAttribute('data-next-hidden') === '1';
       sec.hidden = permanentlyHidden || group !== key;
-      sec.classList.remove('wb-span-full');
     });
-    /* 可见 section 为奇数时末卡通栏，不留半行空白（CSS 数不了可见数）。 */
-    var visibleSecs = Array.prototype.filter.call(sections, function(sec){
-      return !sec.hidden;
-    });
-    if(visibleSecs.length % 2 === 1){
-      visibleSecs[visibleSecs.length - 1].classList.add('wb-span-full');
+    var pair = page.querySelector('.wb-api-pair');
+    if(pair){
+      var anyVisible = Array.prototype.some.call(pair.querySelectorAll('section'),
+        function(sec){ return !sec.hidden; });
+      pair.hidden = !anyVisible;
     }
     Array.prototype.forEach.call(document.querySelectorAll('#nextSettingsGroups .next-settings-group'), function(b){
       b.classList.toggle('active', b.getAttribute('data-settings-group') === key);
@@ -22966,7 +23168,6 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     pageAccounts:{t:'账号', d:'WorkBuddy 账号、积分和签到记录。', e:'Accounts'},
     pageAnalytics:{t:'用量', d:'Token、请求、缓存、成本和剩余额度。', e:'Usage Board'},
     pageTasks:{t:'自动化', d:'每日活跃、成长任务和后台调度器。', e:'Automation'},
-    pageConnect:{t:'接入', d:'Base URL、API Key 与各协议端点，复制即可用。', e:'Connect'},
     pageAgents:{t:'智能体', d:'把本机 AI 客户端一键指向当前网关。', e:'Agents'},
     pageMedia:{t:'媒体', d:'图片与视频生成任务、额度、价格和账号分配。', e:'Media'},
     pageLogs:{t:'日志', d:'实时运行日志、筛选、导出和落库状态。', e:'Logs'}

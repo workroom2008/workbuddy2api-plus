@@ -40,9 +40,10 @@ check(/closeApiKeyModal\(\);[\s\S]{0,400}await loadAccounts\(\);/.test(html),
       '成功后应关闭弹窗并重拉账号列表');
 check(/if\(input\) input\.value = ''/.test(html), '关闭弹窗时应抹掉输入框里的 Key');
 
-// 2b. 配置示例已独立到「接入」页：设置页只留跳转，端点清单在接入页
-check(!html.includes('id="apiKeyExamples"') && html.includes('id="pageConnect"'),
-      '配置示例应独立到接入页，设置页不留折叠块');
+// 2b. 配置示例在设置「API 与出口」右列接入方式区，不再独立成页
+check(!html.includes('id="apiKeyExamples"') && !html.includes('id="pageConnect"')
+      && html.includes('id="settingsConnectSection"'),
+      '配置示例应在设置 API 子页右列，接入不独立成页');
 for(const endpoint of ['GET /v1/models', 'POST /v1/chat/completions',
                        'POST /v1/responses', 'POST /v1/messages']){
   check(html.includes(endpoint), '配置示例缺少端点：' + endpoint);

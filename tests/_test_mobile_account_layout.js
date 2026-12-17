@@ -21,8 +21,8 @@ const html = dashboardHtml();
 
 /* ---- 1. 批量操作组：两列网格，文字不竖排 ---------------------------- */
 
-assert.ok(/class="tb-group tb-bulk"/.test(html),
-  '批量操作那一组缺少 .tb-bulk 标记，窄屏网格规则会落到所有 tb-group 上');
+assert.ok(/class="tb-bulk"/.test(html),
+  '批量操作那一组缺少 .tb-bulk 标记');
 assert.ok(/#accountsBody \.toolbar \.tb-bulk\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/
     .test(html),
   '窄屏下 .tb-bulk 应改成两列网格（6 个按钮排成 3 行 2 列）');
@@ -31,7 +31,7 @@ assert.ok(/#accountsBody \.toolbar \.tb-bulk button\.sec\{[^}]*white-space:nowra
 
 // 6 个按钮都在这一组里：一键分配代理 / 一键切换所有出站身份 / 全部启用 /
 // 全部停用 / 当前分组启用 / 当前分组停用。
-const bulkAt = html.indexOf('class="tb-group tb-bulk"');
+const bulkAt = html.indexOf('class="tb-bulk"');
 assert.ok(bulkAt > 0, '找不到 .tb-bulk 组');
 const bulkBlock = html.slice(bulkAt, html.indexOf('</div>', bulkAt));
 for (const label of ['一键分配代理', '一键切换所有出站身份', '全部启用', '全部停用',
@@ -70,11 +70,11 @@ assert.ok(nameRowAt > 0 && metaAt > nameRowAt,
 assert.ok(/table\.account-cards \.acct-actions-row\{display:contents\}/.test(html),
   '窄屏下操作区的两行容器应拆平，避免出站身份整块另起一行留出空段');
 
-// 按钮顺序：导出紧跟同步昵称，删除排在出站身份之后。
-const syncAt = html.indexOf('>同步昵称<');
-const exportAt = html.indexOf('>导出<', syncAt);
+// 菜单项顺序：导出紧跟同步昵称，删除排在出站身份之后。
+const syncAt = html.indexOf("'同步昵称'");
+const exportAt = html.indexOf("'导出'", syncAt);
 const idGroupAt = html.indexOf('id-btn-group', syncAt);
-const deleteAt = html.indexOf('>删除<', idGroupAt);
+const deleteAt = html.indexOf("'删除'", idGroupAt);
 assert.ok(syncAt > 0 && exportAt > syncAt,
   '「导出」应排在「同步昵称」之后（同一行按钮流里紧挨着）');
 assert.ok(idGroupAt > exportAt,
@@ -84,11 +84,11 @@ assert.ok(deleteAt > idGroupAt,
 
 /* ---- 4. 桌面布局没被改动 -------------------------------------------- */
 
-// 桌面（≥641px）两行操作容器保持原样：.acct-actions-row 仍是 flex。
-assert.ok(/table\.account-cards \.acct-actions-row\{flex-wrap:wrap;gap:3px\}/.test(html),
-  '桌面操作区的两行紧凑布局被改掉了');
-assert.ok(/table\.account-cards \.acct-actions-col\{min-width:max-content;max-width:none\}/.test(html),
-  '桌面操作列宽度规则被改掉了');
+// 桌面操作区单行：停用/测试/更多，低频操作进固定定位菜单。
+assert.ok(/table\.account-cards \.acct-actions-row\{flex-wrap:nowrap\}/.test(html),
+  '桌面操作区应单行不换行');
+assert.ok(html.includes('function openAcctMore(btn)'),
+  '低频操作应收进更多菜单');
 // 移动端徽章组在桌面上仍隐藏（版本/状态有自己的两列）。
 assert.ok(/\.acct-mobile-badges\{display:none\}/.test(html),
   '桌面必须隐藏移动端徽章组，否则版本/状态会重复显示');
