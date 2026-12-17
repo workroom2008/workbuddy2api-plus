@@ -85,8 +85,21 @@ class MobileLayoutTests(unittest.TestCase):
                       self.css)
 
     def test_model_list_compact_rows(self):
-        self.assertIn('grid-template-areas:"id id rate" "caps ctx out" '
-                      '"effort effort sample"', self.css)
+        # v2.1.3: badges own a row; ctx/out/sample share one; effort+note one.
+        self.assertIn('grid-template-areas:"id id rate" "caps caps caps" '
+                      '"ctx out sample"', self.css)
+        self.assertIn('"effort effort effort"', self.css)
+        self.assertNotIn('"caps ctx out"', self.css)
+        # No overlap / no word-splitting: cells clip, badges wrap in-row,
+        # effort note and sample chips stay on one line.
+        self.assertRegex(self.css, r'#modelsTable td\{[^}]*overflow:hidden;'
+                                   r'overflow-wrap:normal;word-break:keep-all')
+        self.assertRegex(self.css, r'\[data-label="能力"\]\{grid-area:caps;'
+                                   r'display:flex!important;\s*flex-wrap:wrap')
+        self.assertRegex(self.css, r'\[data-label="思考档位"\] div\{[^}]*'
+                                   r'white-space:nowrap')
+        self.assertIn('flex-wrap:nowrap!important;justify-content:flex-end',
+                      self.css)
         self.assertIn('#modelsTable td[data-label="名称"]{display:none}', self.css)
 
     def test_drawer_width_capped_narrow(self):
@@ -148,6 +161,36 @@ class MobileLayoutTests(unittest.TestCase):
         # Settings runtime info still shows the full display version.
         self.assertIn("set('setVersion', data.version_display || data.version)", HTML)
         self.assertIn("set('setUpdateCurrent', data.version_display)", HTML)
+
+    def test_recent_requests_two_column_compact(self):
+        # v2.1.3: overview recent requests go two-column on mobile,
+        # model spans the first row, key fields ordered first.
+        self.assertRegex(
+            self.css,
+            r"#recent table\.data-cards tr\{\s*grid-template-columns:"
+            r"minmax\(0,1fr\) minmax\(0,1fr\)")
+        self.assertRegex(
+            self.css,
+            r"#recent table\.data-cards td\{\s*grid-column:auto;")
+        self.assertIn(
+            "#recent table.data-cards td:nth-child(2){grid-column:span 2;order:1;",
+            self.css)
+        self.assertIn(
+            "#recent table.data-cards td:nth-child(7){order:3}", self.css)
+
+    def test_sitewide_density_patrol(self):
+        # v2.1.3 principle: concise on mobile, complete display — hero
+        # eyebrow/desc/status pill fold away, title shrinks, big cards
+        # tighten, long gateway hints fold, settings groups 3 per row.
+        self.assertIn(".wb-hero-eyebrow,.wb-hero-pill{display:none!important}",
+                      self.css)
+        self.assertRegex(self.css, r"\.wb-hero p,[^}]*display:none!important")
+        self.assertIn("font-size:20px!important", self.css)
+        self.assertIn("#modelPickHint{display:none!important}", self.css)
+        self.assertRegex(self.css, r"\.realm-card\{padding:12px!important;"
+                                   r"min-height:0!important\}")
+        self.assertIn(".next-settings-group{flex-basis:30%", self.css)
+        self.assertIn('content:"估算价"!important', self.css)
 
     def test_no_new_backdrop_filter(self):
         self.assertNotIn("backdrop-filter", re.sub(r"/\*.*?\*/", "", self.css, flags=re.S))

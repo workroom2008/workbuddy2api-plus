@@ -6567,21 +6567,24 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
   .dist-row{min-height:32px}
   .quota-card{padding:12px}
   html[data-ui="next"] #pageAnalytics .kpi{min-height:92px;padding:12px!important}
-  /* 网关模型清单：紧凑行，一行名称+倍率+勾选，次行能力/上下文/输出，
-     三行思考档位/采样；名称列与 ID 单元格重复，移动端隐藏 */
+  /* 网关模型清单（v2.1.3 重排）：名称+倍率 / 能力徽标 / 上下文·输出·采样 /
+     思考档位+默认说明，各占一行互不挤压；旧版 caps/ctx/out 同行且徽标
+     nowrap 溢出压字。名称列与 ID 重复，移动端隐藏。 */
   #modelPickHint{font-size:12.5px!important;line-height:1.5!important;margin-bottom:6px!important}
   #modelsSourceLine{margin-bottom:8px!important}
   #modelsTable{display:block;min-width:0!important}
   #modelsTable thead{display:none}
   #modelsTable tbody{display:block}
   #modelsTable tr{
-    display:grid;grid-template-columns:minmax(0,1fr) auto auto;
-    grid-template-areas:"id id rate" "caps ctx out" "effort effort sample";
-    gap:3px 10px;align-items:center;
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;
+    grid-template-areas:"id id rate" "caps caps caps" "ctx out sample"
+      "effort effort effort";
+    gap:2px 10px;align-items:center;
     background:var(--panel);border:1px solid var(--line);border-radius:12px;
     padding:8px 12px;margin-bottom:6px;box-shadow:var(--shadow-sm)}
   #modelsTable td{display:block;border:none!important;padding:0!important;min-width:0;
-    text-align:left!important;font-size:12.5px;white-space:normal;overflow:visible}
+    text-align:left!important;font-size:12.5px;white-space:nowrap;
+    overflow:hidden;overflow-wrap:normal;word-break:keep-all}
   #modelsTable td::before{content:none!important}
   #modelsTable td.model-id-cell{grid-area:id}
   #modelsTable td.model-id-cell label{min-height:28px;gap:8px}
@@ -6590,19 +6593,36 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
   #modelsTable td.model-id-cell b span{display:inline!important;margin-left:6px;font-size:11px!important}
   #modelsTable td[data-label="名称"]{display:none}
   #modelsTable td.rate-cell{grid-area:rate;text-align:right!important;align-self:center}
-  #modelsTable td[data-label="能力"]{grid-area:caps;white-space:nowrap}
-  #modelsTable td[data-label="上下文"]{grid-area:ctx;text-align:right!important;white-space:nowrap}
+  #modelsTable td.rate-cell .badge{white-space:nowrap}
+  /* 能力徽标独占一行，可换行但绝不溢出压到上下文 */
+  #modelsTable td[data-label="能力"]{grid-area:caps;display:flex!important;
+    flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:4px;
+    white-space:normal}
+  #modelsTable td[data-label="能力"] .badge{white-space:nowrap;flex:0 0 auto}
+  #modelsTable td[data-label="上下文"]{grid-area:ctx}
   #modelsTable td[data-label="上下文"]::before{content:"上下文 "!important;
     color:var(--dim);font-size:11px;font-weight:500}
-  #modelsTable td[data-label="最大输出"]{grid-area:out;text-align:right!important;white-space:nowrap}
+  #modelsTable td[data-label="最大输出"]{grid-area:out}
   #modelsTable td[data-label="最大输出"]::before{content:"输出 "!important;
     color:var(--dim);font-size:11px;font-weight:500}
-  #modelsTable td[data-label="思考档位"]{grid-area:effort}
+  #modelsTable td[data-label="最大输出"] div{display:inline!important;
+    margin-left:4px;white-space:nowrap}
+  /* 采样参数与上下文/输出同行靠右，温度/top_p 芯片不拆行 */
   #modelsTable td[data-label="默认采样参数"]{grid-area:sample;text-align:right!important;
     padding-right:0!important}
-  #modelsTable td[data-label="思考档位"] div{display:inline!important;margin-left:6px}
+  #modelsTable td[data-label="默认采样参数"] > span{
+    flex-wrap:nowrap!important;justify-content:flex-end;gap:4px!important}
+  #modelsTable td[data-label="默认采样参数"] > span > span{
+    white-space:nowrap;padding:1px 6px!important;font-size:11px}
+  /* 思考档位徽章 + 「默认 high · 不可关闭思考」同一行，不拆词 */
+  #modelsTable td[data-label="思考档位"]{grid-area:effort;display:flex!important;
+    align-items:center;justify-content:flex-start;gap:4px;flex-wrap:wrap}
+  #modelsTable td[data-label="思考档位"] .badge-effort{flex:0 0 auto;white-space:nowrap}
+  #modelsTable td[data-label="思考档位"] div{display:inline!important;
+    margin:0 0 0 2px!important;font-size:11.5px!important;white-space:nowrap;
+    flex:0 0 auto}
   #modelsTable .badge,#modelsTable .badge-effort{font-size:10.5px!important;
-    padding:1px 5px;margin:1px 0}
+    padding:1px 5px;margin:0}
   /* ---- v2.1.3 真机反馈：抽屉收窄 + 明确收起按钮 ----
      宽度 min(232px,60vw)：够图标+文字即可，不再占屏约 80%。 */
   html[data-ui="next"] .next-brand{gap:8px;padding:2px 2px 14px}
@@ -6623,11 +6643,65 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
   html[data-ui="next"] .next-sidebar-close:active{background:var(--accent-soft);
     color:var(--accent)}
   html[data-ui="next"] .next-nav-item{gap:10px;padding:8px 10px!important}
+  /* ---- v2.1.3 总览最近请求：两列紧凑卡 ----
+     原一字段一行 17 行太长；模型独占首行，时间/结果等关键字段优先，
+     其余两两同行。仅 #recent，PC 表格不变。 */
+  #recent table.data-cards tr{
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    gap:2px 16px;padding:10px 12px;margin-bottom:8px}
+  #recent table.data-cards td{
+    grid-column:auto;gap:6px;padding:0;font-size:12.5px;line-height:1.45;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #recent table.data-cards td::before{font-size:11.5px}
+  #recent table.data-cards td:nth-child(2){grid-column:span 2;order:1;
+    font-size:13.5px;font-weight:650}
+  #recent table.data-cards td:nth-child(1){order:2}
+  #recent table.data-cards td:nth-child(7){order:3}
+  #recent table.data-cards td:nth-child(4){order:4}
+  #recent table.data-cards td:nth-child(5){order:5}
+  #recent table.data-cards td:nth-child(3){order:6}
+  #recent table.data-cards td:nth-child(6){order:7}
+  #recent table.data-cards td:nth-child(8){order:8}
+  #recent table.data-cards td:nth-child(9){order:9}
+  #recent table.data-cards td:nth-child(10){order:10}
+  #recent table.data-cards td:nth-child(14){order:11}
+  #recent table.data-cards td:nth-child(11){order:12}
+  #recent table.data-cards td:nth-child(12){order:13}
+  #recent table.data-cards td:nth-child(13){order:14}
+  #recent table.data-cards td:nth-child(15){order:15}
+  #recent table.data-cards td:nth-child(16){order:16}
+  #recent table.data-cards td:nth-child(17){order:17}
+  #recent table.data-cards td[data-label="OpenRouter 价估算"]::before{
+    content:"估算价"!important}
+  /* ---- v2.1.3 全站密度巡检：简洁显示、全面呈现 ----
+     顶栏已有页名+出口状态，Hero 眉题/大标题/说明/状态胶囊在手机收起
+     或缩小；装饰大卡收紧，关键字段不截断，正文 ≥12.5px。 */
+  .wb-hero{padding:2px 2px 8px!important;gap:6px}
+  .wb-hero-eyebrow,.wb-hero-pill{display:none!important}
+  .wb-hero h1,html[data-ui="next"] .next-page-intro h2,
+  html[data-ui="next"] .next-settings-head h2{font-size:20px!important;
+    line-height:1.2}
+  .wb-hero p,html[data-ui="next"] .next-page-intro p,
+  html[data-ui="next"] .next-settings-head p{display:none!important}
+  html[data-ui="next"] .next-page-intro{padding:4px 2px 8px}
+  html[data-ui="next"] .next-settings-head{padding:2px 2px 8px}
+  html[data-ui="next"] main section{margin-bottom:8px}
+  html[data-ui="next"] .realm-cards-grid{gap:10px!important;
+    margin-bottom:10px!important}
+  html[data-ui="next"] .realm-card{padding:12px!important;min-height:0!important}
+  html[data-ui="next"] #cards .card{padding:12px!important}
+  html[data-ui="next"] #cards .card .v{font-size:22px}
+  html[data-ui="next"] #cards .card:first-child .v{font-size:28px}
+  /* 网关：长说明收起，清单直接上屏（勾选语义在按钮 title 里保留） */
+  #modelPickHint{display:none!important}
+  #gatewayModelsSection > div:first-of-type > div:last-of-type >
+    div:first-of-type{display:none!important}
+  #logTerminalBody{line-height:1.45}
 }
 @media (max-width:400px){
   html[data-ui="next"] #nextShell{padding:8px}
   html[data-ui="next"] main section{padding:14px 12px}
-  html[data-ui="next"] .next-settings-group{flex-basis:45%}
+  html[data-ui="next"] .next-settings-group{flex-basis:30%;padding:9px 4px!important}
   html[data-ui="next"] #pageAnalytics .kpi:first-child .v{font-size:36px!important}
   .dist-row{grid-template-columns:minmax(72px,1fr) 1.1fr auto}
 }
