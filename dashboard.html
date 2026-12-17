@@ -6383,6 +6383,166 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
   }
 }
 </style>
+<style id="wb-mobile-v211">
+/* ============================================================
+   v2.1.1 移动端适配（≤860px 隔离，PC 零影响）
+   根因：早期移动媒体查询被后层玻璃样式同特异性覆盖而失效
+   （底栏 padding、KPI 网格等）；本层置于 head 末尾统一收口。
+   无新增 backdrop-filter；克制灰阶 + 单一蓝 accent 不变。
+   ============================================================ */
+@media (max-width:860px){
+  html{scroll-padding-bottom:calc(104px + env(safe-area-inset-bottom,0px));
+       -webkit-text-size-adjust:100%}
+  body{overflow-x:hidden}
+  /* ---- 骨架：收窄外边距，底栏不遮挡内容 ---- */
+  html[data-ui="next"] #nextShell{gap:10px;padding:10px}
+  html[data-ui="next"] #nextMain{gap:10px;min-width:0}
+  html[data-ui="next"] #nextContent > main,
+  html[data-ui="next"] #nextContent .console-shell > main{
+    padding:4px 2px calc(104px + env(safe-area-inset-bottom,0px))!important}
+  html:not([data-ui="next"]) main{padding-bottom:calc(32px + env(safe-area-inset-bottom,0px))}
+  html[data-ui="next"] #nextTopbar{top:10px;padding:8px 12px;border-radius:16px}
+  html[data-ui="next"] #nextPageTitle{font-size:16px}
+  html[data-ui="next"] .next-icon-btn,html[data-ui="next"] .theme-btn,
+  .hdr-icon-btn,.gh-link{width:40px;height:40px;min-width:40px;min-height:40px}
+  html[data-ui="next"] .next-icon-btn svg{width:20px;height:20px;display:block}
+  html[data-ui="next"] .next-pill{font-size:12px;padding:7px 10px;min-height:32px}
+  /* 抽屉侧栏关时完全离屏（不露边），开时留安全区 */
+  html[data-ui="next"] #nextSidebar{
+    width:min(280px,86vw);flex-basis:auto;
+    transform:translateX(calc(-100% - 32px));box-shadow:none!important;
+    padding-top:calc(16px + env(safe-area-inset-top,0px));
+    padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+  html[data-ui="next"] body.next-sidebar-open #nextSidebar{transform:translateX(0)}
+  html[data-ui="next"] .next-nav-item{min-height:48px;font-size:14px}
+  html[data-ui="next"] .next-side-link{min-height:44px;font-size:13.5px;
+    display:flex;align-items:center}
+  /* ---- 底栏：安全区 + 可读标签 + 等分触控 ---- */
+  html[data-ui="next"] #nextBottomNav{
+    left:12px!important;right:12px!important;
+    bottom:calc(12px + env(safe-area-inset-bottom,0px))!important;
+    height:auto;padding:5px 6px!important;gap:2px}
+  html[data-ui="next"] .next-bottom-item{
+    flex:1 1 0;min-width:0;height:54px;font-size:11px;gap:3px}
+  html[data-ui="next"] .next-bottom-item svg{width:21px;height:21px}
+  html[data-ui="next"] .next-more-panel{
+    max-height:calc(100dvh - 24px);overflow-y:auto;
+    padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+  html[data-ui="next"] .next-more-item{min-height:64px;font-size:13.5px}
+  html[data-ui="next"] .next-more-system{min-height:44px;font-size:13.5px}
+  /* ---- Hero 收紧：一屏先见数据 ---- */
+  .wb-hero{padding:6px 2px 14px;gap:10px}
+  .wb-hero h1,html[data-ui="next"] .next-page-intro h2,
+  html[data-ui="next"] .next-settings-head h2{font-size:24px!important;line-height:1.15}
+  .wb-hero p,html[data-ui="next"] .next-page-intro p,
+  html[data-ui="next"] .next-settings-head p{font-size:13.5px;margin-top:6px}
+  .wb-hero-eyebrow{font-size:11px;margin-bottom:8px;padding:4px 10px}
+  .wb-hero-pill{font-size:13px;padding:8px 14px;min-height:40px}
+  html[data-ui="next"] .next-page-intro{padding:6px 2px 14px}
+  html[data-ui="next"] .next-settings-head{padding:2px 2px 12px}
+  html[data-ui="next"] main section{padding:16px 14px;margin-bottom:12px}
+  /* ---- 触控目标 ≥40px ---- */
+  button,.btn,summary,select,.cs-trigger{min-height:40px!important}
+  input:not([type="checkbox"]):not([type="radio"]){min-height:40px}
+  .help-mark{display:inline-flex;align-items:center;justify-content:center;
+    width:28px;height:28px;margin:-6px 0}
+  button.mini,html[data-ui="next"] main button.sec.mini,
+  table.account-cards .acct-actions button.mini{
+    min-height:40px;padding:8px 14px;font-size:13px}
+  .range-btn,html[data-ui="next"] .range-btn{
+    min-height:40px;min-width:40px;padding:8px 14px!important;font-size:13px!important}
+  html[data-ui="next"] .page-nav{gap:6px;padding:2px 2px 6px!important;
+    scrollbar-width:none}
+  html[data-ui="next"] .page-nav::-webkit-scrollbar{display:none}
+  html[data-ui="next"] .page-nav-item,.page-nav-item,.page-nav-top{
+    min-height:40px;padding:9px 14px!important;font-size:13px!important;white-space:nowrap}
+  html[data-ui="next"] .next-settings-groups{width:100%;border-radius:16px;
+    display:flex!important;flex-wrap:wrap}
+  html[data-ui="next"] .next-settings-group{
+    flex:1 1 30%;min-height:42px;padding:9px 8px!important;font-size:13.5px!important;
+    white-space:nowrap}
+  .disclosure{min-height:40px;padding:8px 10px;margin:-8px -10px}
+  .note-chip{min-height:32px;display:inline-flex;align-items:center;
+    padding:4px 10px;font-size:12px}
+  .wb-menu > summary{display:inline-flex;align-items:center;padding:8px 16px;font-size:13px}
+  .wb-menu-panel{width:min(264px,calc(100vw - 32px))}
+  .wb-menu-panel button.sec{min-height:44px;font-size:13.5px;padding:10px 12px}
+  .acct-more-menu{min-width:min(220px,calc(100vw - 24px))}
+  .acct-more-menu > button{min-height:44px;font-size:13.5px;padding:10px 12px}
+  #keyList .key-action-btn{min-height:40px;padding:8px 14px;font-size:13px}
+  .modal-x{width:40px;height:40px;min-width:40px}
+  input[type="checkbox"],input[type="radio"]{width:22px!important;height:22px!important;flex:0 0 auto}
+  label:has(> input[type="checkbox"]),label:has(> input[type="radio"]){
+    min-height:40px;display:inline-flex;align-items:center;gap:8px}
+  html[data-ui="next"] .next-switch{width:56px;height:38px;min-height:38px;
+    flex:0 0 56px;padding:3px}
+  html[data-ui="next"] .next-switch-knob{width:32px;height:32px}
+  html[data-ui="next"] .next-switch[aria-checked="true"] .next-switch-knob{
+    transform:translateX(18px)}
+  /* 输入框 16px 防 iOS 聚焦自动缩放；正文不小于 13px */
+  input:not([type="checkbox"]):not([type="radio"]),select,textarea{font-size:16px}
+  .hint,.connect-desc,.connect-env summary{font-size:13px}
+  .connect-code,#settingsConnectSection .connect-code{font-size:12.5px}
+  .badge{font-size:12px;padding:3px 9px}
+  .badge.mini{font-size:11px}
+  table.data-cards td::before{font-size:12px}
+  .acct-meta,.acct-err{font-size:12.5px;white-space:normal;overflow:visible;
+    text-overflow:clip;overflow-wrap:anywhere}
+  .toolbar button{font-size:13px}
+  /* ---- 网格单列 / 双列收口（覆盖后层桌面网格） ---- */
+  html[data-ui="next"] .realm-cards-grid{grid-template-columns:1fr!important;gap:12px!important}
+  html[data-ui="next"] .realm-card{padding:16px!important;min-height:0}
+  html[data-ui="next"] #cards{grid-template-columns:1fr 1fr!important;gap:10px}
+  html[data-ui="next"] #cards .card{padding:14px!important}
+  html[data-ui="next"] #cards .card:first-child{grid-column:span 2}
+  html[data-ui="next"] #cards .card .v{font-size:24px}
+  html[data-ui="next"] #cards .card:first-child .v{font-size:34px}
+  html[data-ui="next"] .console-insights{grid-template-columns:1fr;gap:12px}
+  html[data-ui="next"] .console-insight{padding:16px!important}
+  html[data-ui="next"] #pageAnalytics .kpis{grid-template-columns:1fr 1fr!important;gap:10px}
+  html[data-ui="next"] #pageAnalytics .kpi{padding:14px!important;min-height:104px}
+  html[data-ui="next"] #pageAnalytics .kpi:first-child{grid-column:span 2;grid-row:auto;min-height:0}
+  html[data-ui="next"] #pageAnalytics .kpi:nth-child(2),
+  html[data-ui="next"] #pageAnalytics .kpi:nth-child(6){grid-column:auto}
+  html[data-ui="next"] #pageAnalytics .kpi .v{font-size:26px!important}
+  html[data-ui="next"] #pageAnalytics .kpi:first-child .v{font-size:42px!important}
+  html[data-ui="next"] #pageAnalytics .maingrid{grid-template-columns:1fr;gap:12px}
+  #boardModules{grid-template-columns:1fr}
+  #boardModules > [data-board-module].wb-half{grid-column:auto}
+  .board-grid{grid-template-columns:1fr;gap:10px;padding:4px 12px 12px}
+  .board-cell{padding:14px}
+  .quota-wall{grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px;
+    padding:4px 12px 12px}
+  .dist-list{padding:6px 12px 12px}
+  .dist-row{grid-template-columns:minmax(84px,1fr) 1.4fr auto;gap:9px;font-size:13px}
+  #pageAnalytics .hm-stats{grid-template-columns:1fr 1fr;min-width:0}
+  #pageAnalytics .exp-list{min-width:0}
+  /* ---- 表格：卡片化保留，宽表横滚不爆宽 ---- */
+  .table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  table{max-width:100%}
+  #pageAnalytics .dim-wrap,html[data-ui="next"] #pageAnalytics .panel{overflow-x:auto}
+  /* ---- 弹窗：近全屏 + 安全区，页脚按钮等分 ---- */
+  .modal-mask{padding:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));
+    align-items:flex-end}
+  .modal{width:100%;max-width:100%;max-height:calc(100dvh - 20px);
+    display:flex;flex-direction:column}
+  .modal-bd{overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .modal-ft{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+  .modal-ft button{flex:1;min-height:44px}
+  /* ---- 日志终端：高度随屏，不占满整页 ---- */
+  #logTerminalBody{height:min(56dvh,520px)!important;font-size:12.5px}
+  /* 长串（Key/URL/模型 ID）不断版 */
+  .mono,code{overflow-wrap:anywhere}
+  img,canvas,svg{max-width:100%}
+}
+@media (max-width:400px){
+  html[data-ui="next"] #nextShell{padding:8px}
+  html[data-ui="next"] main section{padding:14px 12px}
+  html[data-ui="next"] .next-settings-group{flex-basis:45%}
+  html[data-ui="next"] #pageAnalytics .kpi:first-child .v{font-size:36px!important}
+  .dist-row{grid-template-columns:minmax(72px,1fr) 1.1fr auto}
+}
+</style>
 </head>
 <body>
 <header>

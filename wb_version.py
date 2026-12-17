@@ -19,7 +19,7 @@ import os
 import re
 
 # 与仓库根 VERSION 文件保持一致（测试钉住）；仅作无 VERSION 文件时的回退。
-FALLBACK_VERSION = "2.1.0"
+FALLBACK_VERSION = "2.1.1"
 
 _VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 _SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")

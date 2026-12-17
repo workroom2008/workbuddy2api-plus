@@ -363,8 +363,8 @@ curl http://<NAS地址>:8788/v1/models -H "Authorization: Bearer <API_KEY>"
 ### 版本号规则
 
 - 语义化版本 `vX.Y.Z`：不兼容变更升 X，新功能升 Y，修复升 Z。
-- 仓库根目录 `VERSION` 文件是**单一事实源**（当前 `2.1.0`）；发版先改它，
-  再打同名标签 `v2.1.0`，CI 校验标签、`VERSION`、OpenWrt `PKG_VERSION`
+- 仓库根目录 `VERSION` 文件是**单一事实源**（当前 `2.1.1`）；发版先改它，
+  再打同名标签 `v2.1.1`，CI 校验标签、`VERSION`、OpenWrt `PKG_VERSION`
   三者一致才出包。此前 `2.0.1` 是写死在代码里的内部版本号，`v2.1.0`
   是首个正式标签，保证旧部署的更新检查能看到新版。
 - 镜像标签：正式标签构建同时推 `:vX.Y.Z` 与 `:latest` 双标签，
@@ -429,7 +429,7 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 277 个套件：210 个 Python + 67 个 JS；JS 需要 PATH 上有 `node`。
+- 278 个套件：211 个 Python + 67 个 JS；JS 需要 PATH 上有 `node`。
 - CI（`.github/workflows/tests.yml`）跑同一条命令：Ubuntu Python 3.9 / 3.12
   与 Windows Python 3.12；推送 `v*` tag 时额外断言 tag == 源码版本。
 - Docker 镜像由 `.github/workflows/docker-build-main.yml` 在 push main /
@@ -437,6 +437,15 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
   main 推 `:latest` 与 `:sha-*`），并注入版本与构建 SHA。
 
 ## 八、版本更新记录
+
+### v2.1.1
+
+- **移动端显示适配**：修复早期移动媒体查询被后层样式覆盖失效的问题
+  （底栏遮挡页面底部内容、KPI/卡片网格未收列、触控目标过小）。
+  新增 ≤860px 隔离的移动层：主内容底部留白 + `env(safe-area-inset-*)`
+  安全区、底栏标签放大、按钮/分段/页签触控目标 ≥40px、正文不小于
+  13px、输入框 16px 防 iOS 聚焦缩放、网格单/双列收口、弹窗近全屏
+  贴底、日志终端高度随屏。PC 端布局零改动。
 
 ### v2.1.0
 
