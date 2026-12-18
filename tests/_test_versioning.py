@@ -3,10 +3,11 @@
 钉住：
   * VERSION 文件是单一事实源，wb_version 回退字面量与之相等；
   * 版本解析/比较只认 vX.Y.Z，2.1.0 > 2.0.1（旧部署能被提醒）；
-  * 环境注入 WB_VERSION / WB_BUILD_SHA 优先，展示形如 v2.1.0 · abc1234；
+  * VERSION 文件是当前版本事实源（容器内原地更新覆盖它）；镜像版本
+    记 WB_IMAGE_VERSION，展示形如 v2.1.0 · abc1234；
   * 自动安装开关默认关、显式开启才为真；
   * 发现新版回调只在 newer 时触发，回调抛错不影响检查结论；
-  * Dockerfile / compose 带版本注入与 Watchtower 标签（默认不启用）。
+  * Dockerfile / compose 带版本注入与可选 Watchtower profile。
 """
 import os
 import sys
@@ -45,26 +46,34 @@ class VersionSourceTests(unittest.TestCase):
         self.assertEqual(wb_updates.is_newer("2.1.0", "2.0.1"),
                          wb_version.is_newer("2.1.0", "2.0.1"))
 
-    def test_env_injection_wins(self):
-        old = {k: os.environ.get(k) for k in ("WB_VERSION", "WB_BUILD_SHA")}
+    def test_version_file_wins_over_env(self):
+        # 容器内原地更新只覆盖代码与 VERSION，镜像环境不变：
+        # VERSION 文件必须压过 WB_VERSION，否则面板永远报旧版。
+        old = {k: os.environ.get(k) for k in
+               ("WB_VERSION", "WB_BUILD_SHA", "WB_IMAGE_VERSION")}
         try:
             os.environ["WB_VERSION"] = "v9.9.9"
             os.environ["WB_BUILD_SHA"] = "ABCDEF1234567890"
-            self.assertEqual(wb_version.current_version(), "9.9.9")
-            self.assertEqual(wb_version.build_sha(), "abcdef1")
-            self.assertEqual(wb_version.display_version(), "v9.9.9 · abcdef1")
-            os.environ["WB_VERSION"] = "not-a-version"
-            os.environ["WB_BUILD_SHA"] = "xyz"
+            os.environ.pop("WB_IMAGE_VERSION", None)
             self.assertEqual(wb_version.current_version(),
                              read("VERSION").strip())
-            self.assertEqual(wb_version.build_sha(), "")
+            self.assertEqual(wb_version.build_sha(), "abcdef1")
+            self.assertEqual(
+                wb_version.display_version(),
+                "v%s · abcdef1" % read("VERSION").strip())
+            # 镜像版本与当前版本不一致（已原地更新）：不再展示镜像 SHA。
+            os.environ["WB_IMAGE_VERSION"] = "2.0.0"
+            self.assertEqual(wb_version.image_version(), "2.0.0")
+            self.assertEqual(wb_version.display_version(),
+                             "v" + read("VERSION").strip())
+            os.environ["WB_IMAGE_VERSION"] = read("VERSION").strip()
+            self.assertIn("abcdef1", wb_version.display_version())
         finally:
             for key, value in old.items():
                 if value is None:
                     os.environ.pop(key, None)
                 else:
                     os.environ[key] = value
-
 
 class AutoInstallSwitchTests(unittest.TestCase):
     def test_default_off_and_explicit_on(self):
@@ -116,36 +125,44 @@ class DockerWiringTests(unittest.TestCase):
         self.assertIn("org.opencontainers.image.version", text)
         self.assertIn("org.opencontainers.image.revision", text)
         self.assertIn("COPY wb_*.py dashboard.html VERSION ./", text)
+        self.assertIn("WB_IMAGE_VERSION=${WB_VERSION}", text)
 
-    def test_compose_watchtower_opt_in(self):
+    def test_compose_watchtower_optional_profile(self):
         text = read("docker-compose.yml")
         self.assertIn("com.centurylinklabs.watchtower.enable=true", text)
+        # 面板更新走容器内原地更新；Watchtower 只保留为可选的镜像层
+        # 自动更新 profile，默认不启动，面板不挂 docker.sock。
         self.assertIn("profiles:", text)
         self.assertIn("autoupdate", text)
+        self.assertNotIn("--http-api-update", text)
 
-    def test_workflows_deduplicated_branch_vs_tag(self):
-        # Branch push: tests only. Tag push: image + release only.
-        # Release publish must not rebuild the image a second time.
-        docker = read(".github", "workflows", "docker-build-main.yml")
-        self.assertIn('tags: [ "v*" ]', docker)
-        self.assertNotIn("branches: [ main ]", docker)
-        tests = read(".github", "workflows", "tests.yml")
-        self.assertIn("branches: [main]", tests)
-        self.assertNotIn('tags: ["v*"]', tests)
-        publish = read(".github", "workflows", "docker-publish.yml")
-        self.assertNotIn("types: [ published ]", publish)
-        self.assertIn("workflow_dispatch:", publish)
-        # The image has exactly one tag, :latest - no version/sha/browser
-        # tags from either build workflow.
-        for text in (docker, publish):
-            self.assertIn("type=raw,value=latest", text)
-            self.assertNotIn("type=sha", text)
-            self.assertNotIn("type=ref,event=tag", text)
-            self.assertNotIn("value=${{ github.event.release.tag_name }}", text)
-            self.assertNotIn(":browser", text)
+    def test_one_pipeline_one_record_per_release(self):
+        # Tests + image + release are one workflow with serial jobs, so a
+        # release shows up as exactly one Actions record. The old split
+        # workflows must not come back, and branch pushes must not trigger
+        # it (main + tag pushed together would fan out into two records).
+        import os
+        wf = os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), ".github", "workflows")
+        self.assertEqual(sorted(os.listdir(wf)),
+                         ["pipeline.yml", "revert-guard.yml"])
+        text = read(".github", "workflows", "pipeline.yml")
+        self.assertIn('tags: ["v*"]', text)
+        self.assertIn("pull_request:", text)
+        self.assertNotIn("branches:", text)
+        self.assertNotIn("types: [published]", text)
+        # Serial chain: test -> docker -> packaging -> release.
+        self.assertIn("needs: [version, test]", text)
+        self.assertIn("needs: [version, test, docker]", text)
+        self.assertIn("needs: [version, test, docker, draft-preview]", text)
+        # The image has exactly one tag, :latest.
+        self.assertIn("type=raw,value=latest", text)
+        self.assertNotIn("type=sha", text)
+        self.assertNotIn("type=ref,event=tag", text)
+        self.assertNotIn(":browser", text)
 
     def test_tag_build_updates_latest_and_version_args(self):
-        text = read(".github", "workflows", "docker-build-main.yml")
+        text = read(".github", "workflows", "pipeline.yml")
         self.assertIn("WB_VERSION=${{ steps.ver.outputs.version }}", text)
         self.assertIn("WB_BUILD_SHA=${{ github.sha }}", text)
         self.assertIn("startsWith(github.ref, 'refs/tags/v')", text)

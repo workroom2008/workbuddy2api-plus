@@ -37,26 +37,23 @@ class VersionStringTests(unittest.TestCase):
 
 
 class WorkflowTests(unittest.TestCase):
-    def test_tests_workflow_asserts_tag_against_source(self):
-        # Dedup: branch push runs tests only; the tag==source assertion
-        # lives in release.yml (tag-triggered), not a second tests run.
-        tests = read(".github", "workflows", "tests.yml")
-        self.assertNotIn('tags: ["v*"]', tests)
-        text = read(".github", "workflows", "release.yml")
+    def test_pipeline_asserts_tag_against_source(self):
+        # One pipeline: the version job asserts tag == VERSION (and the
+        # fallback literal / OpenWrt Makefile) before anything builds.
+        text = read(".github", "workflows", "pipeline.yml")
         self.assertIn('tags: ["v*"]', text)
         self.assertIn("tag matches source version", text)
         self.assertIn("VERSION", text)
-        # The workflow's extraction must see the same source of truth the
-        # source test pins, otherwise a passing CI would mean nothing.
         self.assertIn("FALLBACK_VERSION", text)
+        self.assertNotIn("branches:", text)
 
-    def test_release_checksums_workflow_hashes_every_asset(self):
-        text = read(".github", "workflows", "release-checksums.yml")
-        self.assertIn("types: [published]", text)
-        self.assertIn("gh release download", text)
-        self.assertIn("sha256sum *", text)
-        self.assertIn("gh release upload", text)
+    def test_checksums_asset_is_made_in_the_same_run(self):
+        # checksums.txt used to be a separate workflow on release publish,
+        # which fanned one release out into another Actions record.
+        text = read(".github", "workflows", "pipeline.yml")
         self.assertIn("checksums.txt", text)
+        self.assertIn("sha256sum *.zip *.ipk *.apk SHA256SUMS > checksums.txt", text)
+        self.assertIn("dist/checksums.txt", text)
 
 
 class DockerTests(unittest.TestCase):

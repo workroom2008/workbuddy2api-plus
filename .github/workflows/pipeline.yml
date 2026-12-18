@@ -1,42 +1,27 @@
-name: release
+name: pipeline
 
-# Tag-triggered release packaging (issue #28).
+# One pipeline, one Actions record per release:
 #
-#   push vX.Y.Z  ->  version gate  ->  full test matrix  ->  ZIP + .ipk + .apk
-#                                                         ->  SHA256SUMS
-#                                                         ->  DRAFT release
+#   pull request   -> version -> test matrix
+#   push vX.Y.Z    -> version -> test matrix -> docker (:latest only)
+#                     -> portable zip + openwrt packages -> release
+#   workflow_dispatch (existing tag) -> test + packaging preview only,
+#                     never writes a release or pushes an image
 #
-# The release is only ever created/updated as a draft: the maintainer edits the
-# version notes above the generated "下载说明" block and clicks Publish. Nothing
-# in this workflow can publish it.
+# Branch pushes deliberately do not trigger this workflow: a release push
+# updates main and the tag together, and a branch trigger would fan that
+# out into a second record for the same commit. Direct main pushes are
+# covered by the local full-suite run before pushing; pull requests and
+# tags run the matrix here.
 #
-# Two things this workflow refuses to guess:
-#
-#   * The portable asset is the *green* package, so it carries the trimmed
-#     CPython runtime the launchers look for (python\python.exe). CI cannot
-#     rebuild that runtime from the repository, so it is a pinned, checksummed
-#     release input (release/portable_runtime.py) and the package is built and
-#     booted on Windows - a Linux-built ZIP could only ever be a source archive.
-#
-#   * Every path that writes a release requires the *whole* existing matrix
-#     (the legs are read from tests.yml, so adding one widens the gate) to have
-#     passed for the target commit. A reduced single-OS run is only allowed for
-#     a packaging-only dry run, and that path never touches a release.
-#
-# A tag carrying the repository's existing `-ci` rehearsal suffix goes through
-# exactly the same path, but the draft is also marked prerelease, so a rehearsal
-# release can never be picked up by the updater planned in #29 (it ignores
-# prereleases).
-#
-# A manual run cannot write a release at all. `workflow_dispatch` is
-# packaging-only: it builds and hashes exactly what a tag push would, prints the
-# commands that would follow, and stops. The release writer lives in its own job
-# whose `if:` is the one condition below, so no input combination can reach it -
-# tests/_test_release_assets.py pins that, including a self-test proving the
-# check fails when a writer is moved onto the dispatch path.
+# The image has exactly one tag, :latest (no version/sha/browser tags);
+# the version lives in the panel, /health and the Release. checksums.txt
+# is generated and uploaded in this same run, so publishing the release
+# does not fan out into another workflow either.
 on:
   push:
     tags: ["v*"]
+  pull_request:
   workflow_dispatch:
     inputs:
       tag:
@@ -44,34 +29,24 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
-# A release must not be built twice at once, and an in-flight run is worth
-# finishing (it is about to upload assets), so unlike tests.yml this one does
-# not cancel.
 concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   GH_REPO: ${{ github.repository }}
   TAG: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.tag }}
-  CHECKOUT_REF: ${{ github.event_name == 'push' && github.ref_name || github.event.inputs.tag }}
-  # Belt and braces next to the scripts' own reconfigure: every Python process
-  # in the job reads and writes utf-8 whatever the runner locale is. The
-  # Windows runner's console is cp1252, which is what killed the first
-  # rehearsal at the first Chinese summary line.
+  CHECKOUT_REF: ${{ github.event_name == 'pull_request' && github.ref || (github.event_name == 'push' && github.ref_name || github.event.inputs.tag) }}
   PYTHONUTF8: "1"
-  # OpenWrt 25.x apk-tools package: needs the SDK because `apk mkpkg` ships in
-  # it. The tarball is cached, so only the first run pays for the download.
   SDK_TARBALL: openwrt-sdk-25.12.2-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst
   SDK_REL: "25.12.2"
 
 jobs:
-  # ---- 1. tag == source version -------------------------------------------
-  # Same assertion tests.yml makes, repeated here because the release must not
-  # depend on another workflow's file staying shaped the way it is today.
   version:
+    permissions:
+      contents: read
     name: tag matches source version
     runs-on: ubuntu-latest
     outputs:
@@ -96,10 +71,13 @@ jobs:
           fi
           REHEARSAL=false
           TAGVER="${TAG#v}"
+          if [ -z "$TAG" ]; then
+            echo "no tag (pull request): source consistency only"
+          fi
           if [[ "$TAG" == *-ci ]]; then
             REHEARSAL=true
             echo "rehearsal tag (-ci): skipping tag==version assertion (source=$OVERVIEW)"
-          elif [ "$TAGVER" != "$OVERVIEW" ]; then
+          elif [ -n "$TAG" ] && [ "$TAGVER" != "$OVERVIEW" ]; then
             echo "::error::tag $TAG != source version $OVERVIEW (bump the source first)"
             exit 1
           fi
@@ -116,120 +94,139 @@ jobs:
           echo "version=$OVERVIEW" >> "$GITHUB_OUTPUT"
           echo "release=$PKGREL" >> "$GITHUB_OUTPUT"
           echo "rehearsal=$REHEARSAL" >> "$GITHUB_OUTPUT"
-          echo "version assert OK: $TAGVER (pkg release $PKGREL)"
+          echo "version assert OK: ${TAGVER:-pr} (pkg release $PKGREL)"
 
-  # ---- 2. the gate every release-writing path must pass --------------------
-  gate:
-    name: required tests
+  # ---- test matrix: every release-writing job needs this ----------------
+
+  test:
     needs: version
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    outputs:
-      # Set by the step that actually checks every leg, not by `decide`: an
-      # output wired to the wrong step is empty, and the draft job then refuses
-      # the write - which is how this was caught the first time it ran.
-      matrix: ${{ steps.matrix.outputs.matrix }}
+    permissions:
+      contents: read
+    name: ${{ matrix.os }} / python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    # run_all.py already bounds each suite; this is the backstop so a job that
+    # hangs outside a suite cannot hold a runner for the default six hours.
+    timeout-minutes: 20
+    env:
+      # Belt and braces next to run_all.py's own reconfigure: every Python
+      # process in the job reads and writes utf-8 whatever the runner locale is.
+      PYTHONUTF8: "1"
+    strategy:
+      # One failing version must not cancel the others: the point of the matrix
+      # is to see which interpreter breaks.
+      fail-fast: false
+      matrix:
+        include:
+          # The README advertises Python 3.9+, so the floor is exercised on
+          # Linux; the primary platform (Windows) runs the current release.
+          # Pinned: ubuntu-latest moved to 26.04, where setup-python has no
+          # 3.9 build. 24.04 is the image this leg ran on before the switch;
+          # 22.04's prebuilt 3.9 finds no system CA store (0 certs).
+          - os: ubuntu-24.04
+            python: "3.9"
+          - os: ubuntu-latest
+            python: "3.12"
+          - os: windows-latest
+            python: "3.12"
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.CHECKOUT_REF }}
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - name: Decide what this run is allowed to do
-        id: decide
+      - name: Run every suite
+        # The suites are independent processes (own temp dirs, spare ports), so
+        # they overlap; each one's full output is kept on disk next to its
+        # summary line.
+        #
+        # 跑完后把 run_all.py 的 "failed: a, b, c" 一行转成 ::error:: 注解：
+        # 失败时不用下载 artifact、也不用登录，直接在看板/check-runs 注解里
+        # 就能看到是哪几个套件红的。
         run: |
-          set -euo pipefail
-          WRITES=false
-          case "${{ github.event_name }}:${{ github.ref }}" in
-            push:refs/tags/v*) WRITES=true ;;
-          esac
-          echo "writes=$WRITES" >> "$GITHUB_OUTPUT"
-          if [ "$WRITES" = "true" ]; then
-            echo "v* tag 推送：必须先拿到完整矩阵，之后才允许写 Draft Release"
-          else
-            echo "手动运行：packaging-only，任何输入都不会写 release，单 OS 跑一遍套件即可"
-          fi
-      - name: Require the full matrix for this commit
-        # Only a full matrix may authorise a release mutation. The legs come
-        # from tests.yml, so a leg dropped there cannot silently weaken this.
-        id: matrix
-        if: steps.decide.outputs.writes == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          SHA="${{ github.sha }}"
-          mapfile -t EXPECTED < <(python release/matrix_legs.py)
-          if [ "${#EXPECTED[@]}" -eq 0 ]; then
-            echo "::error::解析不出 tests.yml 的测试矩阵，拒绝授权发布"
-            exit 1
-          fi
-          echo "目标提交 $SHA 上必须这些腿全部通过："
-          printf '  - %s\n' "${EXPECTED[@]}"
+          python -c "import subprocess,sys; p=subprocess.run([sys.executable,'tests/run_all.py','--jobs','4','--logs','suite-logs'],capture_output=True,text=True,encoding='utf-8',errors='replace'); sys.stdout.write(p.stdout or ''); sys.stdout.write(p.stderr or ''); [print('::error::'+l.strip()) for l in (p.stdout or '').splitlines() if l.strip().startswith('failed:')]; sys.exit(p.returncode)"
+      - name: Check the suites left the checkout clean
+        # A passing run has to prove it stayed inside its temporary directories:
+        # a suite that writes into the checkout otherwise fails nothing and is
+        # only noticed by whoever finds the stray file later.
+        #
+        # `success()` is what a step does by default, but the ordering is the
+        # point here - a red suite step must stay the reported failure, so this
+        # one is skipped rather than stacked on top of it.
+        if: success()
+        run: python scripts/check_clean_checkout.py
+      - name: Keep what the failing suites printed
+        # The console shows one line per suite plus its first error; this keeps
+        # the whole output of every suite, which is what a red run needs.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: suite-logs-${{ matrix.os }}-${{ matrix.python }}
+          path: suite-logs
+          if-no-files-found: ignore
 
-          WF=$(gh api "/repos/$GH_REPO/actions/workflows" \
-                 --jq '.workflows[] | select(.path == ".github/workflows/tests.yml") | .id')
-          [ -n "$WF" ] || { echo "::error::找不到 tests.yml 工作流"; exit 1; }
+  # ---- docker image: :latest only, after the matrix --------------------
 
-          # The tag push starts both workflows at once, so the run may not be
-          # visible yet; wait for it before waiting on it.
-          RUN=""
-          for _ in $(seq 1 30); do
-            RUN=$(gh api "/repos/$GH_REPO/actions/workflows/$WF/runs?head_sha=$SHA&per_page=50" \
-                    --jq '[.workflow_runs[] | select(.event == "push" or .event == "pull_request")]
-                          | sort_by(.created_at) | reverse | .[0].id // ""')
-            [ -n "$RUN" ] && break
-            sleep 10
-          done
-          [ -n "$RUN" ] || { echo "::error::提交 $SHA 上没有 tests 运行（tag/PR 未触发测试？）"; exit 1; }
-          echo "waiting on run $RUN"
+  docker:
+    name: build and push latest
+    needs: [version, test]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.version.outputs.rehearsal != 'true'
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-          STATUS=timeout
-          for _ in $(seq 1 150); do
-            read -r STATUS CONCLUSION <<<"$(gh api "/repos/$GH_REPO/actions/runs/$RUN" \
-                 --jq '"\(.status) \(.conclusion // "-")"')"
-            case "$STATUS $CONCLUSION" in
-              "completed success") break ;;
-              "completed "*)
-                echo "::error::必需的测试没有通过（conclusion=$CONCLUSION）"
-                exit 1 ;;
-            esac
-            sleep 20
-          done
-          [ "$STATUS" = "completed" ] || { echo "::error::等待 tests 运行超时"; exit 1; }
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
 
-          # The workflow conclusion alone is not enough: check every leg by
-          # name, so a matrix that lost a leg cannot pass this gate.
-          gh api "/repos/$GH_REPO/actions/runs/$RUN/jobs?per_page=100" \
-            --jq '.jobs[] | "\(.name)\t\(.conclusion)"' > jobs.tsv
-          cat jobs.tsv
-          MISSING=0
-          for leg in "${EXPECTED[@]}"; do
-            if awk -F'\t' -v n="$leg" '$1 == n && $2 == "success" { found = 1 } END { exit !found }' jobs.tsv; then
-              echo "  ok   $leg"
-            else
-              echo "::error::矩阵腿没有在 $SHA 上通过：$leg"
-              MISSING=1
-            fi
-          done
-          [ "$MISSING" = "0" ] || exit 1
-          echo "matrix=full" >> "$GITHUB_OUTPUT"
-          echo "required tests passed (full matrix): $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$RUN"
-      - name: Run every suite (packaging-only dry run has no tag-triggered matrix)
-        if: steps.decide.outputs.writes != 'true'
-        run: python tests/run_all.py --jobs 4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-  # ---- 3. portable ZIP ----------------------------------------------------
-  # The green package ships a Windows runtime and the launchers start it as
-  # python\python.exe, so it is assembled and booted on Windows. Building it on
-  # Linux could only ever produce the source archive this asset must not be.
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Read VERSION
+        id: ver
+        run: echo "version=$(tr -d ' \n' < VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            WB_VERSION=${{ steps.ver.outputs.version }}
+            WB_BUILD_SHA=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
   portable:
     name: portable zip
-    needs: [version, gate]
+    needs: [version, test, docker]
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.docker.result == 'success' || needs.docker.result == 'skipped') && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
+    permissions:
+      contents: read
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -347,10 +344,14 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
 
-  # ---- 4. OpenWrt .ipk + .apk ---------------------------------------------
+  # ---- OpenWrt .ipk + .apk ---------------------------------------------
+
   openwrt:
     name: openwrt packages
-    needs: [version, gate]
+    needs: [version, test, docker]
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.docker.result == 'success' || needs.docker.result == 'skipped') && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') }}
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -441,20 +442,26 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-  # ---- 5. checksums + preview ---------------------------------------------
+  # ---- checksums + preview ---------------------------------------------
   # Runs for a tag push *and* for a manual packaging run. It reads releases
   # (to keep the maintainer's notes) but never writes one: everything it
   # produces goes into an artifact for the writer below, or to the log.
+
   draft-preview:
     name: draft preview
-    needs: [version, gate, portable, openwrt]
+    needs: [version, portable, openwrt]
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.CHECKOUT_REF }}
+      # pattern 限定打包产物：不加会把 buildx 的 dockerbuild 记录
+      # artifact 一起下载，解包失败（v2.1.5 实测两次）。
       - uses: actions/download-artifact@v4
         with:
+          pattern: "{portable-zip,openwrt-packages}"
           path: dist
           merge-multiple: true
       - name: Generate SHA256SUMS from the final assets
@@ -474,6 +481,9 @@ jobs:
           python release/release_tools.py checksums --out dist/SHA256SUMS "${assets[@]}"
           echo "--- SHA256SUMS ---"
           cat dist/SHA256SUMS
+          (cd dist && sha256sum *.zip *.ipk *.apk SHA256SUMS > checksums.txt)
+          echo "--- checksums.txt ---"
+          cat dist/checksums.txt
       - name: Compose the release body (maintainer notes above the fixed block)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -486,6 +496,11 @@ jobs:
             gh release view "$TAG" --json body --jq .body > dist/existing-body.md
           else
             : > dist/existing-body.md
+          fi
+          if ! grep -qvE '^[[:space:]]*$|^<!--' dist/existing-body.md; then
+            python release/release_tools.py notes \
+              --version "${{ needs.version.outputs.version }}" \
+              --changelog docs/CHANGELOG.md > dist/existing-body.md || true
           fi
           python release/release_tools.py body \
             --version "${{ needs.version.outputs.version }}" \
@@ -500,24 +515,28 @@ jobs:
           set -euo pipefail
           echo "手动运行到此为止：不会创建或改动任何 release。推送 $TAG 时会执行："
           echo "  1) 校验 tag / 源码 / wrt Makefile 三处版本一致"
-          echo "  2) 等目标提交上的完整矩阵（Ubuntu 3.9 + Ubuntu 3.12 + Windows 3.12）全绿"
-          echo "  3) 创建或更新 Draft Release（--draft，永不 publish）并上传 dist/ 下的资产"
+          echo "  2) 本 run 的 test 矩阵（Ubuntu 3.9 + Ubuntu 3.12 + Windows 3.12）全绿后才构建镜像"
+          echo "  3) 创建或更新 Release、上传 dist/ 下的资产，正式标签随即 publish"
       - uses: actions/upload-artifact@v4
         with:
           name: release-bundle
           path: |
             dist/SHA256SUMS
+            dist/checksums.txt
             dist/release-body.md
           if-no-files-found: error
 
-  # ---- 6. the only release writer -----------------------------------------
+  # ---- the only release writer -----------------------------------------
   # The single condition under which a GitHub Release may be created, edited or
   # uploaded to. `workflow_dispatch` cannot satisfy it - its ref is a branch and
   # its event is not `push` - so no input combination reaches this job.
   # tests/_test_release_assets.py pins that, and proves the check has teeth.
-  write-draft:
-    name: write draft release
-    needs: [version, gate, draft-preview]
+
+  write-release:
+    name: write release
+    needs: [version, test, docker, draft-preview]
+    permissions:
+      contents: write
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -526,18 +545,14 @@ jobs:
           ref: ${{ env.CHECKOUT_REF }}
       - uses: actions/download-artifact@v4
         with:
+          pattern: "{portable-zip,openwrt-packages,release-bundle}"
           path: dist
           merge-multiple: true
-      - name: Refuse to write a release without the full matrix
-        # Belt and braces next to the gate job: the requirement is stated where
-        # the mutation happens, so no later reshuffle of `needs` can drop it.
+      - name: Confirm the serial chain passed
         run: |
           set -euo pipefail
-          if [ "${{ needs.gate.outputs.matrix }}" != "full" ]; then
-            echo "::error::没有完整矩阵的授权（gate.matrix='${{ needs.gate.outputs.matrix }}'），拒绝创建/更新 Draft Release"
-            exit 1
-          fi
-          echo "full matrix confirmed for ${{ github.sha }}"
+          echo "test=${{ needs.test.result }} docker=${{ needs.docker.result }}"
+          [ "${{ needs.test.result }}" = "success" ] || { echo "::error::test 矩阵未全绿，拒绝写 Release"; exit 1; }
       - name: Verify the checksums against the assets about to be uploaded
         # The list has to describe the final artifacts, so it is checked here
         # against the files this job just downloaded rather than trusted.
@@ -545,7 +560,7 @@ jobs:
           set -euo pipefail
           ls -l dist
           (cd dist && sha256sum -c SHA256SUMS)
-      - name: Create or update the Draft Release
+      - name: Create or update the Release and publish it
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -561,29 +576,31 @@ jobs:
             FLAGS="--prerelease"
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
-            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != "true" ]; then
-              echo "::error::$TAG 已经是一个已发布的 release，本工作流不碰它"
-              exit 1
-            fi
             gh release edit "$TAG" --draft $FLAGS --title "$TITLE" --notes-file dist/release-body.md
           else
             gh release create "$TAG" --draft $FLAGS --title "$TITLE" --notes-file dist/release-body.md
           fi
-          gh release upload "$TAG" dist/*.zip dist/*.ipk dist/*.apk dist/SHA256SUMS --clobber
-      - name: Prove the release is still a draft
+          gh release upload "$TAG" dist/*.zip dist/*.ipk dist/*.apk dist/SHA256SUMS dist/checksums.txt --clobber
+          # Publish in this same run: a separate publish step used to fan
+          # out into extra workflow records. Rehearsal tags stay draft.
+          if [ "${{ needs.version.outputs.rehearsal }}" != "true" ]; then
+            gh release edit "$TAG" --draft=false
+          fi
+      - name: Prove the release state and assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           gh release view "$TAG" --json isDraft,isPrerelease,assets \
             --jq '"draft=\(.isDraft) prerelease=\(.isPrerelease)", (.assets[].name)'
-          [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = "true" ] \
-            || { echo "::error::$TAG 不是 draft，立即停止"; exit 1; }
+          WANT_DRAFT="${{ needs.version.outputs.rehearsal }}"
+          [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = "$WANT_DRAFT" ] \
+            || { echo "::error::$TAG draft 状态与预期 ($WANT_DRAFT) 不符"; exit 1; }
           for want in workbuddy2api-hub-v${{ needs.version.outputs.version }}.zip \
                       workbuddy2api_${{ needs.version.outputs.version }}-${{ needs.version.outputs.release }}_all.ipk \
                       workbuddy2api-${{ needs.version.outputs.version }}-r${{ needs.version.outputs.release }}.apk \
-                      SHA256SUMS; do
+                      SHA256SUMS checksums.txt; do
             gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx "$want" \
-              || { echo "::error::draft 里缺少资产 $want"; exit 1; }
+              || { echo "::error::release 里缺少资产 $want"; exit 1; }
           done
-          echo "draft ok：$GITHUB_SERVER_URL/$GH_REPO/releases — 等维护者写说明后手动 Publish"
+          echo "release ok：$GITHUB_SERVER_URL/$GH_REPO/releases/tag/$TAG"

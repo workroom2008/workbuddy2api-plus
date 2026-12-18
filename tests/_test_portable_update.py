@@ -52,6 +52,8 @@ def new_files(version):
         "wb_proxy.py": proxy_source(version),
         "dashboard.html": "<html>%s</html>" % version,
         "wb_update_apply.py": "# helper %s\n" % version,
+        "VERSION": version + "\n",
+        "wb_version.py": 'FALLBACK_VERSION = "%s"\n' % version,
     }
 
 
@@ -250,10 +252,13 @@ class ProfileTests(unittest.TestCase):
         "wb_proxy.py": proxy_source("2.0.0"),
         "wb_update_apply.py": "# helper 2.0.0\n",
         "dashboard.html": "<html>2.0.0</html>",
+        "VERSION": "2.0.0\n",
+        "wb_version.py": 'FALLBACK_VERSION = "2.0.0"\n',
         "start-wb-proxy.bat": "@echo off\r\n",
         "pricing/pricing.json": '{"generated_at": "2.0.0"}',
     }
-    APP = ["wb_proxy.py", "wb_update_apply.py", "dashboard.html"]
+    APP = ["wb_proxy.py", "wb_update_apply.py", "dashboard.html",
+           "VERSION", "wb_version.py"]
 
     def _manifest(self):
         return {"version": "2.0.0", "root": "wb-proxy",
@@ -378,6 +383,7 @@ class RequestTests(unittest.TestCase):
             self.assertTrue(R.install_enabled())
             self.assertEqual(R.status(), {
                 "install_enabled": True,
+                "install_method": "portable",
                 "installation": {"state": "idle", "version": "",
                                  "message": ""},
             })

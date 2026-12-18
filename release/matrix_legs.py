@@ -1,15 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""The test-matrix legs a release has to wait for (issue #28).
+"""The test-matrix legs the pipeline runs (issue #28).
 
-A release may only be written when the *whole* existing matrix passed on the
-target commit - Ubuntu 3.9, Ubuntu 3.12 and Windows 3.12 today. Trusting the
-tests workflow's overall conclusion is not enough: it stays green if a leg is
-dropped from the matrix, and that would quietly weaken the release gate.
-
-So the legs are read from `.github/workflows/tests.yml` itself and printed one
-job name per line, in the form the Actions API reports them
-(`<os> / python <version>`). Adding a leg there widens the gate automatically.
+The matrix lives in the single pipeline workflow now; this reads its legs
+back out of `.github/workflows/pipeline.yml` and prints one job name per
+line (`<os> / python <version>`), so a test can pin that no leg quietly
+disappears from the matrix a release depends on.
 
     python release/matrix_legs.py
 
@@ -24,9 +20,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-TESTS_YML = os.path.join(ROOT, ".github", "workflows", "tests.yml")
+TESTS_YML = os.path.join(ROOT, ".github", "workflows", "pipeline.yml")
 
-# tests.yml names each job `${{ matrix.os }} / python ${{ matrix.python }}`.
+# pipeline.yml names each job `${{ matrix.os }} / python ${{ matrix.python }}`.
 JOB_NAME = "%s / python %s"
 
 
@@ -91,7 +87,7 @@ def legs(text=None):
 def main():
     names = legs()
     if not names:
-        print("无法从 .github/workflows/tests.yml 解析出测试矩阵——"
+        print("无法从 .github/workflows/pipeline.yml 解析出测试矩阵——"
               "发布门禁必须能点名每一条腿，拒绝继续", file=sys.stderr)
         return 1
     for name in names:

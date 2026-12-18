@@ -60,6 +60,7 @@ try:
 except ValueError:
     MAX_CONCURRENT_CHAT = CHAT_SLOTS_FLOOR
 CHAT_SLOT_WAIT_SECONDS = float(os.environ.get("WB_CHAT_SLOT_WAIT", 30))
+import signal
 import socket
 import sys
 import threading
@@ -24421,7 +24422,8 @@ class Handler(BaseHTTPRequestHandler):
             queued = wb_update_request.request_install(
                 status["latest_tag"], status["current_version"],
                 port=self.server.server_port, lan=lan,
-                repo=wb_updates.configured_repository())
+                repo=wb_updates.configured_repository(),
+                accounts_dir=ACCOUNTS_DIR)
         except wb_update_request.UpdateRequestError as exc:
             return self._json(409, {"ok": False, "msg": str(exc)})
         queued["ok"] = True
@@ -26609,8 +26611,9 @@ def _bootstrap_runtime(args):
     # release is and reports it. With the daily switch off (the default) it
     # sends nothing. Auto-install is a second, separate opt-in: only when
     # the operator turned it on AND an install executor is configured does
-    # discovery queue an install (after backing up settings.json); Docker
-    # deployments use the Watchtower label route instead (README).
+    # discovery queue an install (after backing up settings.json). Docker
+    # deployments take the same path: in-place update downloads the
+    # release, overwrites the app layer and self-restarts (wb_update_docker).
     def _auto_install(status):
         if not wb_settings.update_auto_install_enabled(ACCOUNTS_DIR):
             return
@@ -26635,10 +26638,15 @@ def _bootstrap_runtime(args):
                           tag="update")
             return
         lan = args.host not in ("127.0.0.1", "::1", "localhost")
-        queued = wb_update_request.request_install(
-            status["latest_tag"], status["current_version"],
-            port=args.port, lan=lan,
-            repo=wb_updates.configured_repository())
+        try:
+            queued = wb_update_request.request_install(
+                status["latest_tag"], status["current_version"],
+                port=args.port, lan=lan,
+                repo=wb_updates.configured_repository(),
+                accounts_dir=ACCOUNTS_DIR)
+        except wb_update_request.UpdateRequestError as exc:
+            add_log_entry("[更新] 自动安装未触发：%s" % exc, tag="update")
+            return None
         add_log_entry("[更新] 已自动排队安装 %s" % status["latest_tag"],
                       tag="update")
         return queued
@@ -26768,6 +26776,39 @@ class GatewayServer(ThreadingHTTPServer):
     """
     request_queue_size = 128
 
+def _install_self_restart_handler(server):
+    """SIGUSR1 = 原地自重启：execv 自己（PID 不变），新代码生效。
+
+    Docker 容器内原地更新的重启通道：网关是容器 PID 1，退出会停
+    容器；execv 保住 PID 1。信号只置位并关 server，exec 在
+    serve_forever 返回后的主线程做，避免在信号上下文里干活。
+    非 POSIX（Windows）无 SIGUSR1，静默跳过。
+    """
+    if not hasattr(signal, "SIGUSR1"):
+        return {"restart": False}
+    state = {"restart": False}
+
+    def _handler(signum, frame):
+        state["restart"] = True
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    try:
+        signal.signal(signal.SIGUSR1, _handler)
+    except (ValueError, OSError):
+        pass
+    return state
+
+
+def _exec_self():
+    """以相同参数 execv 自己；-m 启动与脚本启动两种形态都还原。"""
+    argv0 = sys.argv[0] if sys.argv else ""
+    if argv0.endswith("wb_proxy.py"):
+        cmd = [sys.executable, os.path.abspath(argv0)] + sys.argv[1:]
+    else:
+        cmd = [sys.executable, "-m", "wb_proxy"] + sys.argv[1:]
+    os.execv(sys.executable, cmd)
+
+
 def _serve_forever(args):
     try:
         server = GatewayServer((args.host, args.port), Handler)
@@ -26801,6 +26842,7 @@ def _serve_forever(args):
     # Keep the handler referenced for the process lifetime: SetConsoleCtrlHandler
     # stores a raw pointer, so a collected callback would crash on close.
     _ctrl_handler = install_console_close_handler()
+    restart_state = _install_self_restart_handler(server)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -26810,6 +26852,9 @@ def _serve_forever(args):
             server.server_close()
         except Exception:
             pass
+    if restart_state.get("restart"):
+        log("self-restarting (in-place update)")
+        _exec_self()
 
 if __name__ == "__main__":
     # pythonw (GUI subsystem) starts with sys.stdout/sys.stderr == None; any

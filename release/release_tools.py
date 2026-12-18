@@ -8,7 +8,8 @@ third-party action to produce the assets:
     files                      print the managed portable file list
     portable                   build the portable ZIP (+ release-manifest.json)
     checksums                  write SHA256SUMS over the final assets
-    body                       compose the Draft Release body (fixed block)
+    body                       compose the Release body (fixed block)
+    notes                      print the CHANGELOG section for a version
 
 The portable ZIP is built from ``release/portable.txt`` rather than from a
 repository-wide glob: that list is also the contract #29's updater consumes
@@ -34,6 +35,12 @@ ROOT = os.path.dirname(HERE)
 
 MANIFEST = os.path.join(HERE, "portable.txt")
 MANIFEST_NAME = "release-manifest.json"
+# 更新包声明的最低镜像版本：Docker 容器内原地更新前拿镜像自带版本
+# （WB_IMAGE_VERSION）比对，低于它拦截安装并提示拉新镜像。只在依赖 /
+# 运行时变化、旧镜像跑不了新代码时才上调；普通代码更新不要动它，
+# 否则等于强迫所有 Docker 用户每次拉镜像，原地更新就失去意义。
+# 2.1.5 是原地更新机制本身的引入版，故以它为起点。
+MIN_IMAGE_VERSION = "2.1.5"
 MARKER = "<!-- release-download-block -->"
 SCHEMA = 1
 
@@ -147,6 +154,7 @@ def build_portable(version, tag, out_path, source=ROOT, runtime_dir=None,
         # actually runs. Writing the rest into such a root creates files the
         # image never had, and `pricing/pricing.json` in particular would shadow
         # wb_pricing.py's inlined snapshot for good.
+        "min_image_version": MIN_IMAGE_VERSION,
         "profiles": {"app": [p for p in files
                               if (p.startswith("wb_") and p.endswith(".py"))
                               or p in ("dashboard.html", "VERSION")]},
@@ -236,6 +244,30 @@ def compose_body(existing, block):
     return above + "\n\n" + MARKER + "\n" + block
 
 
+def changelog_notes(text, version):
+    """The `## vX.Y.Z` section of docs/CHANGELOG.md, heading included.
+
+    The pipeline publishes in the same run it builds, so the release notes
+    cannot wait for a maintainer to type them into a draft: they are the
+    changelog section the version bump already wrote. Returns "" when the
+    section is absent, so the caller falls back to the placeholder.
+    """
+    lines = (text or "").splitlines()
+    start = None
+    for i, line in enumerate(lines):
+        if line.strip() == "## v%s" % version:
+            start = i
+            break
+    if start is None:
+        return ""
+    end = len(lines)
+    for i in range(start + 1, len(lines)):
+        if lines[i].startswith("## "):
+            end = i
+            break
+    return "\n".join(lines[start:end]).strip() + "\n"
+
+
 def asset_names(version, release):
     return (
         "workbuddy2api-hub-v%s.zip" % version,
@@ -281,11 +313,15 @@ def main(argv=None):
     c.add_argument("--out", required=True)
     c.add_argument("assets", nargs="+")
 
-    b = sub.add_parser("body", help="compose the Draft Release body")
+    b = sub.add_parser("body", help="compose the Release body")
     b.add_argument("--version", required=True)
     b.add_argument("--release", default="1")
     b.add_argument("--existing", default=None, help="file with the current body ('-' for stdin)")
     b.add_argument("--out", required=True)
+
+    n = sub.add_parser("notes", help="print the CHANGELOG section for a version")
+    n.add_argument("--version", required=True)
+    n.add_argument("--changelog", required=True)
 
     args = ap.parse_args(argv)
 
@@ -320,6 +356,14 @@ def main(argv=None):
         with open(args.out, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
         print("body    : %s（%d 字节）" % (args.out, len(text.encode("utf-8"))))
+        return 0
+
+    if args.cmd == "notes":
+        with open(args.changelog, encoding="utf-8") as fh:
+            notes = changelog_notes(fh.read(), args.version)
+        if not notes:
+            return 1
+        sys.stdout.write(notes)
         return 0
 
     ap.print_help()

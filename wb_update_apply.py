@@ -9,6 +9,7 @@ instead of downloading anything. All progress goes to updates/status.json for
 the panel to poll.
 """
 import argparse
+import os
 import sys
 
 from wb_update_portable import (keep_backups_setting, run_rollback, run_update)
@@ -30,16 +31,25 @@ def main(argv=None):
     # requests pass; an explicit number is for an operator running this helper
     # by hand.
     parser.add_argument("--keep-backups", type=int, default=-1)
+    # "docker" = container in-place update (app file list, SIGUSR1
+    # self-restart); empty = portable package (stop + start script).
+    parser.add_argument("--profile", default="")
+    parser.add_argument("--image-version", default="")
     args = parser.parse_args(argv)
     keep = args.keep_backups
     if keep < 0:
         keep = keep_backups_setting(args.root)
     if args.action == "rollback":
         return run_rollback(args.root, args.package_root, args.version,
-                            args.port, args.pid, keep_backups=keep)
+                            args.port, args.pid, keep_backups=keep,
+                            profile=args.profile or None)
+    # Download proxy travels by environment, never argv (may carry creds).
     return run_update(args.root, args.package_root, args.tag or "v" + args.version,
                       args.version, args.port, str(args.lan).strip() == "1",
-                      args.pid, args.repo, keep_backups=keep)
+                      args.pid, args.repo, keep_backups=keep,
+                      profile=args.profile or None,
+                      proxy=os.environ.get("WB_UPDATE_PROXY") or "",
+                      image_version=args.image_version)
 
 
 if __name__ == "__main__":

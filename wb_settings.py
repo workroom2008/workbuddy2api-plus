@@ -3128,8 +3128,8 @@ def update_auto_install_enabled(accounts_dir):
     """Whether a discovered newer release is queued for install automatically.
 
     Off unless explicitly turned on. Only meaningful together with the daily
-    check (discovery) and a configured install executor; Docker deployments
-    use the Watchtower label route instead (see README 版本与自动更新).
+    check (discovery) and a configured install channel: systemd/external/
+    portable executor, or Docker in-place update (wb_update_docker).
     """
     return load(accounts_dir).get(UPDATE_AUTO_INSTALL_KEY) is True
 

@@ -1,3 +1,19 @@
+## v2.1.5
+
+- **Docker 面板一键更新（容器内原地更新）**：下载 Release 包
+  （更新检查同一代理槽）→ SHA256 + VERSION 校验 → 备份 → 覆盖
+  应用层 → SIGUSR1 自重启 → 探活，失败自动回滚；自动安装对
+  Docker 生效；不挂 `docker.sock`。边界：容器重建回镜像版本，
+  面板再检测可一键补（自动安装自动补）；manifest
+  `min_image_version` 拦截依赖变化版本并提示拉新镜像。
+  `VERSION` 文件改为当前版本事实源（镜像版本记
+  `WB_IMAGE_VERSION`）。
+- **流水线合并**：tests / 镜像构建 / Release 合成一条
+  `pipeline.yml`，一次发版 Actions 只出现一条记录（测试 → 构建
+  只推 `latest` → 发 Release 串行 job，`checksums.txt` 同 run
+  生成并 publish）；分支 push 不再触发，PR 仍跑测试矩阵。
+- 全量测试：**279 个套件：212 个 Python + 67 个 JS**。
+
 ## v2.1.4
 
 - **已删除 API Key 区块移除，删就是删**：设置页不再展示已删除 Key

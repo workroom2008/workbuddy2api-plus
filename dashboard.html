@@ -8804,6 +8804,7 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
         </table>
         <div id="setUpdateError" style="font-size:12px;color:var(--warn);margin-top:8px"></div>
         <div id="setUpdateInstallHint" style="font-size:12px;color:var(--dim);margin-top:8px" aria-live="polite"></div>
+        <div id="setUpdateDockerBoundary" style="display:none;font-size:12px;color:var(--warn);margin-top:8px;line-height:1.5"></div>
         <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin-top:14px">
           <input id="setUpdateCheckEnabled" type="checkbox" style="width:16px;height:16px">
           每天自动检查更新
@@ -8816,7 +8817,7 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
           发现新版自动安装
         </label>
         <div style="font-size:12px;color:var(--dim);margin-top:4px">
-          默认关闭。开启后，自动检查发现新版会先备份配置（accounts/backups/），再排队安装并短暂重启网关。仅对已配置安装执行器的部署生效（systemd / 外部执行器 / 便携版）；Docker 部署请用 compose 的 Watchtower 自动更新（--profile autoupdate，见 README）。
+          默认关闭。开启后，自动检查发现新版会先备份配置（accounts/backups/），再排队安装并短暂重启网关。对已配置安装通道的部署生效：systemd / 外部执行器 / 便携版，以及 Docker 部署（容器内原地更新：下载 Release 包校验后覆盖代码并自重启，不用拉镜像；容器重建会回到镜像版本，届时自动补上）。
         </div>
         <div style="margin-top:10px">
           <button onclick="saveUpdateCheckEnabled(this)">保存</button>
@@ -17965,7 +17966,9 @@ function applyUpdateStatus(data){
   const installStatus = document.getElementById('setUpdateInstallStatus');
   if(installStatus){
     const label = installLabels[installState] || '更新状态暂时无法读取';
-    installStatus.textContent = label;
+    const detail = String(installation.message || '');
+    installStatus.textContent = detail && installState !== 'idle'
+      ? (label + '：' + detail) : label;
   }
   if(err && !failure && (installState === 'failed' || installState === 'rolled_back')){
     const prefix = installState === 'rolled_back' ? '更新已回滚：' : '更新失败：';
@@ -17978,13 +17981,23 @@ function applyUpdateStatus(data){
       && !!data.latest_tag && !!data.release_url && !data.checking && !busy
       && installState !== 'unavailable';
     install.disabled = !canInstall;
+    const dockerInfo = data.docker || {};
+    const boundary = document.getElementById('setUpdateDockerBoundary');
+    if(boundary){
+      boundary.textContent = dockerInfo.docker ? (dockerInfo.boundary || '') : '';
+      boundary.style.display = dockerInfo.docker ? '' : 'none';
+    }
     install.title = !data.install_enabled ? '更新服务未安装'
       : busy ? '已有更新任务正在运行'
       : data.checking ? '正在检查更新，请稍候'
       : !data.update_available ? '当前没有可安装的新版本'
       : (!data.latest_tag || !data.release_url) ? '请先点击立即检查更新' : '';
     const hint = document.getElementById('setUpdateInstallHint');
-    if(hint) hint.textContent = canInstall ? '发现新版本，点击“安装更新”开始安装。' : install.title;
+    if(hint) hint.textContent = canInstall
+      ? (data.install_method === 'docker-inplace'
+          ? '发现新版本，点击“安装更新”将在容器内下载校验后覆盖代码并自重启（不用手动拉镜像）。'
+          : '发现新版本，点击“安装更新”开始安装。')
+      : install.title;
   }
 }
 
@@ -18043,11 +18056,13 @@ async function installUpdateNow(btn){
       return;
     }
     if(btn) btn.disabled = true;
-    if(!confirm('安装更新会短暂重启网关。账号与用量数据会保留。继续吗？')) return;
+    if(!confirm(current.install_method === 'docker-inplace'
+      ? '将在容器内下载新版、校验后覆盖代码并自重启，网关会短暂重启。账号与用量数据会保留；容器重建会回到镜像版本。继续吗？'
+      : '安装更新会短暂重启网关。账号与用量数据会保留。继续吗？')) return;
     const accepted = await postJSON('/updates/install', {});
     if(accepted && accepted.ok === false) throw new Error(accepted.msg || '提交更新任务失败');
     toast('已开始安装更新', 'ok');
-    await pollUpdateInstall();
+    await pollUpdateInstall(current.current_version);
   } catch(e) {
     toast('安装更新失败: ' + e.message, 'bad');
     loadUpdateStatus();
@@ -18057,13 +18072,19 @@ async function installUpdateNow(btn){
   }
 }
 
-async function pollUpdateInstall(){
+async function pollUpdateInstall(beforeVersion){
   for(let i = 0; i < 120; i++){
     await new Promise(resolve => setTimeout(resolve, 2000));
     try {
       const data = await getJSON('/updates');
       applyUpdateStatus(data);
       const state = String((data.installation || {}).state || '');
+      if(beforeVersion && data.current_version
+          && data.current_version !== beforeVersion){
+        toast('更新已完成（v' + data.current_version + '），正在刷新页面', 'ok');
+        setTimeout(() => window.location.reload(), 1200);
+        return;
+      }
       if(state === 'succeeded'){
         toast('更新已完成，正在刷新页面', 'ok');
         setTimeout(() => window.location.reload(), 1200);

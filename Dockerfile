@@ -2,7 +2,9 @@
 FROM python:3.11-alpine
 
 # 版本注入：CI 传 WB_VERSION（VERSION 文件内容）与 WB_BUILD_SHA（提交
-# 哈希）；本地 docker build 不传时回退读镜像内 VERSION 文件，SHA 为空。
+# 哈希），以 WB_IMAGE_VERSION 记镜像自带版本（更新包最低镜像版本比对
+# 用）；当前运行版本读镜像内 VERSION 文件，容器内原地更新覆盖它即可。
+# 本地 docker build 不传时 WB_IMAGE_VERSION 为空，SHA 为空。
 ARG WB_VERSION=""
 ARG WB_BUILD_SHA=""
 LABEL org.opencontainers.image.title="workbuddy2api-plus" \
@@ -11,7 +13,7 @@ LABEL org.opencontainers.image.title="workbuddy2api-plus" \
       org.opencontainers.image.source="https://github.com/workroom2008/workbuddy2api-plus"
 
 # Set environment
-ENV PYTHONUNBUFFERED=1     HOST=0.0.0.0     PORT=8788     API_KEY=     TZ=Asia/Shanghai     WB_VERSION=${WB_VERSION}     WB_BUILD_SHA=${WB_BUILD_SHA}
+ENV PYTHONUNBUFFERED=1     HOST=0.0.0.0     PORT=8788     API_KEY=     TZ=Asia/Shanghai     WB_IMAGE_VERSION=${WB_VERSION}     WB_BUILD_SHA=${WB_BUILD_SHA}
 
 WORKDIR /app
 

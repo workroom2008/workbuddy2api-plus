@@ -142,9 +142,16 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def download(url, dest, timeout=60):
+def download(url, dest, timeout=60, proxy=""):
+    """下载更新包；proxy 非空时走面板「更新检查出口」同一代理槽。"""
     req = urllib.request.Request(url, headers={"User-Agent": "wb-proxy-updater"})
-    with urllib.request.urlopen(req, timeout=timeout) as src:
+    if str(proxy or "").strip():
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler(
+            {"http": proxy, "https": proxy}))
+        src_ctx = opener.open(req, timeout=timeout)
+    else:
+        src_ctx = urllib.request.urlopen(req, timeout=timeout)
+    with src_ctx as src:
         with open(dest, "wb") as out:
             shutil.copyfileobj(src, out)
     return dest
@@ -220,12 +227,26 @@ def validate_stage(stage, version, root_name):
     for rel in manifest["files"]:
         if not os.path.isfile(os.path.join(stage, root_name, *rel.split("/"))):
             raise UpdateError("更新包缺少 %s" % rel)
-    proxy = os.path.join(stage, root_name, "wb_proxy.py")
-    with open(proxy, encoding="utf-8") as fh:
-        text = fh.read()
-    match = re.search(r'server_version\s*=\s*"wb-proxy/([^"]+)"', text)
+    # 包结构与 VERSION 一致性：VERSION 文件与 wb_version 回退字面量
+    # 都必须等于目标版本（server_version 运行时由 VERSION 派生，
+    # 不能再拿字面量比）。
+    version_file = os.path.join(stage, root_name, "VERSION")
+    try:
+        with open(version_file, encoding="utf-8") as fh:
+            packaged = fh.read().strip().lstrip("v")
+    except OSError:
+        packaged = ""
+    if packaged != version:
+        raise UpdateError("更新包里的 VERSION 与目标版本不一致")
+    version_py = os.path.join(stage, root_name, "wb_version.py")
+    try:
+        with open(version_py, encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError:
+        text = ""
+    match = re.search(r'FALLBACK_VERSION\s*=\s*"([^"]+)"', text)
     if not match or match.group(1) != version:
-        raise UpdateError("更新包里的 wb_proxy.py 版本不一致")
+        raise UpdateError("更新包里的 wb_version.py 版本不一致")
     if not os.path.isfile(os.path.join(stage, root_name, HELPER_NAME)):
         raise UpdateError("更新包缺少 %s" % HELPER_NAME)
     return manifest
@@ -256,6 +277,25 @@ def profile_files(manifest, profile=None):
     if "wb_proxy.py" not in selected or "dashboard.html" not in selected:
         raise UpdateError("部署档位 %s 缺少应用层文件" % profile)
     return selected
+
+
+def check_min_image_version(manifest, image_version):
+    """更新包声明最低镜像版本且当前镜像低于它时拦截（依赖变化的版本）。
+
+    image_version 为空（非镜像部署 / 本地构建未注入）不拦截：没有
+    依据判断，宁可放行也不能误伤。拦截消息必须给出出路：拉新镜像。
+    """
+    minimum = str(manifest.get("min_image_version") or "").strip().lstrip("v")
+    current = str(image_version or "").strip().lstrip("v")
+    if not minimum or not current:
+        return
+    min_tuple = _version_tuple("v" + minimum)
+    cur_tuple = _version_tuple("v" + current)
+    if min_tuple and cur_tuple and cur_tuple < min_tuple:
+        raise UpdateError(
+            "此版本需要镜像 v%s 或更高（当前镜像 v%s），容器内原地更新"
+            "无法升级依赖；请先 docker compose pull && docker compose "
+            "up -d 拉新镜像" % (minimum, current))
 
 
 def backup_current(root, package, files, version):
@@ -675,7 +715,16 @@ def _version_tuple(tag):
     return tuple(int(x) for x in match.groups()) if match else None
 
 
-def _spawn_helper(cmd, version, failure):
+def signal_restart(pid):
+    """请网关进程原地自重启（SIGUSR1，网关 execv 自己，PID 不变）。
+
+    Docker 部署专用：网关是容器 PID 1，停掉它容器就停、助手也跟着
+    死；execv 自重启保住 PID 1 与助手，助手还能探活与回滚。
+    """
+    os.kill(int(pid), signal.SIGUSR1)
+
+
+def _spawn_helper(cmd, version, failure, env_extra=None):
     """Start the detached helper; a failure is reported as a status, not a raise.
 
     Both request_* entry points need exactly this, and a helper that never
@@ -689,6 +738,8 @@ def _spawn_helper(cmd, version, failure):
                                    | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
     else:
         kwargs["start_new_session"] = True
+    if env_extra:
+        kwargs["env"] = dict(os.environ, **env_extra)
     try:
         subprocess.Popen(cmd, **kwargs)
     except Exception as exc:
@@ -696,9 +747,11 @@ def _spawn_helper(cmd, version, failure):
         raise UpdateError("%s: %s" % (failure, exc))
 
 
-def request_install(tag, current_version, port=8788, lan=False, repo=None):
-    if not available():
-        raise UpdateError("当前部署不支持便携版一键更新")
+def request_install(tag, current_version, port=8788, lan=False, repo=None,
+                    profile=None, proxy="", image_version="",
+                    available_fn=None):
+    if not (available_fn or available)():
+        raise UpdateError("当前部署不支持一键更新")
     target = _version_tuple(tag)
     current = _version_tuple("v" + str(current_version or "").strip().lstrip("v"))
     if target is None or current is None or target <= current:
@@ -714,15 +767,20 @@ def request_install(tag, current_version, port=8788, lan=False, repo=None):
            "--tag", tag, "--version", version,
            "--port", str(int(port)), "--lan", "1" if lan else "0",
            "--pid", str(os.getpid()), "--repo", repo or REPO_DEFAULT,
-           "--keep-backups", str(int(keep_backups_setting(app_root())))]
-    _spawn_helper(cmd, version, "无法启动更新助手")
+           "--keep-backups", str(int(keep_backups_setting(app_root()))),
+           "--profile", profile or "",
+           "--image-version", image_version or ""]
+    # 代理 URL 可能带凭据，只经环境传给助手，不进 argv（ps 可见）。
+    _spawn_helper(cmd, version, "无法启动更新助手",
+                  env_extra={"WB_UPDATE_PROXY": proxy or ""})
     return {"state": "queued", "version": version, "message": "更新任务已排队"}
 
 
-def request_rollback(version, current_version, port=8788, lan=False):
+def request_rollback(version, current_version, port=8788, lan=False,
+                     profile=None, available_fn=None):
     """Queue a restore from a retained backup for the detached helper."""
-    if not available():
-        raise UpdateError("当前部署不支持便携版一键回退")
+    if not (available_fn or available)():
+        raise UpdateError("当前部署不支持一键回退")
     target = _version_tuple("v" + str(version or "").strip().lstrip("v"))
     if target is None:
         raise UpdateError("回退目标版本无效")
@@ -742,20 +800,28 @@ def request_rollback(version, current_version, port=8788, lan=False):
            "--version", resolved,
            "--port", str(int(port)), "--lan", "1" if lan else "0",
            "--pid", str(os.getpid()),
-           "--keep-backups", str(int(keep_backups_setting(app_root())))]
+           "--keep-backups", str(int(keep_backups_setting(app_root()))),
+           "--profile", profile or ""]
     _spawn_helper(cmd, resolved, "无法启动回退助手")
     return {"state": "queued", "version": resolved, "message": "回退任务已排队"}
 
 
 def run_update(root, package, tag, version, port, lan, pid, repo,
                status_file=None, start_service_fn=_UNSET, keep_backups=1,
-               profile=None):
+               profile=None, proxy="", image_version="",
+               health_timeout=45):
     """Helper entry point: download, verify, apply, restart, roll back.
 
     `profile` selects a manifest sub-list (see profile_files). Portable
     packages leave it unset; an image / rootfs deployment passes "app" so the
     update only touches the layer that deployment actually runs (#573).
+
+    Docker in-place (profile="docker", app file list): files are applied while the gateway keeps running, then it
+    is asked to exec-restart itself (SIGUSR1, PID unchanged) instead of
+    being stopped and relaunched by a start script the image does not
+    carry. Rollback mirrors that: restore, signal again, probe health.
     """
+    docker_inplace = profile == "docker"
     if start_service_fn is _UNSET:
         start_service_fn = start_service
     state = {"applied": False, "stopped": False, "backup": None,
@@ -778,8 +844,8 @@ def run_update(root, package, tag, version, port, lan, pid, repo,
         zip_url, sha_url, zip_name = asset_urls(repo or REPO_DEFAULT, tag, version)
         zip_path = os.path.join(updates, zip_name)
         sha_path = os.path.join(updates, "SHA256SUMS")
-        download(zip_url, zip_path)
-        download(sha_url, sha_path)
+        download(zip_url, zip_path, proxy=proxy)
+        download(sha_url, sha_path, proxy=proxy)
 
         mark("verifying", "正在校验更新包")
         with open(sha_path, encoding="utf-8") as fh:
@@ -795,29 +861,40 @@ def run_update(root, package, tag, version, port, lan, pid, repo,
             raise UpdateError("更新包缺少 root")
         safe_extract(zip_path, stage, root_name)
         manifest = validate_stage(stage, version, root_name)
-        files = profile_files(manifest, profile)
+        if docker_inplace:
+            check_min_image_version(manifest, image_version)
+        files = profile_files(manifest, "app" if docker_inplace else profile)
 
         mark("backing_up", "正在备份程序文件")
         backup, saved, absent = backup_current(root, package,
                                                files, version)
         state.update({"backup": backup, "saved": saved, "absent": absent})
 
-        mark("stopping", "正在停止网关")
         visible = is_visible_process(pid)
-        stop_gateway(pid)
-        state["stopped"] = True
-        if not wait_port_free(port):
-            raise UpdateError("端口 %s 未在超时内释放" % port)
-
-        mark("applying", "正在安装程序")
-        apply_stage(stage, root, package, manifest, files)
-        state["applied"] = True
-
-        mark("restarting", "正在重启网关")
-        if start_service_fn is not None:
-            start_service_fn(root, port, lan, visible)
-        if not wait_health(port, expect_version=version):
-            raise UpdateError("新版本未在 45 秒内就绪")
+        if docker_inplace:
+            # 先覆盖、后自重启：网关内存里还是旧代码，文件换新不影响
+            # 正在跑的进程；execv 后新代码才生效。
+            mark("applying", "正在安装程序")
+            apply_stage(stage, root, package, manifest, files)
+            state["applied"] = True
+            mark("restarting", "正在重启网关")
+            signal_restart(pid)
+            state["stopped"] = True
+        else:
+            mark("stopping", "正在停止网关")
+            stop_gateway(pid)
+            state["stopped"] = True
+            if not wait_port_free(port):
+                raise UpdateError("端口 %s 未在超时内释放" % port)
+            mark("applying", "正在安装程序")
+            apply_stage(stage, root, package, manifest, files)
+            state["applied"] = True
+            mark("restarting", "正在重启网关")
+            if start_service_fn is not None:
+                start_service_fn(root, port, lan, visible)
+        if not wait_health(port, timeout=health_timeout,
+                           expect_version=version):
+            raise UpdateError("新版本未在 %d 秒内就绪" % health_timeout)
         mark("succeeded", "已更新到 %s" % version)
         cleanup_after_success(root, version, keep_backups)
         return 0
@@ -829,9 +906,11 @@ def run_update(root, package, tag, version, port, lan, pid, repo,
                 if state["backup"]:
                     restore_backup(state["backup"], root, package,
                                    state["saved"], state["absent"])
-                if start_service_fn is not None:
+                if docker_inplace:
+                    signal_restart(pid)
+                elif start_service_fn is not None:
                     start_service_fn(root, port, lan, visible)
-                wait_health(port)
+                wait_health(port, timeout=health_timeout)
             except Exception as exc2:
                 mark("failed", message + " / 回滚失败: " + str(exc2)[:120])
                 return 1
@@ -880,7 +959,8 @@ def _restore_snapshot(target, root, files, saved):
 
 
 def run_rollback(root, package, version, port, pid, status_file=None,
-                 start_service_fn=_UNSET, keep_backups=1):
+                 start_service_fn=_UNSET, keep_backups=1, profile=None,
+                 health_timeout=45):
     """Restore the app layer from `updates/backup-<version>` and restart.
 
     The backup is the one a previous successful update left behind, so this is
@@ -891,6 +971,7 @@ def run_rollback(root, package, version, port, pid, status_file=None,
     """
     if start_service_fn is _UNSET:
         start_service_fn = start_service
+    docker_inplace = profile == "docker"
     safety = os.path.join(backups_dir(root), SAFETY_DIR)
     state = {"stopped": False, "applied": False, "files": [], "saved": []}
     visible = False
@@ -913,21 +994,28 @@ def run_rollback(root, package, version, port, pid, status_file=None,
         except OSError as exc:
             raise UpdateError("无法备份当前版本: %s" % exc)
 
-        mark("stopping", "正在停止网关")
         visible = is_visible_process(pid)
-        stop_gateway(pid)
-        state["stopped"] = True
-        if not wait_port_free(port):
-            raise UpdateError("端口 %s 未在超时内释放" % port)
-
-        restore_backup(backup, root, package, saved, absent)
-        state["applied"] = True
-
-        mark("restarting", "正在重启网关")
-        if start_service_fn is not None:
-            start_service_fn(root, port, False, visible)
-        if not wait_health(port, expect_version=version):
-            raise UpdateError("回退后的 %s 未在 45 秒内就绪" % version)
+        if docker_inplace:
+            restore_backup(backup, root, package, saved, absent)
+            state["applied"] = True
+            mark("restarting", "正在重启网关")
+            signal_restart(pid)
+            state["stopped"] = True
+        else:
+            mark("stopping", "正在停止网关")
+            stop_gateway(pid)
+            state["stopped"] = True
+            if not wait_port_free(port):
+                raise UpdateError("端口 %s 未在超时内释放" % port)
+            restore_backup(backup, root, package, saved, absent)
+            state["applied"] = True
+            mark("restarting", "正在重启网关")
+            if start_service_fn is not None:
+                start_service_fn(root, port, False, visible)
+        if not wait_health(port, timeout=health_timeout,
+                           expect_version=version):
+            raise UpdateError("回退后的 %s 未在 %d 秒内就绪"
+                              % (version, health_timeout))
         mark("restored", "已回退到 %s" % version)
         cleanup_after_success(root, version, keep_backups)
         return 0
@@ -939,9 +1027,11 @@ def run_rollback(root, package, version, port, pid, status_file=None,
                 if state["files"]:
                     _restore_snapshot(safety, root, state["files"],
                                       state["saved"])
-                if start_service_fn is not None:
+                if docker_inplace:
+                    signal_restart(pid)
+                elif start_service_fn is not None:
                     start_service_fn(root, port, False, visible)
-                wait_health(port)
+                wait_health(port, timeout=health_timeout)
             except Exception as exc2:
                 mark("failed", message + " / 恢复原版本失败: " + str(exc2)[:120])
                 return 1

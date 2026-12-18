@@ -77,7 +77,9 @@ GitHub Actions 自动构建：
 
 ```bash
 docker compose up -d        # 使用仓库根目录的 docker-compose.yml
-docker compose pull && docker compose up -d   # 更新
+# 更新：面板设置「更新」点「安装更新」即可（容器内原地更新，
+# 不用手动拉镜像）；手动方式仍然可用：
+# docker compose pull && docker compose up -d
 ```
 
 仓库内 `docker-compose.yml` 用相对路径持久化（`./accounts`、`./usage`）。
@@ -363,8 +365,8 @@ curl http://<NAS地址>:8788/v1/models -H "Authorization: Bearer <API_KEY>"
 ### 版本号规则
 
 - 语义化版本 `vX.Y.Z`：不兼容变更升 X，新功能升 Y，修复升 Z。
-- 仓库根目录 `VERSION` 文件是**单一事实源**（当前 `2.1.4`）；发版先改它，
-  再打同名标签 `v2.1.4`，CI 校验标签、`VERSION`、OpenWrt `PKG_VERSION`
+- 仓库根目录 `VERSION` 文件是**单一事实源**（当前 `2.1.5`）；发版先改它，
+  再打同名标签 `v2.1.5`，CI 校验标签、`VERSION`、OpenWrt `PKG_VERSION`
   三者一致才出包。此前 `2.0.1` 是写死在代码里的内部版本号，`v2.1.0`
   是首个正式标签，保证旧部署的更新检查能看到新版。
 - 镜像标签只有一种：打 `vX.Y.Z` 标签时构建并推 `:latest`，不推版本 /
@@ -386,42 +388,47 @@ curl http://<NAS地址>:8788/v1/models -H "Authorization: Bearer <API_KEY>"
   醒目提醒，附更新说明链接；也可以随时点「立即检查更新」。
 - **发现新版自动安装**（默认关）：开启后，自动检查发现新版会先把
   `settings.json` 备份到 `accounts/backups/`，再排队安装并短暂重启
-  网关。仅对已配置安装执行器的部署生效（systemd 更新服务 / 外部
-  执行器 / Windows 便携版，安装与回退沿用既有机制：更新前保留旧版
-  程序文件备份，失败自动回滚，也可手动回退）。
+  网关。对已配置安装通道的部署生效：systemd 更新服务 / 外部
+  执行器 / Windows 便携版（安装与回退沿用既有机制：更新前保留旧版
+  程序文件备份，失败自动回滚，也可手动回退），以及 Docker 部署
+  （容器内原地更新，见下「Docker 一键更新」）。
 - 两个开关互相独立：只开检查不开自动安装，就是「提醒但不自动装」。
 
-### Docker 自动更新（Watchtower，默认关）
+### Docker 一键更新（容器内原地更新）
 
-Docker 部署选 Watchtower 而不是面板内一键重建，理由：面板进程就在
-要被重建的容器里面，自己停自己、再拉起新容器需要额外的外部编排者；
-给面板挂 `docker.sock` 等于把宿主机 root 权限交给网关进程，风险与
-收益不成比例。Watchtower 是成熟的外部编排者，label 模式下只动带
-标签的本容器。
+Docker 部署的「安装更新」按钮同样生效，不用每次手动拉镜像：面板
+检测到新版后点「安装更新」（或开启「发现新版自动安装」，同一路径
+自动装），后端在容器内完成全流程：
 
-仓库 `docker-compose.yml` 已带好配置，默认不启动，显式开启：
+1. 下载 GitHub Release 包（走设置「更新检查出口」同一代理槽，
+   检查能通下载就能通）；
+2. 校验完整性：`SHA256SUMS` 校验和 + 包结构与 `VERSION` 一致性；
+3. 备份当前代码（`updates/backup-<版本>/`）与配置
+   （`accounts/backups/`）；
+4. 覆盖应用层代码（含 `VERSION`），网关自重启使新版生效
+   （进程 execv 自己，PID 不变、容器不退出）；
+5. 探活新版本；任一步失败自动回滚备份并再次自重启，面板报错。
 
-```bash
-docker compose --profile autoupdate up -d   # 额外启动 Watchtower
-docker compose --profile autoupdate down    # 关闭自动更新（网关不受影响）
-```
+不挂 `docker.sock`（等同宿主机 root），不引入常驻更新器，
+compose 保持简单，`docker compose up -d` 直接起。
 
-行为：Watchtower 每 24 小时检查一次 `:latest` 是否有新摘要，有则
-先跑 pre-update 钩子把 `settings.json` 备份到 `accounts/backups/`，
-再拉新镜像、按原 compose 配置重建容器（挂载与环境变量原样保留），
-旧镜像自动清理（`--cleanup`）。注意：
+**边界（重要）**：
 
-- Watchtower 需要挂 `docker.sock`，这等同宿主机 root 权限，只在
-  你信任该镜像来源时开启；它以 `--label-enable` 运行，只更新带
-  `com.centurylinklabs.watchtower.enable=true` 标签的容器。
-- 它跟随的是标签摘要：`:latest` 会自动升到最新正式版。镜像只有
-  `latest` 一种标签，没有可锁定的版本标签。
-- Watchtower 本身没有回滚：出问题时靠配置备份恢复，或等修复版
-  `latest`；账号与用量在挂载目录里不受影响，配置备份在
-  `accounts/backups/`。
-- NAS 上不想开自动更新时什么都不用做：不加 `--profile autoupdate`
-  就与从前完全一致，手动 `docker compose pull && docker compose up -d`
-  更新。
+- 原地更新只改容器可写层。**容器重建**（`docker compose up -d
+  --force-recreate`、拉新镜像重建、删容器重建）会回到镜像版本；
+  届时面板再次检测到新版，可一键更新补上，自动安装开着则自动
+  补上。账号与用量在挂载目录，不受影响。
+- **依赖 / 运行时变化**的版本会在更新包里声明最低镜像版本
+  （manifest `min_image_version`）；当前镜像低于它时面板拦截
+  安装并提示拉新镜像：`docker compose pull && docker compose up -d`。
+- 手动拉镜像更新仍然可用，且是把镜像本身升上去的唯一方式；
+  建议偶尔拉一次，让镜像版本跟上、减少重建后的补更新。
+
+可选：compose 里保留了 Watchtower 的 `--profile autoupdate`
+（默认不启动）。它走镜像层自动更新（定时查 `:latest` 新摘要并
+重建容器，需要挂 `docker.sock`），与面板原地更新二选一即可：
+想省心自动跟镜像就开它，只想点按钮更新就不用开。开启方式：
+`docker compose --profile autoupdate up -d`。
 
 ## 七、测试验证
 
@@ -430,16 +437,33 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 278 个套件：211 个 Python + 67 个 JS；JS 需要 PATH 上有 `node`。
-- CI（`.github/workflows/tests.yml`）跑同一条命令：Ubuntu Python 3.9 / 3.12
-  与 Windows Python 3.12；分支 push 只跑 tests，标签的版本一致性由
-  release 工作流断言。
-- Docker 镜像由 `.github/workflows/docker-build-main.yml` 只在打 `v*`
-  tag 时构建推送 GHCR（只推 `:latest` 一种标签），并注入版本与构建
-  SHA；分支 push 只跑 tests、不构建，避免同一提交重复构建；发布
-  Release 也不再重复构建镜像。
+- 279 个套件：212 个 Python + 67 个 JS；JS 需要 PATH 上有 `node`。
+- CI 只有一条流水线（`.github/workflows/pipeline.yml`），一次发版在
+  Actions 里只出现一条记录：PR 跑测试矩阵（Ubuntu Python 3.9 / 3.12
+  与 Windows Python 3.12）；打 `v*` 标签时串行走完版本校验 → 测试
+  矩阵 → 构建镜像（只推 `:latest` 一种标签，注入版本与构建 SHA）→
+  便携包 / OpenWrt 包 → 发 Release（含 `checksums.txt`，同一 run 内
+  publish）。分支 push 不触发流水线（发版时 main 与标签同推，避免同
+  一提交扇出两条记录），直推 main 靠推送前的本地全量测试把关。
 
 ## 八、版本更新记录
+
+### v2.1.5
+
+- **Docker 部署面板一键更新（容器内原地更新）**：设置「更新」的
+  「安装更新」对 Docker 部署生效，不用每次手动拉镜像。下载
+  Release 包（走更新检查同一代理槽）→ SHA256 与 VERSION 校验 →
+  备份代码与配置 → 覆盖应用层（含 `VERSION`）→ 网关自重启 →
+  探活；失败自动回滚并在面板报错。自动安装开关对 Docker 同样
+  生效。不挂 `docker.sock`、不引入常驻更新器。边界：容器重建
+  回到镜像版本，面板再检测到新版可一键补上（自动安装则自动
+  补）；依赖变化的版本以 manifest `min_image_version` 拦截并
+  提示拉新镜像。compose 的 Watchtower `--profile autoupdate`
+  保留为可选镜像层自动更新。
+- **流水线合并**：tests / 镜像构建 / Release 三条工作流合成一条
+  `pipeline.yml`，一次发版 Actions 只出现一条记录（测试 → 构建
+  只推 `latest` → 发 Release 串行，`checksums.txt` 同 run 生成
+  并 publish）；分支 push 不再触发，PR 仍跑测试矩阵。
 
 ### v2.1.4
 

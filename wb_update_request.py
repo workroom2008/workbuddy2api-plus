@@ -13,6 +13,7 @@ import shutil
 import stat
 import time
 
+import wb_update_docker
 import wb_update_portable
 
 
@@ -72,9 +73,10 @@ def external_enabled():
 
 
 def install_enabled():
-    """The panel may install when either the unit or a portable package is here."""
+    """The panel may install via systemd/external/portable/Docker in-place."""
     return (_systemd_enabled() or external_enabled()
-            or wb_update_portable.available())
+            or wb_update_portable.available()
+            or wb_update_docker.available())
 
 
 def _version_tuple(tag):
@@ -179,7 +181,8 @@ def backups():
     """
     if _systemd_enabled():
         return {"source": "systemd", "backups": _root_backups()}
-    if external_enabled() or wb_update_portable.available():
+    if (external_enabled() or wb_update_portable.available()
+            or wb_update_docker.available()):
         root = os.path.dirname(os.path.abspath(__file__))
         entries = wb_update_portable.list_backups(root)
         for entry in entries:
@@ -216,11 +219,21 @@ def apply_keep_backups(keep):
 
 def status():
     if _systemd_enabled() or external_enabled():
-        return _bridge_status()
+        result = _bridge_status()
+        result["install_method"] = "executor"
+        return result
     if wb_update_portable.available():
-        return {"install_enabled": True,
+        return {"install_enabled": True, "install_method": "portable",
                 "installation": wb_update_portable.status()}
-    return {"install_enabled": False,
+    docker = wb_update_docker.info()
+    if docker["docker"]:
+        # Docker 部署：容器内原地更新，按钮可用；边界说明随状态到面板。
+        return {"install_enabled": wb_update_docker.available(),
+                "install_method": "docker-inplace",
+                "docker": docker,
+                "installation": wb_update_portable.status()}
+    return {"install_enabled": False, "install_method": "",
+            "docker": docker,
             "installation": {"state": "idle", "version": "", "message": ""}}
 
 
@@ -287,7 +300,37 @@ def _queue_request(fields):
         raise UpdateRequestError("提交更新任务失败")
 
 
-def request_install(tag, current_version, port=8788, lan=False, repo=None):
+def _backup_settings(accounts_dir):
+    """更新前把 settings.json 带时间戳备份到 accounts/backups/。"""
+    import wb_settings
+    backup_dir = os.path.join(accounts_dir, "backups")
+    os.makedirs(backup_dir, exist_ok=True)
+    stamp = time.strftime("%Y%m%d%H%M%S")
+    shutil.copy2(wb_settings.settings_path(accounts_dir),
+                 os.path.join(backup_dir, "settings-%s.json" % stamp))
+
+
+def _update_proxy(accounts_dir):
+    """面板「更新检查出口」代理槽的 URL；未选/停用/读不到一律直连。
+
+    下载更新包与检查更新走同一出口，避免检查能通、下载不通。
+    """
+    if not accounts_dir:
+        return ""
+    try:
+        import wb_settings
+        slot_id = wb_settings.update_check_proxy_slot(accounts_dir)
+        if slot_id:
+            slot = wb_settings.find_proxy_slot(accounts_dir, slot_id)
+            if slot and slot.get("enabled", True):
+                return slot.get("url") or ""
+    except Exception:
+        pass
+    return ""
+
+
+def request_install(tag, current_version, port=8788, lan=False, repo=None,
+                    accounts_dir=None):
     """Queue a stable tag for the root updater; caller must panel-authenticate."""
     if not install_enabled():
         raise UpdateRequestError("安装更新服务尚未配置")
@@ -297,9 +340,19 @@ def request_install(tag, current_version, port=8788, lan=False, repo=None):
         raise UpdateRequestError("目标版本无效或不高于当前版本")
 
     if not _systemd_enabled() and not external_enabled():
+        # 便携版与 Docker 原地更新共用下载/校验/备份/回滚 machinery；
+        # Docker 多一步：先备份配置，下载走更新检查同一代理槽。
+        if accounts_dir:
+            _backup_settings(accounts_dir)
         try:
+            if (not wb_update_portable.available()
+                    and wb_update_docker.available()):
+                return wb_update_docker.request_install(
+                    tag, current_version, port=port, lan=lan, repo=repo,
+                    proxy=_update_proxy(accounts_dir))
             return wb_update_portable.request_install(
-                tag, current_version, port=port, lan=lan, repo=repo)
+                tag, current_version, port=port, lan=lan, repo=repo,
+                proxy=_update_proxy(accounts_dir))
         except wb_update_portable.UpdateError as exc:
             raise UpdateRequestError(str(exc))
 
@@ -341,6 +394,10 @@ def request_rollback(version, current_version, port=8788, lan=False):
 
     if not _systemd_enabled() and not external_enabled():
         try:
+            if (not wb_update_portable.available()
+                    and wb_update_docker.available()):
+                return wb_update_docker.request_rollback(
+                    target, current_version, port=port, lan=lan)
             return wb_update_portable.request_rollback(
                 target, current_version, port=port, lan=lan)
         except wb_update_portable.UpdateError as exc:

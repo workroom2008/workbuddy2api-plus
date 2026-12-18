@@ -13,9 +13,10 @@ thing:
   * the portable asset has to be the green package - the trimmed CPython the
     launchers start as `python\\python.exe` - not a source-only archive that
     happens to share the name;
-  * nothing may write a Draft Release on the strength of a reduced test run:
-    every release mutation needs the whole matrix, and the legs are read from
-    tests.yml so a leg dropped there cannot silently weaken the gate.
+  * nothing may write a Release on the strength of a reduced test run:
+    the writer job needs the whole test matrix in the same pipeline run,
+    and the legs are read from pipeline.yml so a leg dropped there cannot
+    silently weaken the gate.
 
 Run with: python tests/_test_release_assets.py
 """
@@ -36,8 +37,8 @@ import matrix_legs  # noqa: E402
 import portable_runtime  # noqa: E402
 import release_tools as tools  # noqa: E402
 
-# The legs the repository has to keep running for a release today. The gate
-# reads them from tests.yml rather than from this tuple - this is the
+# The legs the repository has to keep running for a release today. They are
+# read from pipeline.yml rather than from this tuple - this is the
 # expectation the reader checks that derivation against.
 EXPECTED_LEGS = (
     # Pinned because ubuntu-latest moved to 26.04, which has no 3.9 build.
@@ -554,6 +555,12 @@ class ReleaseBodyTests(unittest.TestCase):
         self.assertIn("- 修了一个真问题", body)
         self.assertNotIn("旧块", body)
 
+    def test_changelog_notes_extracts_only_that_version(self):
+        text = ("## v2.0.0\n\n- 新\n\n## v1.0.0\n\n- 旧\n")
+        self.assertEqual(tools.changelog_notes(text, "2.0.0"),
+                         "## v2.0.0\n\n- 新\n")
+        self.assertEqual(tools.changelog_notes(text, "9.9.9"), "")
+
     def test_recompose_is_idempotent(self):
         once = tools.compose_body("", self.block)
         twice = tools.compose_body(once, self.block)
@@ -562,22 +569,22 @@ class ReleaseBodyTests(unittest.TestCase):
 
 
 class MatrixLegsTests(unittest.TestCase):
-    """The release gate names every leg instead of trusting a summary."""
+    """The matrix legs are named, not trusted from a summary."""
 
     def test_the_repository_matrix_is_the_expected_three(self):
         self.assertEqual(tuple(matrix_legs.legs()), EXPECTED_LEGS)
 
-    def test_dropping_a_leg_narrows_what_the_gate_requires(self):
-        # Deriving the legs from tests.yml is the point: if a leg disappears
-        # there, the gate stops waiting for it - and the unit above is what
-        # makes that a deliberate change rather than a silent weakening.
-        text = read(".github", "workflows", "tests.yml")
+    def test_dropping_a_leg_is_visible_in_the_derivation(self):
+        # Deriving the legs from pipeline.yml is the point: if a leg
+        # disappears there, the unit above is what makes that a deliberate
+        # change rather than a silent weakening.
+        text = read(".github", "workflows", "pipeline.yml")
         without = text.replace('          - os: windows-latest\n            python: "3.12"\n', "")
-        self.assertNotEqual(without, text, "tests.yml 里没有找到预期的 windows 腿")
+        self.assertNotEqual(without, text, "pipeline.yml 里没有找到预期的 windows 腿")
         self.assertEqual(tuple(matrix_legs.legs(without)), EXPECTED_LEGS[:2])
 
     def test_an_unparseable_matrix_yields_nothing(self):
-        # Empty means "the gate must refuse", never "no legs to check".
+        # Empty means "unparseable", never "no legs to check".
         self.assertEqual(matrix_legs.legs("name: tests\njobs:\n  test:\n    runs-on: x\n"), [])
 
 
@@ -592,7 +599,7 @@ class ReleaseToolingTests(unittest.TestCase):
             self.assertIn('reconfigure(encoding="utf-8"', text, name)
 
     def test_the_workflow_pins_utf8_for_every_python_process(self):
-        self.assertIn('PYTHONUTF8: "1"', read(".github", "workflows", "release.yml"))
+        self.assertIn('PYTHONUTF8: "1"', read(".github", "workflows", "pipeline.yml"))
 
 
 class ReleaseMutationScannerTests(unittest.TestCase):
@@ -657,30 +664,32 @@ class ReleaseMutationScannerTests(unittest.TestCase):
         self.assertEqual(release_mutations(text), [])
 
     def test_the_real_workflow_only_writes_from_one_job(self):
-        text = read(".github", "workflows", "release.yml")
-        self.assertEqual(release_writer_jobs(text), ["write-draft"])
-        self.assertTrue(release_mutations(workflow_jobs(text)["write-draft"]))
+        text = read(".github", "workflows", "pipeline.yml")
+        self.assertEqual(release_writer_jobs(text), ["write-release"])
+        self.assertTrue(release_mutations(workflow_jobs(text)["write-release"]))
 
 
 class ReleaseWorkflowTests(unittest.TestCase):
     def setUp(self):
-        self.text = read(".github", "workflows", "release.yml")
+        self.text = read(".github", "workflows", "pipeline.yml")
 
     def test_triggers_on_version_tags(self):
         self.assertIn('tags: ["v*"]', self.text)
 
-    def test_release_is_created_as_a_draft_and_never_published(self):
+    def test_release_is_drafted_uploaded_then_published_in_one_run(self):
+        # Created as a draft, assets uploaded, then published by the same
+        # writer job - a separate publish step used to fan one release out
+        # into extra workflow records. Rehearsal tags stay draft.
         self.assertIn("--draft", self.text)
-        self.assertNotIn("--draft=false", self.text)
-        # Every release mutation must stay on the draft side: `gh release edit`
-        # without --draft, or `gh release create` without it, publishes.
+        self.assertIn('gh release edit "$TAG" --draft=false', self.text)
+        self.assertIn('needs.version.outputs.rehearsal', self.text)
         for line in self.text.splitlines():
             stripped = line.strip()
-            if stripped.startswith("gh release edit") or stripped.startswith("gh release create"):
+            if stripped.startswith("gh release create"):
                 self.assertIn("--draft", stripped, stripped)
 
     def test_tag_must_match_the_source_version(self):
-        # The gate reads both source strings, compares the tag against them and
+        # The version job reads both source strings, compares the tag and
         # cross-checks the OpenWrt Makefile, so a tag cannot ship a package
         # whose version disagrees with the code inside it.
         self.assertIn("github.ref_name", self.text)
@@ -706,17 +715,15 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("release-manifest.json", portable)
 
     def test_every_release_writer_needs_the_full_matrix(self):
-        # The gate derives the legs from tests.yml and checks each one by name.
-        self.assertIn("release/matrix_legs.py", self.text)
-        self.assertIn("matrix=full", self.text)
-        self.assertIn("needs.gate.outputs.matrix", self.text)
-        self.assertIn("writes == 'true'", self.text)
-        # The authorisation has to come from the step that checks the legs; an
-        # output wired to the wrong step is empty, and the writer then refuses
-        # the mutation (which is how the first run caught this).
-        gate = self.text.split("  gate:", 1)[1].split("\n  portable:", 1)[0]
-        self.assertIn("matrix: ${{ steps.matrix.outputs.matrix }}", gate)
-        self.assertIn("id: matrix", gate)
+        # One pipeline, serial jobs: the writer needs the test matrix and
+        # the docker build in the same run, so a red leg or a failed image
+        # build can never reach the release mutation.
+        jobs = workflow_jobs(self.text)
+        self.assertIn("needs: [version, test, docker, draft-preview]",
+                      jobs["write-release"])
+        self.assertIn("needs: [version, test]", jobs["docker"])
+        self.assertIn("needs.test.result == 'success'", jobs["portable"])
+        self.assertEqual(tuple(matrix_legs.legs()), EXPECTED_LEGS)
 
     # ---- only a tag push may write a release -------------------------------
     #
@@ -726,11 +733,11 @@ class ReleaseWorkflowTests(unittest.TestCase):
 
     def test_only_a_tag_push_can_reach_the_release_writer(self):
         check_release_writers(self.text)
-        self.assertEqual(release_writer_jobs(self.text), ["write-draft"])
+        self.assertEqual(release_writer_jobs(self.text), ["write-release"])
 
     def test_the_writer_guard_is_the_tag_push_condition(self):
         jobs = workflow_jobs(self.text)
-        self.assertEqual(job_guard(jobs["write-draft"]), TAG_PUSH_GUARD)
+        self.assertEqual(job_guard(jobs["write-release"]), TAG_PUSH_GUARD)
         # The preview job runs for both events, so it must stay read-only.
         self.assertEqual(release_writer_jobs(self.text).count("draft-preview"), 0)
         self.assertIn("gh release view", jobs["draft-preview"])
@@ -828,7 +835,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
             "      - name: Show what a tag push would do\n", 1)
         self.assertNotEqual(read_only, self.text)
         check_release_writers(read_only)
-        self.assertEqual(release_writer_jobs(read_only), ["write-draft"])
+        self.assertEqual(release_writer_jobs(read_only), ["write-release"])
 
     def test_the_checker_notices_when_it_finds_no_writer_at_all(self):
         # If every writer disappears the checker must complain rather than pass
@@ -840,13 +847,14 @@ class ReleaseWorkflowTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             check_release_writers(mutated)
 
-    def test_a_reduced_run_only_ever_packages(self):
-        # The single-OS suite may run for a packaging-only dry run and nowhere
-        # else: that is what keeps it from authorising a release mutation.
-        marker = "Run every suite (packaging-only dry run"
-        self.assertIn(marker, self.text)
-        block = self.text.split(marker, 1)[1].split("run:", 1)[0]
-        self.assertIn("steps.decide.outputs.writes != 'true'", block)
+    def test_a_manual_run_only_ever_packages(self):
+        # workflow_dispatch runs the full matrix and packaging preview, but
+        # the docker push and the release writer are both gated on a tag
+        # push, so a manual run can never publish anything.
+        jobs = workflow_jobs(self.text)
+        self.assertIn("github.event_name == 'push'", jobs["docker"])
+        self.assertEqual(job_guard(jobs["write-release"]), TAG_PUSH_GUARD)
+        self.assertIn("workflow_dispatch", jobs["portable"])
 
     def test_the_apk_metadata_is_checked_against_the_tag(self):
         # "non-empty and metadata/version agree with the tag" is an explicit
