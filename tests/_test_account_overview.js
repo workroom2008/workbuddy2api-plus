@@ -5,7 +5,11 @@
  * 临期 = 0<=days_left<=7 且非 no_expiry；永久 = no_expiry；
  * 其余（>7 天、已过期、包明细对不上的差额）不进这两卡。
  * 账号行六列：账号 | 任务/签到 | 出口/权重 | 积分 | 用量 | 操作，
- * 固定列宽合计 636px，账号列在 1280 下有 242px，1280 内容区（888px）内不横滚、不重叠。
+ * 按比例 22/22/13/15/13/15 分配（旧版账号列吃剩余，1440 下大片空白、
+ * 右侧挤）；1280 内容区 约 200/200/118/136/118/136 不横滚。
+ * 积分口径：临期逐包按 expire_time 现算（不用冻结 days_left），
+ * 积分只有永久/7天过期两类：有抵扣截止=临期，其余=永久，过期包
+ * 不进总积分。
  *
  * Run with Node: node tests/_test_account_overview.js
  */
@@ -32,9 +36,9 @@ const acct = extra => Object.assign(
 
 const list = [
   acct({lastCheckin: stamp, credits: {remain: 1000, size: 1200, packages: [
-    {remain: 300, days_left: 2.5, no_expiry: false, is_expired: false},
-    {remain: 200, days_left: 7, no_expiry: false, is_expired: false},
-    {remain: 400, days_left: 30, no_expiry: false, is_expired: false},
+    {remain: 300, days_left: 2.5, no_expiry: false, is_expired: false, expire_source: 'deduction'},
+    {remain: 200, days_left: 7, no_expiry: false, is_expired: false, expire_source: 'deduction'},
+    {remain: 400, days_left: 30, no_expiry: false, is_expired: false, expire_source: 'cycle'},
     {remain: 100, days_left: null, no_expiry: true, is_expired: false},
   ]}}),
   acct({uid: 'u2', nickname: '乙', enabled: false, credits: {remain: 500, packages: [
@@ -50,12 +54,13 @@ const list = [
   ]}}),
 ];
 const st = api.acctOverviewStats(list);
-assert.strictEqual(st.total, 1640, '总积分 = 各账号 remain 合计');
+assert.strictEqual(st.total, 1580, '总积分 = 各账号 remain 合计剔除过期包');
 assert.strictEqual(st.expiring, 500, '临期 = 7 天内到期包合计（含正好 7 天）');
 assert.strictEqual(st.nearestDays, 2.5, '最近到期天数取最小 days_left');
-assert.strictEqual(st.permanent, 600, '永久 = no_expiry 包合计（含企业额度）');
-assert.strictEqual(st.later, 400, '>7 天到期单独计，不进临期/永久');
-assert.strictEqual(st.unknown, 140, '无包明细差额 + 已过期进未知桶');
+assert.strictEqual(st.permanent, 1080, '永久 = 其余全部（周期包+no_expiry+企业+差额）');
+assert.strictEqual(st.permanent + st.expiring, st.total, '总积分=永久+临期');
+assert.strictEqual(st.expired, 60, '已过期包单独记，不进总积分');
+assert.strictEqual(st.total, 1580, '总积分剔除已过期包');
 assert.strictEqual(st.missing, 1, '未查询账号计数');
 assert.strictEqual(st.count, 5);
 assert.strictEqual(st.usable, 4, '可用 = 健康口径（停用不算）');
@@ -66,17 +71,17 @@ assert.strictEqual(st.checkinDone, 1, '签到完成按今日记录口径');
 assert.ok(html.includes('id="acctOverview"'), '应有积分总览容器');
 assert.ok(html.indexOf('id="acctOverview"') < html.indexOf('id="accounts"'),
   '总览四卡应在账号列表上方');
-for (const label of ['总积分', '临期积分（7 天内到期）', '永久积分', '账号状态']) {
+for (const label of ['总积分', '临期积分（7 天过期）', '永久积分', '账号状态']) {
   assert.ok(script.includes(label), '四卡应有「' + label + '」');
 }
 assert.ok(/\.acct-overview\{display:grid;grid-template-columns:repeat\(4/.test(html),
   'PC 四卡一排');
 assert.ok(/@media \(max-width:860px\)\{\s*\.acct-overview\{grid-template-columns:repeat\(2/
   .test(html), '手机四卡两列');
-for (const [label, w] of [['任务/签到', 216], ['出口/权重', 96], ['积分', 112],
-                          ['用量', 88], ['操作', 124]]) {
-  assert.ok(new RegExp('width:' + w + 'px">' + label + '</th>').test(script),
-    label + ' 列应固定 ' + w + 'px');
+for (const [label, w] of [['账号', 22], ['任务/签到', 22], ['出口/权重', 13],
+                          ['积分', 15], ['用量', 13], ['操作', 15]]) {
+  assert.ok(new RegExp('width:' + w + '%">' + label + '</th>').test(script),
+    label + ' 列应占 ' + w + '%');
 }
 /* 账号行：一行签到小字 + 名/状态同行，旧两枚徽章折行结构已移除 */
 const row = api.accountRow(list[0]);
@@ -98,5 +103,60 @@ for (const id of ['activityRange', 'activityTask', 'activityResult',
                   'activityAccount', 'btnActivityMore']) {
   assert.ok(html.includes('id="' + id + '"'), '筛选/加载更多保留：' + id);
 }
+
+/* ---- 积分对账（脱敏结构样本）：旧口径会把临期/永久算大 ---- */
+const inDays = d => {
+  const t = new Date(Date.now() + d * 86400000);
+  const p2 = n => String(n).padStart(2, '0');
+  return t.getFullYear() + '-' + p2(t.getMonth() + 1) + '-' + p2(t.getDate())
+    + ' ' + p2(t.getHours()) + ':' + p2(t.getMinutes()) + ':' + p2(t.getSeconds());
+};
+const rec = api.acctOverviewStats([
+  // 账号甲：签到小包 3 天到期 100 + 月包周期边界 5 天（无抵扣截止）2000
+  // + 免费包 >2 年 500。旧口径临期=2100、永久=500；新口径临期只算 100。
+  acct({uid: 'r1', credits: {remain: 2600, packages: [
+    {remain: 100, days_left: 3, expire_time: inDays(3), expire_source: 'deduction'},
+    {remain: 2000, days_left: 5, expire_time: inDays(5), expire_source: 'cycle'},
+    {remain: 500, days_left: null, no_expiry: true},
+  ]}}),
+  // 账号乙：企业周期额度 5000（周期重置，不是永久积分）+ 过期包 300
+  acct({uid: 'r2', credits: {remain: 5300, packages: [
+    {remain: 5000, package_code: 'enterprise', no_expiry: true,
+     expire_source: 'cycle-reset'},
+    {remain: 300, days_left: -2, is_expired: true, expire_time: inDays(-2)},
+  ]}}),
+  // 账号丙：缓存冻结 days_left=6，但 expire_time 实际还有 20 天
+  acct({uid: 'r3', credits: {remain: 800, packages: [
+    {remain: 800, days_left: 6, expire_time: inDays(20),
+     expire_source: 'deduction'},
+  ]}}),
+]);
+assert.strictEqual(rec.expiring, 900, '临期=有抵扣截止的 7 天过期分（现算天数）');
+assert.strictEqual(rec.permanent, 7500, '永久=周期包+哨兵包+企业额度');
+assert.strictEqual(rec.expired, 300, '过期包单独记');
+assert.strictEqual(rec.total, 8400, '总积分剔除过期包');
+assert.strictEqual(rec.expiring + rec.permanent, rec.total, '总积分=永久+临期');
+/* 徽标：cycle 包不触发，标题写清包名与剩余 */
+const recRow = api.accountRow(acct({uid: 'r1', credits: {remain: 2600,
+  packages: [
+    {name: '签到包', remain: 100, expire_time: inDays(3),
+     expire_source: 'deduction'},
+    {name: '月包', remain: 2000, expire_time: inDays(5),
+     expire_source: 'cycle'},
+  ]}}));
+assert.ok(recRow.includes('签到包') && recRow.includes('其余积分不受影响'),
+  '临期徽标标题应写清哪个包剩多少');
+const cycleOnlyRow = api.accountRow(acct({uid: 'r9', credits: {remain: 2000,
+  packages: [{name: '月包', remain: 2000, expire_time: inDays(5),
+              expire_source: 'cycle'}]}}));
+assert.ok(!cycleOnlyRow.includes('7天内到期') && !cycleOnlyRow.includes('>临期<'),
+  '只有周期边界的包不打临期徽标');
+/* 按钮统一 + 顶部收紧的结构钉子 */
+assert.ok(html.includes('id="wb-density-v217"'), '应有密度/按钮统一层');
+assert.ok(/\.wb-menu>summary\{[^}]*min-height:32px/.test(html.replace(/\n/g, ' ')) ||
+          html.includes('.wb-menu>summary{') && html.includes('min-height:32px'),
+  '更多(summary) 与按钮同高 32px');
+assert.ok(/\.wb-hero-eyebrow\{display:none!important\}/.test(html),
+  'Hero 眉题收起，标题一行化');
 
 console.log('account overview assertions passed');

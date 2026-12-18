@@ -26,13 +26,15 @@ class MobileLayoutTests(unittest.TestCase):
         cls.css = mobile_block()
 
     def test_block_is_last_style_in_head(self):
-        # v2.1.6 起账号页样式层 wb-acct-v216 排在移动层之后（它要覆盖
-        # 旧九列的 nth-child 规则）；移动层仍须在 head 内且位于其之前。
+        # v2.1.6 账号层、v2.1.7 密度/按钮层依次排在移动层之后；
+        # 移动层仍须在 head 内且位于两者之前。
         head = HTML.split("</head>")[0]
         self.assertTrue(head.rstrip().endswith("</style>"))
-        self.assertIn('id="wb-acct-v216"', head[head.rfind("<style"):])
+        self.assertIn('id="wb-density-v217"', head[head.rfind("<style"):])
         self.assertLess(head.index('id="wb-mobile-v211"'),
                         head.index('id="wb-acct-v216"'))
+        self.assertLess(head.index('id="wb-acct-v216"'),
+                        head.index('id="wb-density-v217"'))
 
     def test_all_rules_inside_mobile_media_query(self):
         # Strip comments, then every rule must sit inside a max-width block:

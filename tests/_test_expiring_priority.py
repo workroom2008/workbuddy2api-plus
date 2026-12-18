@@ -157,6 +157,13 @@ class ExpirySemanticsTests(unittest.TestCase):
         self.assertAlmostEqual(package["days_left"], 4.0, delta=0.2)
         self.assertFalse(package["no_expiry"])
 
+    def test_expire_source_marks_cycle_fallback(self):
+        # 只有周期边界时作废时刻未知，看板分桶靠这个标记不把整包算临期。
+        pkg = built_package(_local_text(4), None)
+        self.assertEqual(pkg["expire_source"], "cycle")
+        pkg = built_package(_local_text(20), _epoch_ms(3))
+        self.assertEqual(pkg["expire_source"], "deduction")
+
     def test_the_free_plan_no_longer_looks_urgent(self):
         # 这条修正的实际收益：月底的免费包不该让账号进临期窗口。
         account = make_account("s4", credits={

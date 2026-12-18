@@ -8,7 +8,7 @@
  * 3) 操作区两层 flex 容器各自换行时，出站身份那组会整块另起一行、中间空出
  *    一段。两行容器拆平（display:contents），按钮按 DOM 顺序自然流动。
  *
- * 桌面六列固定宽合计 636px + 账号列剩余，1280 内容区不横滚。
+ * 桌面六列按比例 22/22/13/15/13/15 分配，1280 内容区不横滚。
  *
  * Run with Node: node tests/_test_mobile_account_layout.js
  */

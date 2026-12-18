@@ -21,8 +21,8 @@ const script = dashboardScript();
 
 /* ---- 1. 结构：账号表有「权重」列，改动走 /accounts/set -------------- */
 
-assert.ok(/<th style="text-align:left;width:96px">出口\/权重<\/th>/.test(html),
-  '账号表应有 96px 宽的「出口/权重」表头（v2.1.6 出口与权重叠放同列）');
+assert.ok(/<th style="text-align:left;width:13%">出口\/权重<\/th>/.test(html),
+  '账号表应有 13% 宽的「出口/权重」表头（六列比例分配，出口与权重叠放同列）');
 /* 回归：64px 的列减去 td 内边距只剩 40px，通用触发器的 padding/gap/箭头
    吃掉 37px，权重数字被挤成 1px（界面上只剩一个箭头）。这里钉住该列的
    紧凑触发器与放宽后的列宽。 */

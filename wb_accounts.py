@@ -3034,7 +3034,12 @@ class Account(object):
         # 到期认「抵扣截止时间」而不是「周期结束时间」：周期结束只是计费周期
         # 的边界，积分未必跟着作废。免费包/体验版这两个字段能差 8 年，只认
         # CycleEndTime 会让这类账号每到月底都被误判成「即将到期」。
-        expire_time_str = deduction_end_text(acc) or end_time_str
+        # 来源一并记下：只有周期边界时作废时刻其实未知，看板分桶不能把
+        # 整包算进临期（expire_source == "cycle"）。
+        deduction_text = deduction_end_text(acc)
+        expire_time_str = deduction_text or end_time_str
+        expire_source = "deduction" if deduction_text else (
+            "cycle" if end_time_str else "")
         days_left = None
         is_expired = False
         no_expiry = False
@@ -3073,6 +3078,7 @@ class Account(object):
             "cycle_start_time": acc.get("CycleStartTime") or "",
             "cycle_end_time": end_time_str,
             "expire_time": expire_time_str,
+            "expire_source": expire_source,
             "no_expiry": no_expiry,
             "days_left": days_left,
             "is_expired": is_expired,
@@ -3170,14 +3176,18 @@ class Account(object):
         packages = []
         seen_account_ids = set()
         for raw_acc in (free_accs + paid_accs):
-            acc_id = raw_acc.get("AccountId")
-            if acc_id and acc_id in seen_account_ids:
+            # 同一包可能同时出现在免费/付费两份名单；AccountId 缺失时
+            # 用包名+资源+创建时间兜底去重，免得积分翻倍计数。
+            acc_id = raw_acc.get("AccountId") or "|".join(
+                str(raw_acc.get(k) or "") for k in
+                ("PackageCode", "ResourceId", "CreateTime", "CycleEndTime"))
+            if acc_id.strip("|") and acc_id in seen_account_ids:
                 continue
-            if acc_id:
+            if acc_id.strip("|"):
                 seen_account_ids.add(acc_id)
             packages.append(self._parse_package_account(raw_acc))
 
-        tot_remain = sum(p["remain"] for p in packages)
+        tot_remain = sum(p["remain"] for p in packages if not p.get("is_expired"))
         tot_used = sum(p["used"] for p in packages)
         tot_size = sum(p["size"] for p in packages)
 
@@ -3270,10 +3280,18 @@ class Account(object):
         data = res.get("data", {}).get("Response", {}).get("Data", {})
         accounts = data.get("Accounts") or []
         packages = []
+        seen_ids = set()
         for a in accounts:
+            acc_id = a.get("AccountId") or "|".join(
+                str(a.get(k) or "") for k in
+                ("PackageCode", "ResourceId", "CreateTime", "CycleEndTime"))
+            if acc_id.strip("|") and acc_id in seen_ids:
+                continue
+            if acc_id.strip("|"):
+                seen_ids.add(acc_id)
             packages.append(self._parse_package_account(a))
 
-        tot_remain = round(sum(p["remain"] for p in packages), 2)
+        tot_remain = round(sum(p["remain"] for p in packages if not p.get("is_expired")), 2)
         tot_used = round(sum(p["used"] for p in packages), 2)
         tot_size = round(sum(p["size"] for p in packages), 2)
 
@@ -3403,6 +3421,7 @@ class Account(object):
             "cycle_start_time": cycle_start,
             "cycle_end_time": cycle_end,
             "expire_time": "",
+            "expire_source": "cycle-reset",
             "no_expiry": no_expiry,
             "days_left": days_left,
             "is_expired": is_expired,

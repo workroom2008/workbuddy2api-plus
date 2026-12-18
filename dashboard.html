@@ -2771,6 +2771,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '总积分': 'Total credits',
     '积分总览': 'Credit overview',
     '临期积分（7 天内到期）': 'Expiring credits (within 7 days)',
+    '>2 年到期/周期重置包': 'Packages expiring in >2 years / cycle quota',
     '永久积分': 'Permanent credits',
     '账号状态': 'Account status',
     '任务/签到': 'Tasks / check-in',
@@ -4094,6 +4095,8 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "账号列表是空的": "帳號列表是空的",
     "积分总览": "積分總覽",
     "临期积分（7 天内到期）": "臨期積分（7 天內到期）",
+    "长期有效": "長期有效",
+    ">2 年到期/周期重置包": ">2 年到期/週期重置包",
     "永久积分": "永久積分",
     "账号状态": "帳號狀態",
     "任务/签到": "任務/簽到",
@@ -6863,6 +6866,118 @@ table.account-cards .acct-usage b{white-space:nowrap}
   table.account-cards td.acct-actions{order:5;grid-column:span 6;
     justify-content:flex-start}
   .acct-taskline{font-size:12px;flex-wrap:wrap;white-space:normal}
+}
+</style>
+
+<style id="wb-density-v217">
+/* ============================================================
+   v2.1.7 本地：顶部层级收紧 + 全站太空卡密度巡检 + 账号列宽均衡
+   顶栏已有页名，锚点条/Hero 大标题/区域切换层层叠叠占半屏：
+   Hero 改一行（标题+说明同排、眉题收起、状态胶囊缩小），锚点条
+   与顶栏收窄，账号列表与积分卡进首屏。各页大卡统一收内边距与
+   最小高度，信息密度提升但不拥挤；灰阶/对比度不动。
+   ============================================================ */
+/* 顶栏 + 锚点条收窄 */
+html[data-ui="next"] #nextTopbar{padding:8px 14px}
+html[data-ui="next"] .main-page.page-nav-on.active>.page-sidebar{
+  padding:0 0 6px!important;margin:0 0 8px!important}
+/* Hero 一行化（总览/账号/用量/自动化/智能体/媒体/日志共用） */
+.wb-hero{padding:2px 2px 10px;gap:12px;align-items:center}
+.wb-hero>div:first-child{display:flex;align-items:baseline;gap:10px;
+  flex-wrap:wrap;min-width:0}
+.wb-hero-eyebrow{display:none!important}
+.wb-hero h1,html[data-ui="next"] .next-page-intro h2,
+html[data-ui="next"] .next-settings-head h2{font-size:20px;line-height:1.2}
+.wb-hero p,html[data-ui="next"] .next-page-intro p,
+html[data-ui="next"] .next-settings-head p{margin:0;font-size:12.5px}
+.wb-hero-pill{padding:5px 11px;font-size:11.5px;min-height:0}
+/* 网关页 intro / 设置页头同口径一行化 */
+html[data-ui="next"] .next-page-intro{padding:2px 2px 10px;align-items:center}
+html[data-ui="next"] .next-page-intro>div:first-child{
+  display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;min-width:0}
+html[data-ui="next"] .next-settings-head{padding:2px 2px 10px;
+  display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+/* 账号页区域切换行收紧（标题块在 next 壳已隐藏，只剩切换） */
+#accountsHeader{margin-bottom:10px!important;align-items:center!important}
+@media (min-width:641px){
+  /* 账号表操作列跟随比例列宽，不再钉 124px */
+  table.account-cards td.acct-actions{width:auto;min-width:0}
+  /* 全站大卡收紧 */
+  html[data-ui="next"] main section{padding:14px 16px;margin-bottom:12px}
+  html[data-ui="next"] .realm-cards-grid{gap:12px!important;margin-bottom:12px!important}
+  html[data-ui="next"] .realm-card{padding:14px 16px!important;min-height:0}
+  html[data-ui="next"] .realm-card .credit-summary span[style*="font-size:22px"]{
+    font-size:30px!important}
+  html[data-ui="next"] .gw-summary{margin-bottom:12px}
+  html[data-ui="next"] #cards{gap:10px}
+  html[data-ui="next"] #cards .card{padding:14px 16px!important}
+  html[data-ui="next"] .console-insights{gap:12px;margin:12px 0}
+  html[data-ui="next"] .console-insight{padding:14px 16px!important}
+  html[data-ui="next"] #pageAnalytics .kpis{gap:10px;margin-bottom:12px}
+  html[data-ui="next"] #pageAnalytics .kpi{padding:14px 16px!important;min-height:104px}
+  html[data-ui="next"] #pageAnalytics .kpi:first-child{min-height:218px}
+  html[data-ui="next"] #pageAnalytics .maingrid{gap:12px;margin-bottom:12px}
+  html[data-ui="next"] #pageAnalytics .panel{margin-bottom:12px}
+  .board-extra{margin-bottom:12px}
+  .board-grid{gap:10px;padding:4px 12px 12px}
+  .board-cell{padding:12px 14px}
+  .board-label{margin-bottom:6px}
+  .board-empty{padding:16px 10px}
+  .dist-list{gap:8px;padding:4px 12px 12px}
+  .quota-wall{gap:10px;padding:4px 12px 12px}
+  .quota-card{padding:12px 14px}
+  .quota-card .q-big{font-size:24px}
+  html[data-ui="next"] .next-section-head{padding:10px 14px 8px}
+  html[data-ui="next"] .next-scheduler-section{margin-bottom:12px}
+  html[data-ui="next"] .next-scheduler-section #schedulerBar{padding:10px 14px}
+}
+
+.acct-taskline{gap:3px;font-size:10px}
+.acct-taskline .badge{padding:1px 4px;font-size:10px}
+@media (max-width:640px){
+  .acct-slot-stack{min-width:0;overflow:hidden}
+  .acct-weight-row{min-width:0}
+  .acct-weight-row .mini-select{min-width:0;width:56px}
+}
+/* 按钮统一规格：主/次/更多(summary) 同高同圆角同字号，工具栏一排对齐。
+   旧版更多是 summary 自带 6/14 padding+8px 圆角，签到按钮还套了
+   tb-group 胶囊外框，与其它按钮高度边框都不齐。 */
+.toolbar{align-items:center;gap:8px;margin-bottom:10px}
+.tb-group{padding:0;background:transparent;border:0;border-radius:0;gap:8px}
+html[data-ui="next"] main .toolbar>button,
+html[data-ui="next"] main .toolbar .tb-group button,
+html[data-ui="next"] main button.sec:not(.mini),
+html[data-ui="next"] main button.primary,
+.wb-menu>summary{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:32px;padding:0 14px;border-radius:9px!important;
+  font-size:12.5px;font-weight:600;line-height:1;white-space:nowrap;
+  border:1px solid var(--line);box-shadow:none;box-sizing:border-box}
+html[data-ui="next"] main .toolbar>button:not(.sec),
+html[data-ui="next"] main button.primary{
+  background:var(--accent-fill,var(--accent));border-color:transparent;color:#fff}
+html[data-ui="next"] main button.sec:not(.mini),.wb-menu>summary{
+  background:var(--panel);color:var(--fg)}
+html[data-ui="next"] main button.sec:not(.mini):hover,.wb-menu>summary:hover{
+  background:var(--panel2);border-color:var(--line-hover)}
+html[data-ui="next"] main button.sec.mini{
+  min-height:26px;padding:0 9px;border-radius:7px!important;
+  font-size:11px;font-weight:600;display:inline-flex;align-items:center;
+  justify-content:center;box-sizing:border-box}
+@media (max-width:640px){
+  /* 手机：顶栏/锚点/Hero 再收一档，列表尽快上屏；触控目标不缩 */
+  html[data-ui="next"] #nextTopbar{padding:6px 10px}
+  .wb-hero{padding:2px 2px 8px!important}
+  .wb-hero h1,html[data-ui="next"] .next-page-intro h2,
+  html[data-ui="next"] .next-settings-head h2{font-size:19px!important}
+  html[data-ui="next"] .next-page-intro{padding:2px 2px 8px}
+  #accountsHeader{margin-bottom:8px!important}
+  html[data-ui="next"] main .toolbar>button,
+  html[data-ui="next"] main .toolbar .tb-group button,
+  html[data-ui="next"] main button.sec:not(.mini),
+  html[data-ui="next"] main button.primary,
+  .wb-menu>summary{min-height:40px;padding:0 14px;font-size:13px;
+    border-radius:10px!important}
 }
 </style>
 </head>
@@ -12179,15 +12294,28 @@ function accountRow(a){
         + '<span class="err-info" aria-hidden="true">ⓘ</span></div>';
   }
   const cred = a.credits;
+  // 临期徽标按包现算（不用冻结的 earliest_expiring）：只认有抵扣截止
+  // 的包，标题里写清是哪个包、剩多少，避免看着像整账号都要到期。
   let expBadge = '';
-  if(cred && cred.earliest_expiring && cred.earliest_expiring.days_left !== undefined && cred.earliest_expiring.days_left !== null){
-    const d = Number(cred.earliest_expiring.days_left);
-    if(d <= 3 && d >= 0){
-      const expEnd = String(cred.earliest_expiring.cycle_end_time || '');
-      expBadge = '<span class="badge mini bad" style="font-size:10px;padding:1px 4px" title="最近套餐包将于 ' + esc(expEnd.slice(5,10)) + ' 到期 (剩' + d.toFixed(1) + '天)">临期</span>';
-    } else if(d <= 7 && d >= 0){
-      const expEnd = String(cred.earliest_expiring.cycle_end_time || '');
-      expBadge = '<span class="badge mini warn" style="font-size:10px;padding:1px 4px" title="最近套餐包将于 ' + esc(expEnd.slice(5,10)) + ' 到期 (剩' + Math.ceil(d) + '天)">7天内到期</span>';
+  if(cred && Array.isArray(cred.packages)){
+    let soon = null;
+    cred.packages.forEach(pkg => {
+      if(!pkg || pkg.no_expiry || pkg.package_code === 'enterprise') return;
+      if(pkg.expire_source === 'cycle') return;
+      const r = Number(pkg.remain) || 0;
+      if(r <= 0) return;
+      const d = pkgDaysLeft(pkg);
+      if(d === null || !isFinite(d) || d < 0 || d > 7) return;
+      if(!soon || d < soon.d) soon = {d: d, r: r, pkg: pkg};
+    });
+    if(soon){
+      const expEnd = String(soon.pkg.expire_time || soon.pkg.cycle_end_time || '');
+      const tip = '「' + (soon.pkg.name || '积分包') + '」剩 ' + fmt(soon.r)
+        + ' 积分，将于 ' + expEnd.slice(5, 10) + ' 到期（剩 '
+        + (soon.d < 1 ? '不足 1' : soon.d.toFixed(1)) + ' 天），其余积分不受影响';
+      expBadge = soon.d <= 3
+        ? '<span class="badge mini bad" style="font-size:10px;padding:1px 4px" title="' + esc(tip) + '">临期</span>'
+        : '<span class="badge mini warn" style="font-size:10px;padding:1px 4px" title="' + esc(tip) + '">7天内到期</span>';
     }
   }
   // 账号档位（#505）读自上游计费摘要，包名原样显示（国际版 Free、国内版体验版），
@@ -12780,20 +12908,28 @@ function acctPagerHtml(total){
 // 第一个参数严格等于 true（只有轮询这么传）——数据与视图都没变就不重画表格。
 // 用户操作（启停、排序、翻页、切区域）一律无参调用，照常重画；只认 === true，
 // 免得被当回调时传进来的事件/数据对象误触发跳过。
-// ---- 积分总览四卡（账号列表上方，v2.1.6）--------------------------------
-// 口径只用 /accounts 已有字段，不编造：credits.remain 是账号总剩余；
-// credits.packages[] 每包有 remain / days_left / no_expiry / is_expired
-// （wb_accounts._parse_package_account 按 DeductionEndTime 算 days_left，
-// 到期 >730 天或企业周期额度标 no_expiry）。据此分桶：
-//   临期 = 未过期、非 no_expiry、0<=days_left<=7 的包剩余合计；
-//   永久 = no_expiry（不过期/周期重置）包剩余合计；
-//   其余（>7 天到期、已过期、包明细缺失对不上的差额）不进这两卡，
-//   在总卡小字里交代，避免三卡对不上总数的误会。
-// 范围 = 当前版本视图全部账号（含停用，与网关页总积分口径一致），
-// 不受列表筛选影响。
+// ---- 积分总览四卡（账号列表上方，v2.1.6；口径 v2.1.7 校正）--------
+// 积分只有两类（老板确认的规则）：永久分（12 月前发放）与 7 天过期分
+// （12 月新规则，发放后 7 天作废）。没有「到期未知」：
+//   临期 = 有抵扣截止时间（expire_source=deduction）的包，即 7 天过期分，
+//     按 expire_time 现算剩余天数（不用抓取时冻结的 days_left）；
+//   永久 = 其余全部：无抵扣截止的包（只有计费周期边界）、到期哨兵
+//     （no_expiry）、企业周期额度，以及包明细与总剩余的差额。
+//   已过期包不进总积分（单独记 expired 交代）。
+// 恒等式：总积分 = 永久积分 + 临期积分。
+// 范围 = 当前版本视图全部账号（含停用），不受列表筛选影响。
+function pkgDaysLeft(pkg){
+  const exp = pkg && pkg.expire_time ? String(pkg.expire_time) : '';
+  if(exp){
+    const t = Date.parse(exp.replace(' ', 'T'));
+    if(isFinite(t)) return (t - Date.now()) / 86400000;
+  }
+  const d = pkg ? pkg.days_left : null;
+  return (d === null || d === undefined) ? null : Number(d);
+}
 function acctOverviewStats(list){
   const st = {total: 0, expiring: 0, nearestDays: null, permanent: 0,
-              later: 0, unknown: 0, known: 0, missing: 0,
+              expired: 0, known: 0, missing: 0,
               usable: 0, count: list.length, checkinDone: 0, checkinTotal: 0};
   list.forEach(a => {
     if(accountIsHealthy(a)) st.usable += 1;
@@ -12805,33 +12941,31 @@ function acctOverviewStats(list){
     const cred = a.credits;
     if(!cred || typeof cred !== 'object'){ st.missing += 1; return; }
     st.known += 1;
-    const remain = Number(cred.remain) || 0;
-    st.total += remain;
     const pkgs = Array.isArray(cred.packages) ? cred.packages : [];
-    let bucketed = 0;
+    let bucketed = 0, expiredHere = 0;
     pkgs.forEach(pkg => {
       if(!pkg || typeof pkg !== 'object') return;
       const r = Number(pkg.remain) || 0;
       if(r <= 0) return;
-      bucketed += r;
-      const days = (pkg.days_left === null || pkg.days_left === undefined)
-        ? null : Number(pkg.days_left);
-      if(pkg.is_expired || (days !== null && days < 0)){ st.unknown += r; return; }
-      if(pkg.no_expiry || pkg.package_code === 'enterprise'){
-        st.permanent += r; return;
+      const days = pkgDaysLeft(pkg);
+      if(pkg.is_expired || (days !== null && isFinite(days) && days < 0
+          && pkg.expire_source === 'deduction')){
+        expiredHere += r; return;
       }
-      if(days === null || !isFinite(days)){ st.unknown += r; return; }
-      if(days <= 7){
+      bucketed += r;
+      if(pkg.expire_source === 'deduction' && !pkg.no_expiry
+          && days !== null && isFinite(days)){
         st.expiring += r;
         if(st.nearestDays === null || days < st.nearestDays) st.nearestDays = days;
       } else {
-        st.later += r;
+        st.permanent += r;
       }
     });
-    // 包明细与总剩余对不上的部分（汇总口径回退/旧快照）算到期未知，
-    // 不硬塞进临期或永久。
+    st.expired += expiredHere;
+    const remain = Math.max(0, (Number(cred.remain) || 0) - expiredHere);
+    st.total += remain;
     const diff = remain - bucketed;
-    if(diff > 0.005) st.unknown += diff;
+    if(diff > 0.005) st.permanent += diff;
   });
   return st;
 }
@@ -12841,16 +12975,13 @@ function renderAcctOverview(){
   const viewName = (window.VIEW_REALM || 'intl') === 'cn' ? '国内版' : '国际版';
   const st = acctOverviewStats(accountsInView());
   const round2 = n => Math.round(n * 100) / 100;
-  const rest = round2(st.later + st.unknown);
-  const totalSub = st.missing
+  const totalSub = (st.missing
     ? (viewName + ' · ' + st.missing + ' 个账号未查询积分')
-    : (viewName + '全部账号合计');
+    : (viewName + '全部账号合计'))
+    + (st.expired > 0 ? (' · 已剔除过期 ' + fmt(round2(st.expired))) : '');
   const expSub = st.expiring > 0
     ? ('最近 ' + (st.nearestDays < 1 ? '不足 1' : Math.ceil(st.nearestDays)) + ' 天到期')
-    : '7 天内无到期积分';
-  const permSub = rest > 0
-    ? ('另有 ' + fmt(rest) + ' 为 7 天后到期/到期未知')
-    : '不过期包合计';
+    : '无 7 天过期积分';
   const stateSub = st.checkinTotal
     ? ('今日签到完成 ' + st.checkinDone + '/' + st.checkinTotal)
     : '无参与签到的账号';
@@ -12859,12 +12990,12 @@ function renderAcctOverview(){
     +   '<div class="v">' + fmt(round2(st.total)) + '</div>'
     +   '<div class="s" title="' + esc(totalSub) + '">' + esc(totalSub) + '</div></div>'
     + '<div class="acct-ov-card' + (st.expiring > 0 ? ' danger' : '') + '">'
-    +   '<div class="k">临期积分（7 天内到期）</div>'
+    +   '<div class="k">临期积分（7 天过期）</div>'
     +   '<div class="v">' + fmt(round2(st.expiring)) + '</div>'
     +   '<div class="s">' + esc(expSub) + '</div></div>'
     + '<div class="acct-ov-card"><div class="k">永久积分</div>'
     +   '<div class="v">' + fmt(round2(st.permanent)) + '</div>'
-    +   '<div class="s" title="' + esc(permSub) + '">' + esc(permSub) + '</div></div>'
+    +   '<div class="s">不过期，12 月前发放</div></div>'
     + '<div class="acct-ov-card"><div class="k">账号状态</div>'
     +   '<div class="v">' + st.usable + '<small> / ' + st.count + ' 可用</small></div>'
     +   '<div class="s">' + esc(stateSub) + '</div></div>';
@@ -12935,15 +13066,17 @@ function renderAccounts(){
       + '</div>';
     return;
   }
-  // 六列固定宽（账号列吃剩余）：1280 内容区 888px 内整表放得下不横滚，
-  // 积分/用量/操作互不侵占。列宽与 wb-acct-v216 样式层一致。
+  // 六列按比例分配（v2.1.7 本地）：旧版账号列吃全部剩余，1440 下
+  // 401px 大片空白、右侧五列固定窄宽挤在一起。比例 22/22/13/15/13/15
+  // 随屏宽同步伸缩：1280 内容区约 200/200/118/136/118/136，
+  // 1440 约 235/235/139/160/139/160，各列内容都放得下且间距均匀。
   const tableHtml = body => '<div class="table-wrap acct-table-wrap"><table class="data-cards account-cards"><thead><tr>'
-    + '<th style="text-align:left">账号</th>'
-    + '<th style="text-align:left;width:216px">任务/签到</th>'
-    + '<th style="text-align:left;width:96px">出口/权重</th>'
-    + '<th style="text-align:left;width:112px">积分</th>'
-    + '<th style="text-align:right;width:88px">用量</th>'
-    + '<th style="text-align:center;width:124px">操作</th>'
+    + '<th style="text-align:left;width:22%">账号</th>'
+    + '<th style="text-align:left;width:22%">任务/签到</th>'
+    + '<th style="text-align:left;width:13%">出口/权重</th>'
+    + '<th style="text-align:left;width:15%">积分</th>'
+    + '<th style="text-align:right;width:13%">用量</th>'
+    + '<th style="text-align:center;width:15%">操作</th>'
     + '</tr></thead><tbody>' + body + '</tbody></table></div>'
     + '<div class="acct-scroll-hint">表格较宽，可横向滚动查看全部列 →</div>';
   const pager = ACCT_TOTAL_PAGES > 1 ? acctPagerHtml(list.length) : '';
