@@ -9257,21 +9257,25 @@ html[data-ui="next"] main button.sec.mini{
   </div>
 
   <div id="pagePlus" class="main-page">
-    <h1 class="pagetitle">Plus 中心 <span class="pagesub">v2.3.0 · 稳定性 / 任务积分 / 接入 / 调度 / 运维安全</span></h1>
+    <h1 class="pagetitle">Plus 中心 <span class="pagesub">v2.3.1 · 稳定性 / 任务积分 / 接入 / 调度 / 运维安全</span></h1>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
       <section class="card" style="padding:16px">
         <h3>告警与黑名单</h3>
         <label>Webhook URL<input id="plusWebhook" style="width:100%" placeholder="https://..."></label>
         <label>PushPlus Token<input id="plusPushplus" style="width:100%" placeholder="*** 表示已保存"></label>
+        <label>Telegram Bot Token<input id="plusTgToken" type="password" autocomplete="off" style="width:100%" placeholder="*** 表示已保存"></label>
+        <label>Telegram Chat ID<input id="plusTgChat" style="width:100%" placeholder="如 -1001234567890"></label>
+        <label>Telegram 代理（仅 TG 通知用，留空直连）<input id="plusTgProxy" style="width:100%" placeholder="http://192.168.1.250:20171 或 socks5://host:port"></label>
         <label>额度使用率阈值 %<input id="plusPoolPct" type="number" style="width:100%"></label>
         <label>IP 黑名单（每行一个，支持 CIDR）<textarea id="plusIpBlacklist" rows="3" style="width:100%"></textarea></label>
         <label>模型黑名单（每行一个，支持 * 通配）<textarea id="plusModelBlacklist" rows="3" style="width:100%"></textarea></label>
         <label>出站节拍 秒/账号<input id="plusPace" type="number" step="0.1" style="width:100%"></label>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
           <button class="btn" onclick="plusSaveConfig()">保存配置</button>
-          <button class="btn sec" onclick="plusPost('/plus/alerts/test')">发送测试告警</button>
+          <button class="btn sec" onclick="plusAlertTest()">发送测试告警</button>
           <button class="btn sec" onclick="plusPost('/plus/alerts/evaluate')">立即评估告警</button>
         </div>
+        <pre id="plusAlertOut" style="white-space:pre-wrap;word-break:break-word"></pre>
       </section>
       <section class="card" style="padding:16px">
         <h3>对话测试</h3>
@@ -24752,6 +24756,8 @@ async function loadPlus(){
     const c = d.config || {};
     const set=(id,v)=>{const e=document.getElementById(id); if(e) e.value=(v==null?'':v);};
     set('plusWebhook',c.alert_webhook_url); set('plusPushplus',c.alert_pushplus_token);
+    set('plusTgToken',c.alert_telegram_bot_token); set('plusTgChat',c.alert_telegram_chat_id);
+    set('plusTgProxy',c.alert_telegram_proxy);
     set('plusPoolPct',c.alert_pool_usage_threshold); set('plusPace',c.outbound_pace_s);
     set('plusIpBlacklist',(c.ip_blacklist||[]).join('\n'));
     set('plusModelBlacklist',(c.model_blacklist||[]).join('\n'));
@@ -24772,9 +24778,27 @@ async function loadPlus(){
 async function plusSaveConfig(){
   const v=id=>document.getElementById(id).value;
   await postJSON('/plus/config',{alert_webhook_url:v('plusWebhook'),alert_pushplus_token:v('plusPushplus'),
+    alert_telegram_bot_token:v('plusTgToken'),alert_telegram_chat_id:v('plusTgChat'),
+    alert_telegram_proxy:v('plusTgProxy'),
     alert_pool_usage_threshold:Number(v('plusPoolPct')||85),outbound_pace_s:Number(v('plusPace')||0),
     ip_blacklist:v('plusIpBlacklist'),model_blacklist:v('plusModelBlacklist')});
   toast('Plus 配置已保存','ok'); loadPlus();
+}
+async function plusAlertTest(){
+  const out=document.getElementById('plusAlertOut');
+  out.textContent='发送中…';
+  try{
+    const d=await postJSON('/plus/alerts/test',{});
+    const ch=(d.result||{}).channels||{};
+    const names={webhook:'Webhook',pushplus:'PushPlus',telegram:'Telegram'};
+    const lines=Object.keys(names).map(k=>{
+      const c=ch[k]||{};
+      if(!c.configured) return names[k]+'：未配置';
+      return names[k]+'：'+(c.ok?'成功 ✅':'失败 ❌'+(c.error?'（'+c.error+'）':''));
+    });
+    out.textContent=lines.join('\n');
+  }catch(e){ out.textContent='测试失败: '+e.message; }
+  loadPlus();
 }
 async function plusPost(path){
   const d=await postJSON(path,{});

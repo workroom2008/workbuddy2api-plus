@@ -3567,6 +3567,8 @@ class PanelSessions(object):
 # ---- v2.3.0 plus 配置（第2-5批）：告警/黑名单/节拍/调度开关 ----
 PLUS_DEFAULTS = {
     "alert_webhook_url": "", "alert_pushplus_token": "",
+    "alert_telegram_bot_token": "", "alert_telegram_chat_id": "",
+    "alert_telegram_proxy": "",
     "alert_pool_usage_threshold": 85,
     "ip_blacklist": [], "model_blacklist": [],
     "outbound_pace_s": 0, "latency_ewma_enabled": True,
@@ -3588,6 +3590,9 @@ def plus_config(accounts_dir):
     except (TypeError, ValueError): out["alert_pool_usage_threshold"] = 85
     out["alert_webhook_url"] = str(out["alert_webhook_url"] or "").strip()[:500]
     out["alert_pushplus_token"] = str(out["alert_pushplus_token"] or "").strip()[:200]
+    out["alert_telegram_bot_token"] = str(out["alert_telegram_bot_token"] or "").strip()[:200]
+    out["alert_telegram_chat_id"] = str(out["alert_telegram_chat_id"] or "").strip()[:64]
+    out["alert_telegram_proxy"] = str(out["alert_telegram_proxy"] or "").strip()[:300]
     return out
 
 def set_plus_config(accounts_dir, patch):

@@ -550,7 +550,9 @@ class Scheduler:
                 wb_plus.record_receipt(directory, "scheduler_cycle", ok=True,
                     detail="保活%d 签到%d 活跃%d 猫猫%d 国际活跃%d" % (refreshed_count, checkin_count, report_count, travel_count, daily_chat_count))
                 cfg = wb_settings.plus_config(directory)
-                if cfg.get("alert_webhook_url") or cfg.get("alert_pushplus_token"):
+                if (cfg.get("alert_webhook_url") or cfg.get("alert_pushplus_token")
+                        or (cfg.get("alert_telegram_bot_token")
+                            and cfg.get("alert_telegram_chat_id"))):
                     expiring, degraded = [], []
                     for acc in accounts:
                         days = acc.soonest_expiring_days() if hasattr(acc, "soonest_expiring_days") else None
@@ -563,8 +565,12 @@ class Scheduler:
                         "expiring": expiring, "degraded": degraded,
                         "pool_usage_threshold": cfg.get("alert_pool_usage_threshold")})
                     if alerts:
-                        wb_plus.send_alerts(alerts, cfg.get("alert_webhook_url"),
-                                            cfg.get("alert_pushplus_token"))
+                        wb_plus.send_alerts(
+                            alerts, cfg.get("alert_webhook_url"),
+                            cfg.get("alert_pushplus_token"),
+                            telegram_bot_token=cfg.get("alert_telegram_bot_token"),
+                            telegram_chat_id=cfg.get("alert_telegram_chat_id"),
+                            telegram_proxy=cfg.get("alert_telegram_proxy"))
         except Exception:
             pass
 

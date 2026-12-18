@@ -25808,6 +25808,8 @@ class Handler(BaseHTTPRequestHandler):
         masked = dict(cfg)
         if masked.get("alert_pushplus_token"):
             masked["alert_pushplus_token"] = "***"
+        if masked.get("alert_telegram_bot_token"):
+            masked["alert_telegram_bot_token"] = "***"
         accounts = []
         total_remain = 0
         if POOL:
@@ -25845,6 +25847,8 @@ class Handler(BaseHTTPRequestHandler):
             # 掩码占位不覆盖真实 token
             if patch.get("alert_pushplus_token") == "***":
                 patch.pop("alert_pushplus_token")
+            if patch.get("alert_telegram_bot_token") == "***":
+                patch.pop("alert_telegram_bot_token")
             for key in ("ip_blacklist", "model_blacklist"):
                 if isinstance(patch.get(key), str):
                     patch[key] = [x.strip() for x in patch[key].replace(",", "\n").splitlines() if x.strip()]
@@ -25855,9 +25859,13 @@ class Handler(BaseHTTPRequestHandler):
             cfg = wb_settings.plus_config(ACCOUNTS_DIR)
             if path.endswith("/test"):
                 alerts = [{"rule": "test", "uid": "", "title": "workbuddy2api-plus 告警测试",
-                           "body": "这是一条测试告警，webhook/PushPlus 配置生效。"}]
-                result = wb_plus.send_alerts(alerts, cfg.get("alert_webhook_url"),
-                                             cfg.get("alert_pushplus_token"), dedupe_s=0)
+                           "body": "这是一条测试告警，已配置的告警通道（Webhook/PushPlus/Telegram）生效。"}]
+                result = wb_plus.send_alerts(
+                    alerts, cfg.get("alert_webhook_url"),
+                    cfg.get("alert_pushplus_token"), dedupe_s=0,
+                    telegram_bot_token=cfg.get("alert_telegram_bot_token"),
+                    telegram_chat_id=cfg.get("alert_telegram_chat_id"),
+                    telegram_proxy=cfg.get("alert_telegram_proxy"))
             else:
                 snap = self._plus_snapshot()
                 degraded = [a["uid"] for a in snap["accounts"] if a["degraded"]]
@@ -25868,8 +25876,12 @@ class Handler(BaseHTTPRequestHandler):
                     "pool_usage_pct": payload.get("pool_usage_pct"),
                     "pool_usage_threshold": cfg.get("alert_pool_usage_threshold"),
                     "degraded": degraded})
-                result = wb_plus.send_alerts(alerts, cfg.get("alert_webhook_url"),
-                                             cfg.get("alert_pushplus_token"))
+                result = wb_plus.send_alerts(
+                    alerts, cfg.get("alert_webhook_url"),
+                    cfg.get("alert_pushplus_token"),
+                    telegram_bot_token=cfg.get("alert_telegram_bot_token"),
+                    telegram_chat_id=cfg.get("alert_telegram_chat_id"),
+                    telegram_proxy=cfg.get("alert_telegram_proxy"))
                 try:
                     wb_plus._append_jsonl(os.path.join(ACCOUNTS_DIR, "plus_balance.jsonl"),
                                           {"at": time.time(), "total_remain": snap["total_remain"]})

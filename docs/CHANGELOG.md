@@ -1,3 +1,18 @@
+## v2.3.1
+
+- **Telegram 告警通道**：Plus 中心告警三通道并列——Webhook URL（通用
+  JSON）、PushPlus Token、Telegram（Bot Token + Chat ID，调
+  `api.telegram.org/bot<token>/sendMessage`，text 为标题+正文）。
+- **Telegram 专属代理**：代理地址只用于 TG 通知请求，不影响其它出口，
+  留空直连；http/https 走 urllib ProxyHandler，socks5/socks5h 因标准库
+  不支持、用标准库自写 SOCKS5 客户端（无认证/用户名密码 + TLS），
+  不新增依赖。
+- 测试告警覆盖全部已配置通道并逐通道报成功/失败（未配置标未配置）；
+  告警去重逻辑不变；Bot Token 掩码显示、错误信息脱敏、不进日志/仓库；
+  设置走现有 plus 配置持久化，旧配置兼容。
+- 全量测试：**283 个套件：215 个 Python + 68 个 JS**（新增 TG 通道
+  mock 专项，不真发）。
+
 ## v2.3.0
 
 - **第0批**：路线图现状核对（refresh单飞/静态Key/口令分离/原地更新/

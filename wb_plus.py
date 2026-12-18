@@ -16,8 +16,11 @@ import json
 import os
 import re
 import secrets
+import socket
+import ssl
 import threading
 import time
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -367,7 +370,7 @@ def failed_items(receipt):
     return [i for i in (receipt or {}).get("items") or [] if not i.get("ok")]
 
 
-# ------------------------------------------------- 第2批 告警 webhook + PushPlus
+# ------------------------------------------------- 第2批 告警 webhook + PushPlus + Telegram
 _ALERT_SENT = {}
 _ALERT_LOCK = threading.Lock()
 
@@ -408,11 +411,133 @@ def _post_json(url, payload, opener=None, timeout=10):
         return getattr(resp, "status", 200)
 
 
+def _scrub(text, *secrets_):
+    out = str(text or "")
+    for secret in secrets_:
+        if secret:
+            out = out.replace(str(secret), "***")
+    return out[:200]
+
+
+def _socks5_post_json(url, payload, proxy, timeout=10):
+    """标准库自写 SOCKS5 客户端（urllib ProxyHandler 不支持 socks5，
+    项目无第三方依赖，不为此新增依赖）：握手（无认证/用户名密码）→
+    CONNECT 目标 → https 时 TLS 包装 → 发 HTTP POST，返回状态码。
+    只供 Telegram 告警通道使用。"""
+    p = urllib.parse.urlparse(proxy)
+    if not p.hostname or not p.port:
+        raise ValueError("Telegram 代理地址不完整，需形如 socks5://host:port")
+    target = urllib.parse.urlparse(url)
+    host = target.hostname or ""
+    port = target.port or (443 if target.scheme == "https" else 80)
+    sock = socket.create_connection((p.hostname, p.port), timeout=timeout)
+    try:
+        sock.settimeout(timeout)
+        methods = b"\x00\x02" if p.username else b"\x00"
+        sock.sendall(b"\x05" + bytes([len(methods)]) + methods)
+        head = sock.recv(2)
+        if len(head) != 2 or head[0] != 5 or head[1] == 0xFF:
+            raise OSError("SOCKS5 代理握手失败")
+        if head[1] == 2:
+            user = urllib.parse.unquote(p.username or "").encode()
+            pw = urllib.parse.unquote(p.password or "").encode()
+            sock.sendall(b"\x01" + bytes([len(user)]) + user +
+                         bytes([len(pw)]) + pw)
+            auth = sock.recv(2)
+            if len(auth) != 2 or auth[1] != 0:
+                raise OSError("SOCKS5 代理认证失败")
+        host_b = host.encode("idna")
+        sock.sendall(b"\x05\x01\x00\x03" + bytes([len(host_b)]) + host_b +
+                     port.to_bytes(2, "big"))
+        reply = sock.recv(4)
+        if len(reply) != 4 or reply[1] != 0:
+            raise OSError("SOCKS5 代理 CONNECT 失败（code=%s）"
+                          % (reply[1] if len(reply) > 1 else "?"))
+        atyp = reply[3]
+        if atyp == 1:
+            sock.recv(4)
+        elif atyp == 3:
+            sock.recv(sock.recv(1)[0])
+        elif atyp == 4:
+            sock.recv(16)
+        sock.recv(2)  # bound port
+        if target.scheme == "https":
+            sock = ssl.create_default_context().wrap_socket(
+                sock, server_hostname=host)
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        path = target.path or "/"
+        if target.query:
+            path += "?" + target.query
+        req = ("POST %s HTTP/1.1\r\nHost: %s\r\nContent-Type: application/json\r\n"
+               "Content-Length: %d\r\nConnection: close\r\n\r\n"
+               % (path, host, len(data))).encode() + data
+        sock.sendall(req)
+        status_line = b""
+        while b"\r\n" not in status_line and len(status_line) < 8192:
+            chunk = sock.recv(1024)
+            if not chunk:
+                break
+            status_line += chunk
+        m = re.match(rb"HTTP/\d\.\d (\d{3})", status_line)
+        if not m:
+            raise OSError("Telegram 响应不可解析")
+        status = int(m.group(1))
+        if status >= 400:
+            raise OSError("Telegram HTTP %d" % status)
+        return status
+    finally:
+        try:
+            sock.close()
+        except Exception:
+            pass
+
+
+def _telegram_post(bot_token, chat_id, text, proxy="", opener=None, timeout=10):
+    """发 Telegram 消息；proxy 只作用于本请求（http/https 走 ProxyHandler，
+    socks5/socks5h 走 _socks5_post_json），留空直连。Token 只进 URL 路径，
+    异常信息由调用方 _scrub，绝不回显。"""
+    url = "https://api.telegram.org/bot%s/sendMessage" % bot_token
+    payload = {"chat_id": chat_id, "text": text}
+    proxy = str(proxy or "").strip()
+    if opener is not None:  # 测试注入 / 调用方自带 opener 时优先
+        return _post_json(url, payload, opener=opener, timeout=timeout)
+    if not proxy:
+        return _post_json(url, payload, timeout=timeout)
+    if "://" not in proxy:
+        proxy = "http://" + proxy
+    scheme = urllib.parse.urlparse(proxy).scheme.lower()
+    if scheme in ("http", "https"):
+        opener_ = urllib.request.build_opener(
+            urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+        return _post_json(url, payload, opener=opener_.open, timeout=timeout)
+    if scheme in ("socks5", "socks5h"):
+        return _socks5_post_json(url, payload, proxy, timeout=timeout)
+    raise ValueError("Telegram 代理只支持 http:// 或 socks5:// 地址")
+
+
 def send_alerts(alerts, webhook_url="", pushplus_token="", opener=None,
-                dedupe_s=86400.0, now=None):
-    """发告警到 webhook（JSON）与 PushPlus；同 rule+uid 在 dedupe 窗口内不重发。"""
+                dedupe_s=86400.0, now=None, telegram_bot_token="",
+                telegram_chat_id="", telegram_proxy=""):
+    """发告警到已配置通道（webhook JSON / PushPlus / Telegram 并列）；
+    同 rule+uid 在 dedupe 窗口内不重发。返回逐通道结果 channels，
+    错误信息已脱敏（不含任何 token）。"""
     now = time.time() if now is None else now
     sent, skipped = [], []
+    channels = {
+        "webhook": {"configured": bool(webhook_url), "ok": None, "error": ""},
+        "pushplus": {"configured": bool(pushplus_token), "ok": None, "error": ""},
+        "telegram": {"configured": bool(telegram_bot_token and telegram_chat_id),
+                     "ok": None, "error": ""},
+    }
+
+    def note(name, error=""):
+        ch = channels[name]
+        if error:
+            ch["ok"] = False
+            ch["error"] = error
+        elif ch["ok"] is not False:
+            ch["ok"] = True
+
     for alert in alerts or []:
         key = (alert.get("rule"), alert.get("uid"))
         with _ALERT_LOCK:
@@ -428,8 +553,9 @@ def send_alerts(alerts, webhook_url="", pushplus_token="", opener=None,
                                          "rule": alert["rule"], "uid": alert["uid"]},
                            opener=opener)
                 ok = True
-            except Exception:
-                pass
+                note("webhook")
+            except Exception as exc:
+                note("webhook", _scrub(exc, pushplus_token, telegram_bot_token))
         if pushplus_token:
             try:
                 _post_json("https://www.pushplus.plus/send",
@@ -437,10 +563,21 @@ def send_alerts(alerts, webhook_url="", pushplus_token="", opener=None,
                             "content": alert["body"], "template": "txt"},
                            opener=opener)
                 ok = True
-            except Exception:
-                pass
+                note("pushplus")
+            except Exception as exc:
+                note("pushplus", _scrub(exc, pushplus_token, telegram_bot_token))
+        if telegram_bot_token and telegram_chat_id:
+            try:
+                _telegram_post(telegram_bot_token, telegram_chat_id,
+                               "%s\n%s" % (alert["title"], alert["body"]),
+                               proxy=telegram_proxy, opener=opener)
+                ok = True
+                note("telegram")
+            except Exception as exc:
+                note("telegram", _scrub(exc, telegram_bot_token, pushplus_token))
         (sent if ok else skipped).append(key)
-    return {"sent": [list(k) for k in sent], "skipped": [list(k) for k in skipped]}
+    return {"sent": [list(k) for k in sent], "skipped": [list(k) for k in skipped],
+            "channels": channels}
 
 
 # ------------------------------------------------- 第3批 模型黑名单/付费标注/静态Key
