@@ -6919,6 +6919,194 @@ def _credits_sweep(targets, paced=True):
                         "credits": account.credits, "error": res.get("error", "")})
     return results
 
+# ------------------------------------------------- 一键做任务异步 job（实时进度）
+# 任务流水一个账号要跑几十秒到几分钟：同步等返回时页面上只有一行
+# 「正在启动」，失败更只剩裸 503（2026-12-18 实测）。面板改走异步：
+# POST /tasks/run {async:true} 立刻回 job_id，后台线程逐账号跑、
+# 每行日志实时进 job，前端轮询 GET /tasks/run/status?id= 显示进度。
+# 同一时刻只跑一个 job：重复点击附着到正在跑的 job，不双跑轰上游。
+_TASK_JOBS = {}
+_TASK_JOBS_LOCK = threading.Lock()
+_TASK_JOB_SEQ = [0]
+
+
+def _task_job_snapshot(job):
+    return {
+        "ok": job["state"] != "error",
+        "job_id": job["id"],
+        "state": job["state"],          # running / done / error
+        "logs": list(job["logs"]),
+        "results": list(job["results"]),
+        "credit_added": job["credit_added"],
+        "success_count": job["success_count"],
+        "fail_count": job["fail_count"],
+        "accounts_count": job["accounts_count"],
+        "partial": job["partial"],
+        "msg": job["msg"],
+        "started_at": job["started_at"],
+        "finished_at": job["finished_at"],
+    }
+
+
+def run_tasks_batch(targets, claim=True, emit=None):
+    """逐账号跑成长任务流水，返回汇总 dict（同步/异步共用同一条路）。
+
+    emit(line) 可选：每行日志实时回调（异步 job 的实时进度）。
+    单账号异常只记该账号失败、继续其余账号，绝不穿透到 HTTP handler
+    掐连接（裸 503 的根源）。结果逐账号列明成功/失败与原因。
+    """
+    from wb_tasks import run_growth_tasks
+    combined_logs = []
+
+    def _emit(line):
+        combined_logs.append(line)
+        if emit:
+            try:
+                emit(line)
+            except Exception:
+                pass
+
+    total_credit = 0
+    results = []
+    for i, acc in enumerate(targets):
+        uid_str = acc.uid[:8] if acc.uid else "?"
+        nick = acc.nickname or uid_str
+        _emit(f"====== 正在为账号 [{nick} ({acc.uid})] 执行全自动成长任务 "
+              f"({i+1}/{len(targets)}) ======")
+        streamed = []
+
+        def _on_log(line, _streamed=streamed):
+            _streamed.append(line)
+            if emit:
+                try:
+                    emit(f"  {line}")
+                except Exception:
+                    pass
+
+        try:
+            try:
+                res = run_growth_tasks(acc, gap=1.0, claim=claim,
+                                       on_log=_on_log)
+            except TypeError as exc:
+                if "on_log" not in str(exc):
+                    raise
+                # 旧签名（测试桩）不认 on_log：退回同步日志
+                res = run_growth_tasks(acc, gap=1.0, claim=claim)
+            if not isinstance(res, dict):
+                res = {"ok": False, "msg": "任务流水无返回", "logs": []}
+        except Exception as exc:
+            res = {"ok": False, "earned_credit": 0,
+                   "msg": f"执行异常: {exc}",
+                   "logs": [f"! 账号 [{nick}] 任务流水异常: {exc}"]}
+            log("tasks/run: %s failed: %s" % (uid_str, exc), level="WARN")
+        # run_growth_tasks() reports its total as "earned_credit";
+        # reading the old "credit_added" name silently summed zeros
+        # and the dashboard always showed "+0 积分".
+        earned = res.get("earned_credit") or 0
+        total_credit += earned
+        # 缺 ok 字段的旧返回（只有 logs/earned_credit）按成功计；
+        # 明确 ok=False 才算该账号失败，原因取 msg 或日志尾行。
+        ok = res.get("ok", True) is not False
+        reason = "" if ok else (res.get("msg") or res.get("error") or "")
+        if not ok and not reason:
+            tail = [l for l in (res.get("logs") or []) if str(l).strip()]
+            reason = str(tail[-1]) if tail else "未知原因"
+        # 内层日志已实时 emit 过的只进 combined，不重复 emit。
+        inner = [f"  {l}" for l in (res.get("logs") or [])]
+        if streamed:
+            combined_logs.extend(inner)
+        else:
+            for line in inner:
+                _emit(line)
+        _emit(f"------ 账号 [{nick}] {'✓ 完成' if ok else '✗ 失败'}"
+              f"，本次 +{earned} 积分"
+              + (f"，原因: {reason}" if reason else "") + " ------")
+        results.append({"uid": acc.uid, "nickname": nick, "ok": ok,
+                        "earned_credit": earned, "error": reason})
+        if i < len(targets) - 1:
+            time.sleep(1.5)
+    ok_count = sum(1 for r in results if r["ok"])
+    fail_count = len(results) - ok_count
+    _emit(f"====== 全部 {len(targets)} 个账号任务执行完毕：成功 {ok_count} 个"
+          + (f"，失败 {fail_count} 个" if fail_count else "")
+          + f"，累计新增积分: +{total_credit} ======")
+    if fail_count:
+        for r in results:
+            if not r["ok"]:
+                _emit(f"  ✗ [{r['nickname']}] {r['error']}")
+    add_log_entry(
+        f"[任务福利] 批量成长任务执行完成，共 {len(targets)} 个账号"
+        f"（成功 {ok_count}，失败 {fail_count}），新增积分 +{total_credit}",
+        tag="tasks")
+    return {
+        "ok": fail_count == 0,
+        "partial": 0 < fail_count < len(results),
+        "credit_added": total_credit,
+        "logs": combined_logs,
+        "results": results,
+        "success_count": ok_count,
+        "fail_count": fail_count,
+        "accounts_count": len(targets),
+        "msg": (f"成功 {ok_count}/{len(results)} 个账号"
+                + (f"，失败 {fail_count} 个（详见日志）" if fail_count else "")
+                + f"，累计 +{total_credit} 积分"),
+    }
+
+
+def start_tasks_job(targets, claim=True):
+    """启动（或附着到正在跑的）一键做任务 job，返回 job 快照。"""
+    with _TASK_JOBS_LOCK:
+        for job in _TASK_JOBS.values():
+            if job["state"] == "running":
+                snap = _task_job_snapshot(job)
+                snap["attached"] = True
+                return snap
+        _TASK_JOB_SEQ[0] += 1
+        job_id = "tasks-%d-%s" % (_TASK_JOB_SEQ[0], uuid.uuid4().hex[:8])
+        job = {"id": job_id, "state": "running", "logs": [], "results": [],
+               "credit_added": 0, "success_count": 0, "fail_count": 0,
+               "accounts_count": len(targets), "partial": False,
+               "msg": "任务流水执行中...", "started_at": time.time(),
+               "finished_at": None}
+        _TASK_JOBS[job_id] = job
+        # 只保留最近几个 job，防内存无界增长
+        while len(_TASK_JOBS) > 5:
+            oldest = min(_TASK_JOBS.values(), key=lambda j: j["started_at"])
+            if oldest["state"] == "running":
+                break
+            del _TASK_JOBS[oldest["id"]]
+
+    def _worker():
+        def _emit(line):
+            with _TASK_JOBS_LOCK:
+                job["logs"].append(line)
+        try:
+            result = run_tasks_batch(targets, claim=claim, emit=_emit)
+            with _TASK_JOBS_LOCK:
+                job.update(state="done", results=result["results"],
+                           credit_added=result["credit_added"],
+                           success_count=result["success_count"],
+                           fail_count=result["fail_count"],
+                           partial=result["partial"], msg=result["msg"],
+                           finished_at=time.time())
+                # logs 已由 emit 逐行写入；与最终 combined 对齐防漏行
+                if len(result["logs"]) > len(job["logs"]):
+                    job["logs"] = list(result["logs"])
+        except Exception as exc:  # 兜底：job 必须落到终态，前端才不会无限轮询
+            log("tasks job failed: %s" % exc, level="WARN")
+            with _TASK_JOBS_LOCK:
+                job["logs"].append(f"! 任务流水异常: {exc}")
+                job.update(state="error", msg=f"任务流水异常: {exc}",
+                           finished_at=time.time())
+        finally:
+            invalidate_tasks_cache()
+
+    threading.Thread(target=_worker, name="tasks-run-job",
+                     daemon=True).start()
+    with _TASK_JOBS_LOCK:
+        return _task_job_snapshot(job)
+
+
 # Release discovery only - the checker never downloads or installs anything.
 UPDATES = None
 ACCOUNTS_DIR = os.environ.get("ACCOUNTS_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'accounts')
@@ -21350,6 +21538,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._get_usage_timeseries(query)
         if path == "/activity/history":
             return self._get_activity_history(query)
+        if path == "/tasks/run/status":
+            return self._get_tasks_run_status(query)
         if path == "/tasks":
             return self._get_tasks(query)
         if path == "/scheduler":
@@ -24587,31 +24777,27 @@ class Handler(BaseHTTPRequestHandler):
             targets = POOL.task_accounts("cn")
         if not targets:
             return self._json_panel(200, {"ok": False, "msg": "未找到参与任务的国内版账号"})
-        from wb_tasks import run_growth_tasks
         claim = payload.get("claim", True) is not False
-        combined_logs = []
-        total_credit = 0
-        for i, acc in enumerate(targets):
-            uid_str = acc.uid[:8] if acc.uid else "?"
-            nick = acc.nickname or uid_str
-            combined_logs.append(f"====== 正在为账号 [{nick} ({acc.uid})] 执行全自动成长任务 ({i+1}/{len(targets)}) ======")
-            res = run_growth_tasks(acc, gap=1.0, claim=claim)
-            # run_growth_tasks() reports its total as "earned_credit";
-            # reading the old "credit_added" name silently summed zeros
-            # and the dashboard always showed "+0 积分".
-            total_credit += res.get("earned_credit") or 0
-            for l in res.get("logs") or []:
-                combined_logs.append(f"  {l}")
-            if i < len(targets) - 1:
-                time.sleep(1.5)
-        combined_logs.append(f"====== 全部 {len(targets)} 个账号任务执行完毕，累计新增积分: +{total_credit} ======")
-        add_log_entry(f"[任务福利] 批量成长任务执行完成，共 {len(targets)} 个账号，新增积分 +{total_credit}", tag="tasks")
-        return self._json_panel(200, {
-            "ok": True,
-            "credit_added": total_credit,
-            "logs": combined_logs,
-            "accounts_count": len(targets)
-        })
+        if payload.get("async"):
+            # 面板走异步：立刻回 job_id，前端轮询 status 逐行显示进度；
+            # 已有 job 在跑则附着，不双跑。
+            snap = start_tasks_job(targets, claim=claim)
+            snap["async"] = True
+            return self._json_panel(200, snap)
+        return self._json_panel(200, run_tasks_batch(targets, claim=claim))
+
+    def _get_tasks_run_status(self, query):
+        job_id = (query.get("id") or [""])[0]
+        with _TASK_JOBS_LOCK:
+            job = _TASK_JOBS.get(job_id)
+            if job is None and _TASK_JOBS:
+                # 没带 id 时回最近一个 job（页面刷新后能接回进度）
+                job = max(_TASK_JOBS.values(), key=lambda j: j["started_at"])
+            if job is None:
+                return self._json_panel(200, {"ok": False, "state": "none",
+                                              "msg": "暂无任务流水记录",
+                                              "logs": [], "results": []})
+            return self._json_panel(200, _task_job_snapshot(job))
 
     def _route_tasks_claim(self, payload):
         if not POOL:
@@ -24626,7 +24812,10 @@ class Handler(BaseHTTPRequestHandler):
         if not target or target.realm != "cn":
             return self._json_panel(200, {"ok": False, "msg": "未找到指定的国内版账号"})
         from wb_tasks import claim_task
-        res = claim_task(target, code)
+        try:
+            res = claim_task(target, code)
+        except Exception as exc:
+            res = {"ok": False, "msg": f"领取异常: {exc}", "credit": 0}
         invalidate_tasks_cache()
         return self._json_panel(200, {
             "ok": bool(res.get("ok")),
@@ -24653,7 +24842,10 @@ class Handler(BaseHTTPRequestHandler):
         for i, acc in enumerate(targets):
             uid_str = acc.uid[:8] if acc.uid else "?"
             nick = acc.nickname or uid_str
-            res = run_streak_bonus(acc)
+            try:
+                res = run_streak_bonus(acc)
+            except Exception as exc:
+                res = {"ok": False, "msg": f"执行异常: {exc}"}
             results.append(f"{nick}: {res.get('msg')}")
             add_log_entry(f"[任务福利] 账号 [{nick}] 连登管家与抽奖: {res.get('msg')}", tag="tasks")
             if i < len(targets) - 1:
@@ -24679,7 +24871,11 @@ class Handler(BaseHTTPRequestHandler):
         for i, acc in enumerate(targets):
             uid_str = acc.uid[:8] if acc.uid else "?"
             nick = acc.nickname or uid_str
-            res = do_cat_travel(acc)
+            try:
+                res = do_cat_travel(acc)
+            except Exception as exc:
+                res = {"ok": False, "action": "error",
+                       "msg": f"执行异常: {exc}", "credit": 0}
             results.append({
                 "uid": acc.uid,
                 "nickname": nick,

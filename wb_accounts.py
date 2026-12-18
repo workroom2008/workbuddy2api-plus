@@ -645,6 +645,27 @@ def _parse_time_text(value):
         return None
 
 
+def package_dedup_key(raw_acc):
+    """积分包去重键（字符串）。
+
+    上游 AccountId 类型不稳定：同一接口有的包给字符串、有的给整数
+    （2026-12-18 实测 fallback 明细为 int）。v2.1.7 去重改动直接对它
+    调 .strip("|")，int 包一出现 fetch_credits 就 AttributeError，
+    一键做任务在最后刷积分一步整批崩掉、前端只看到裸 503。统一在这里
+    强转 str；AccountId 缺失/为空时用包名+资源+创建时间兜底，免得
+    同一包在免费/付费两份名单里翻倍计数。返回 "" 表示无可用键
+    （不去重、照单全收）。
+    """
+    if not isinstance(raw_acc, dict):
+        return ""
+    acc_id = raw_acc.get("AccountId")
+    if acc_id is None or acc_id == "":
+        acc_id = "|".join(
+            str(raw_acc.get(k) or "") for k in
+            ("PackageCode", "ResourceId", "CreateTime", "CycleEndTime"))
+    return str(acc_id).strip("|")
+
+
 def package_days_left(pkg, now=None):
     """包距到期还有几天（现算，不用抓取时冻结的 days_left）。
 
@@ -3475,14 +3496,12 @@ class Account(object):
         packages = []
         seen_account_ids = set()
         for raw_acc in (free_accs + paid_accs):
-            # 同一包可能同时出现在免费/付费两份名单；AccountId 缺失时
-            # 用包名+资源+创建时间兜底去重，免得积分翻倍计数。
-            acc_id = raw_acc.get("AccountId") or "|".join(
-                str(raw_acc.get(k) or "") for k in
-                ("PackageCode", "ResourceId", "CreateTime", "CycleEndTime"))
-            if acc_id.strip("|") and acc_id in seen_account_ids:
+            # 同一包可能同时出现在免费/付费两份名单，去重键见
+            # package_dedup_key（AccountId 可能是 int，不能直接 .strip）。
+            acc_id = package_dedup_key(raw_acc)
+            if acc_id and acc_id in seen_account_ids:
                 continue
-            if acc_id.strip("|"):
+            if acc_id:
                 seen_account_ids.add(acc_id)
             packages.append(self._parse_package_account(raw_acc))
 
@@ -3575,12 +3594,10 @@ class Account(object):
         packages = []
         seen_ids = set()
         for a in accounts:
-            acc_id = a.get("AccountId") or "|".join(
-                str(a.get(k) or "") for k in
-                ("PackageCode", "ResourceId", "CreateTime", "CycleEndTime"))
-            if acc_id.strip("|") and acc_id in seen_ids:
+            acc_id = package_dedup_key(a)
+            if acc_id and acc_id in seen_ids:
                 continue
-            if acc_id.strip("|"):
+            if acc_id:
                 seen_ids.add(acc_id)
             packages.append(self._parse_package_account(a))
 
@@ -3816,7 +3833,17 @@ class Account(object):
         then race to publish whichever answer came back second.
         """
         with self._credits_lock:
-            res = self._fetch_credits_raw()
+            try:
+                res = self._fetch_credits_raw()
+            except Exception as exc:
+                # 刷积分是收尾动作，绝不能把调用方（做任务流水、签到、
+                # 旅行领奖）一起带崩：失败就报失败、保留旧快照。
+                # 2026-12-18 一键做任务裸 503 就是这里抛 AttributeError
+                # 穿透到 HTTP handler、连接被掐、反代回 503。
+                if self._previous_snapshot():
+                    return self._keep_snapshot(
+                        "积分刷新失败，已保留上次快照：%s" % exc)
+                return {"ok": False, "error": "积分刷新失败：%s" % exc}
             if isinstance(res, dict) and res.get("ok"):
                 self.revive_balance_cooldown()
                 # 档位跟着积分刷新走（#505）：同一处节流、同一个后台循环，

@@ -336,14 +336,25 @@ def read_ledger(accounts_dir, limit=100):
 
 
 def claimable_tasks(tasks):
-    """补领清扫对象：已达标/已完成未领的任务。"""
+    """补领清扫对象：已达标/已完成未领的任务。
+
+    已领取、未解锁（locked，Sequential 族每日解锁一环，领也领不到）
+    一律跳过不报错；target 必须 >0 才认进度达标（target 缺失/为 0 时
+    cur>=tgt 恒真，会把没达标的任务误判可领、刷假失败）。
+    """
     out = []
     for t in tasks or []:
+        if not isinstance(t, dict) or t.get("locked"):
+            continue
         status = str(t.get("status") or "")
-        cur, tgt = t.get("current") or 0, t.get("target") or 1
         if status == "claimed":
             continue
-        if status == "completed" or cur >= tgt:
+        try:
+            cur = float(t.get("current") or 0)
+            tgt = float(t.get("target") or 0)
+        except (TypeError, ValueError):
+            continue
+        if status == "completed" or (tgt > 0 and cur >= tgt):
             out.append(t)
     return out
 

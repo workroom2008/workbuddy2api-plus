@@ -178,18 +178,26 @@ def fetch_growth_tasks(account, mp=False):
             tasks = []
             specs = MP_TASK_SPECS if mp else TASK_SPECS
             for t in raw_tasks:
-                code = t.get("task_code") or ""
+                code = t.get("task_code") or t.get("code") or ""
                 spec = specs.get(code, {})
                 prog = t.get("progress") or {}
+                # progress 可能是 {current,target} 也可能平铺在任务上；
+                # locked（未解锁，Sequential 族每日解锁一环）必须透传，
+                # 否则流水会对锁定任务接取/上报/领奖，刷一串假失败。
+                cur = prog.get("current", t.get("current", 0))
+                tgt = prog.get("target", t.get("target", spec.get("target", 1)))
                 tasks.append({
                     "task_code": code,
                     "name": t.get("title") or spec.get("name") or code,
                     "description": t.get("description") or t.get("task_desc") or "",
                     "jump_url": t.get("jump_url") or "",
-                    "status": t.get("accept_status") or "not_accepted",
+                    "status": t.get("accept_status") or t.get("status")
+                              or "not_accepted",
                     "task_type": t.get("task_type") or "",
-                    "current": prog.get("current", 0),
-                    "target": prog.get("target", spec.get("target", 1)),
+                    "locked": bool(t.get("locked")),
+                    "current": cur if isinstance(cur, (int, float)) else 0,
+                    "target": tgt if isinstance(tgt, (int, float)) and tgt > 0
+                              else spec.get("target", 1),
                     "reward_credit": t.get("reward_credit") or spec.get("reward", 0),
                     "reward_energy": t.get("reward_energy", 0),
                     "unforgeable": bool(spec.get("unforgeable")),
@@ -333,59 +341,76 @@ def accept_tasks(account, codes, chunk=20, mp=False):
     return out
 
 
+def _claim_parse(d):
+    """领奖响应信封 -> 结果 dict；already_claimed 是幂等成功（+0，不重复计数）。"""
+    if isinstance(d, dict) and d.get("code") == 0:
+        data = d.get("data") or {}
+        if data.get("already_claimed"):
+            return {"ok": True, "credit": 0, "energy": 0,
+                    "already_claimed": True, "msg": "已领取过"}
+        return {"ok": True, "credit": data.get("credit", 0) or 0,
+                "energy": data.get("energy", 0) or 0}
+    msg = (d.get("msg") if isinstance(d, dict) else None) or \
+        ("code=%s" % (d.get("code") if isinstance(d, dict) else "?"))
+    return {"ok": False, "credit": 0, "energy": 0, "msg": msg}
+
+
+def _claim_once(account, url, headers):
+    req = urllib.request.Request(url, data=b"{}", method="POST",
+                                 headers=headers)
+    try:
+        with _accounts.urlopen(req, timeout=15, proxy=account.proxy) as resp:
+            return _claim_parse(json.loads(resp.read().decode("utf-8")))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", "replace") if exc.fp else ""
+        try:
+            msg = json.loads(body).get("msg") or ("HTTP %s" % exc.code)
+        except Exception:
+            msg = "HTTP %s" % exc.code
+        return {"ok": False, "credit": 0, "energy": 0, "msg": msg,
+                "http_status": exc.code}
+    except Exception as exc:
+        return {"ok": False, "credit": 0, "energy": 0, "msg": str(exc)}
+
+
 def claim_task(account, code, mp=False):
-    """领取任务奖励。支持小程序口径与 copilot.tencent.com -> www.workbuddy.cn 自动降级。"""
-    url = f"{CHAT_BASE}/activity/growth/tasks/{code}/claim"
+    """领取任务奖励：chat 域先行，失败降级 Web 成长中心域再试一次。
+
+    同类项目实测口径：Web 域 www.workbuddy.cn 的
+    /activity/growth/tasks/{code}/claim（带 Origin/Referer/
+    x-client-platform: web）是成长中心真实领奖端点；chat 域对部分
+    任务/租户形态会 400 或 200+业务码拒绝。以前只在 HTTP 400 时降级，
+    200 非 0 码直接判失败——达标任务可能就这样领不到。现在两种失败都
+    降级 Web 域兜底；重复领上游回 already_claimed，幂等不重复入账，
+    所以兜底重试安全。两边都失败时把两边原因一起透传，不笼统报错。
+    """
     hdrs = account.headers("chat")
     if mp:
         hdrs.update(MP_HEADERS)
-    req = urllib.request.Request(url, data=b"{}", method="POST", headers=hdrs)
-    try:
-        with _accounts.urlopen(req, timeout=15, proxy=account.proxy) as resp:
-            d = json.loads(resp.read().decode("utf-8"))
-            if d.get("code") == 0:
-                data = d.get("data") or {}
-                return {"ok": True, "credit": data.get("credit", 0), "energy": data.get("energy", 0)}
-            # 200 + 非0码 (典型: 400 task not completed —— 进度还没落账就来领奖)
-            _log(f"task {code} claim rejected: {d.get('msg')}")
-            return {"ok": False, "credit": 0, "energy": 0, "msg": d.get("msg") or f"code={d.get('code')}"}
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", "replace") if exc.fp else ""
-        err_msg = f"HTTP {exc.code}"
-        try:
-            err_msg = json.loads(body).get("msg") or err_msg
-        except Exception:
-            pass
-        if exc.code == 400:
-            # 降级到 web 域领奖
-            web_url = f"{WEB_BASE}/activity/growth/tasks/{code}/claim"
-            web_hdrs = {
-                "Authorization": "Bearer " + account.access_token,
-                "Accept": "application/json, text/plain, */*",
-                "Content-Type": "application/json",
-                "Origin": WEB_BASE,
-                "Referer": f"{WEB_BASE}/profile/growth-center",
-                "x-client-platform": "web",
-                "User-Agent": WEB_UA,
-                "X-User-Id": account.uid,
-                "X-Domain": WEB_BASE,
-            }
-            try:
-                req_web = urllib.request.Request(web_url, data=b"{}", method="POST", headers=web_hdrs)
-                with _accounts.urlopen(req_web, timeout=15, proxy=account.proxy) as resp:
-                    d = json.loads(resp.read().decode("utf-8"))
-                    if d.get("code") == 0:
-                        data = d.get("data") or {}
-                        return {"ok": True, "credit": data.get("credit", 0), "energy": data.get("energy", 0)}
-                    _log(f"task {code} web claim rejected: code={d.get('code')} msg={d.get('msg')}")
-                    return {"ok": False, "credit": 0, "energy": 0, "msg": d.get("msg") or err_msg}
-            except Exception as exc2:
-                _log(f"task {code} web claim failed: {exc2}")
-        _log(f"task {code} claim failed: {err_msg}")
-        return {"ok": False, "credit": 0, "energy": 0, "msg": err_msg}
-    except Exception as exc:
-        _log(f"task {code} claim failed: {exc}")
-    return {"ok": False, "credit": 0, "energy": 0}
+    res = _claim_once(account, f"{CHAT_BASE}/activity/growth/tasks/{code}/claim",
+                      hdrs)
+    if res.get("ok"):
+        return res
+    _log(f"task {code} claim chat-domain rejected: {res.get('msg')}, "
+         f"falling back to web domain")
+    web_hdrs = {
+        "Authorization": "Bearer " + account.access_token,
+        "Accept": "application/json, text/plain, */*",
+        "Content-Type": "application/json",
+        "Origin": WEB_BASE,
+        "Referer": f"{WEB_BASE}/profile/growth-center",
+        "x-client-platform": "web",
+        "User-Agent": WEB_UA,
+        "X-User-Id": account.uid,
+        "X-Domain": WEB_BASE,
+    }
+    web = _claim_once(account, f"{WEB_BASE}/activity/growth/tasks/{code}/claim",
+                      web_hdrs)
+    if web.get("ok"):
+        return web
+    _log(f"task {code} claim failed: chat={res.get('msg')} web={web.get('msg')}")
+    return {"ok": False, "credit": 0, "energy": 0,
+            "msg": web.get("msg") or res.get("msg") or "领奖失败"}
 
 
 def extract_expert_from_task(task):
@@ -732,6 +757,9 @@ def _progress_one(account, t, logs, gap, claim=True):
 
     if status == "claimed":
         return 0
+    if t.get("locked"):
+        logs.append(f"⏭ 任务 [{spec['name']}] 尚未解锁，跳过（解锁后再跑自动领取）")
+        return 0
 
     # 已完成的任务先领奖 —— 桌面端/夜间任务也可能被真实操作完成
     # (例如用户自己在桌面端用了一次, 或夜里调度器点亮了), 这类任务必须
@@ -895,7 +923,8 @@ def run_miniprogram_tasks(account, gap=1.0, claim=True):
         return {"ok": True, "logs": logs, "earned_credit": 0}
 
     logs.append(f"📱 发现 {len(supported)} 个小程序成长任务，开始执行自动化...")
-    unaccepted = [t["task_code"] for t in supported if t["status"] == "not_accepted"]
+    unaccepted = [t["task_code"] for t in supported
+                  if t["status"] == "not_accepted" and not t.get("locked")]
     if unaccepted:
         acc = accept_tasks(account, unaccepted, mp=True)
         if acc.get("accepted"):
@@ -915,10 +944,10 @@ def run_miniprogram_tasks(account, gap=1.0, claim=True):
         tgt = t.get("target", 1)
         name = t.get("name") or code
 
-        if status == "claimed":
+        if status == "claimed" or t.get("locked"):
             continue
 
-        if status == "completed" or cur >= tgt:
+        if status == "completed" or (tgt > 0 and cur >= tgt):
             if claim:
                 res = claim_task(account, code, mp=True)
                 if res.get("ok"):
@@ -981,12 +1010,24 @@ def run_miniprogram_tasks(account, gap=1.0, claim=True):
             time.sleep(1.5)
             if claim:
                 res = claim_task(account, code, mp=True)
+                if not res.get("ok"):
+                    # 进度落账有延迟：等一会儿回读确认达标再领一次，
+                    # 不把「还没入账」误报成领奖失败（末尾清扫也会兜底）。
+                    time.sleep(2.5)
+                    fresh = next((x for x in fetch_growth_tasks(account, mp=True)
+                                  if x["task_code"] == code), None)
+                    if fresh and (fresh.get("status") == "completed"
+                                  or (fresh.get("target", 0) > 0
+                                      and fresh.get("current", 0) >= fresh["target"])):
+                        res = claim_task(account, code, mp=True)
                 if res.get("ok"):
                     cr = res.get("credit", 0)
                     total_earned += cr
                     logs.append(f"✓ 小程序任务 [{name}] 点亮并领奖成功: +{cr} 积分")
                 else:
-                    logs.append(f"? 小程序任务 [{name}] 已上报，领奖将在下轮重试")
+                    logs.append(f"? 小程序任务 [{name}] 已上报但领奖未成功"
+                                f"（{res.get('msg') or '未知原因'}），"
+                                f"本轮末尾补领清扫/下轮将重试")
             time.sleep(gap)
 
     return {"ok": True, "logs": logs, "earned_credit": total_earned}
@@ -1068,17 +1109,122 @@ def task_pool_changes(account, tasks, expiry_days=3):
     return changes
 
 
-def run_growth_tasks(account, gap=1.0, claim=True):
+def _progress_one_safe(account, t, logs, gap, claim=True):
+    """单任务隔离：一个任务抛异常只记这一行，不中断整批流水。
+
+    以前 _progress_one / 收尾刷积分的异常会穿透 run_growth_tasks 到
+    HTTP handler，连接被掐、反代回裸 503，已领到的积分也报不出来
+    （2026-12-18 实测）。逐任务兜住，日志里写清哪个任务、什么原因。
+    """
+    try:
+        return _progress_one(account, t, logs, gap, claim=claim) or 0
+    except Exception as exc:
+        name = (t.get("name") or t.get("title")
+                or t.get("task_code") or "?") if isinstance(t, dict) else "?"
+        logs.append(f"! 任务 [{name}] 执行异常，已跳过继续其余任务: {exc}")
+        return 0
+
+
+def _safe_step(fn, account, label):
+    """附带步骤（旅行/盲盒）隔离：异常转成可读 msg，不中断流水。"""
+    try:
+        res = fn(account)
+        return res if isinstance(res, dict) else {"ok": False, "msg": label}
+    except Exception as exc:
+        return {"ok": False, "msg": f"{label}异常: {exc}"}
+
+
+class _LiveLogs(list):
+    """日志列表 + 实时回调：面板异步任务靠它逐行显示进度。
+
+    以前流水同步跑完才一次性返回日志，跑几分钟页面上只有一行
+    「正在启动」，失败时更只剩裸 503。现在每 append 一行就回调，
+    前端轮询即可看到逐账号/逐步骤进度。
+    """
+
+    def __init__(self, on_log=None):
+        super().__init__()
+        self._on_log = on_log
+
+    def append(self, line):
+        super().append(line)
+        if self._on_log:
+            try:
+                self._on_log(str(line))
+            except Exception:
+                pass
+
+    def extend(self, lines):
+        for line in lines or []:
+            self.append(line)
+
+
+def _final_claim_sweep(account, logs, gap=1.0):
+    """流水末尾补领清扫：回读 web+mp 两份清单，达标未领的逐个补领。
+
+    动机（对照同类项目 tasksweep 口径）：进度落账有延迟、任务池里有
+    白名单外的新码、真实操作达标的任务——主流水逐个处理时可能还没
+    达标或不在规格表里，末尾按 progress 判据统一清扫一遍才不漏领。
+    已领取/未解锁跳过不报错；mp 专属码走 mp 口径领奖；重复领上游回
+    already_claimed（+0），幂等安全。返回本次补领积分。
+    """
+    earned = 0
+    try:
+        web_tasks = fetch_growth_tasks(account)
+    except Exception:
+        web_tasks = []
+    try:
+        mp_tasks = fetch_growth_tasks(account, mp=True)
+    except Exception:
+        mp_tasks = []
+    # mp 清单是 web 口径超集：按 task_code 去重，web 有的以 web 为准，
+    # 只在 mp 出现的码标记 mp 口径领奖。
+    merged = {}
+    for t in mp_tasks or []:
+        if t.get("task_code"):
+            merged[t["task_code"]] = (t, True)
+    for t in web_tasks or []:
+        if t.get("task_code"):
+            merged[t["task_code"]] = (t, t["task_code"] in MP_TASK_SPECS
+                                      or t["task_code"].startswith("Sequential_Tasks_"))
+    claimable = [(t, mp) for t, mp in merged.values()
+                 if wb_plus.claimable_tasks([t])]
+    if not claimable:
+        return 0
+    logs.append(f"🧹 补领清扫：发现 {len(claimable)} 个已达标未领任务，逐个领取...")
+    for t, mp in claimable:
+        code = t["task_code"]
+        name = t.get("name") or code
+        try:
+            res = claim_task(account, code, mp=mp)
+        except Exception as exc:
+            res = {"ok": False, "msg": str(exc)}
+        if res.get("ok"):
+            cr = res.get("credit", 0) or 0
+            earned += cr
+            if res.get("already_claimed"):
+                logs.append(f"  ✓ [{name}] 此前已领取，跳过")
+            else:
+                logs.append(f"  ✓ [{name}] 补领成功: +{cr} 积分")
+        else:
+            logs.append(f"  ! [{name}] 补领失败: {res.get('msg') or '未知原因'}"
+                        f"（下轮流水会再试）")
+        time.sleep(min(gap, 1.0))
+    return earned
+
+
+def run_growth_tasks(account, gap=1.0, claim=True, on_log=None):
     """完整执行批量成长任务点亮与领奖。
 
     claim=False 只推进进度、不领奖，让用户自己挑时间领取（#507）。
+    on_log(line) 可选：每产生一行日志实时回调（面板异步进度）。
     """
     if account.realm != "cn":
         return {"ok": False, "msg": "国际版不适用国内成长任务中心", "logs": []}
     if getattr(account, "is_enterprise", lambda: False)():
         return {"ok": True, "msg": "企业版账号无成长体系，跳过", "logs": []}
 
-    logs = []
+    logs = _LiveLogs(on_log)
     logs.append(f"开始为账号 {account.nickname or account.uid[:8]} 运行成长任务自动化...")
     tasks = fetch_growth_tasks(account)
     _changes = task_pool_changes(account, tasks)
@@ -1092,7 +1238,13 @@ def run_growth_tasks(account, gap=1.0, claim=True):
         logs.append("登记新任务码: %s（已达标可补领，点亮方式待确认）" % ", ".join(_new_codes))
     if not tasks:
         logs.append("未能获取到任务清单，请检查网络或账号状态")
-        return {"ok": False, "logs": logs, "earned_credit": 0}
+        return {"ok": False, "logs": list(logs), "earned_credit": 0,
+                "msg": "未能获取到任务清单，请检查网络或账号状态"}
+    _claimed_n = sum(1 for t in tasks if t.get("status") == "claimed")
+    _locked_n = sum(1 for t in tasks if t.get("locked"))
+    logs.append(f"任务清单共 {len(tasks)} 个：已领取 {_claimed_n} 个跳过"
+                + (f"，未解锁 {_locked_n} 个跳过" if _locked_n else "")
+                + "，其余逐个接取/点亮/领奖")
 
     total_earned = 0
 
@@ -1101,11 +1253,12 @@ def run_growth_tasks(account, gap=1.0, claim=True):
     #    否则 single 任务接取会报 "prerequisite not met: first_buddy"。
     for t in tasks:
         if t.get("task_type") == "auto":
-            total_earned += _progress_one(account, t, logs, gap, claim=claim)
+            total_earned += _progress_one_safe(account, t, logs, gap, claim=claim)
 
     # 1. 批量接取未接任务（auto 类不接受接取，unforgeable 无法自动化）
     def _needs_accept(x):
         return (x["status"] == "not_accepted" and not x.get("unforgeable")
+                and not x.get("locked")
                 and x.get("task_type") != "auto")
 
     unaccepted = [t["task_code"] for t in tasks if _needs_accept(t)]
@@ -1133,7 +1286,8 @@ def run_growth_tasks(account, gap=1.0, claim=True):
             tasks = fetch_growth_tasks(account)
         if not tasks:
             logs.append("! 接取后无法获取任务清单，本轮中止")
-            return {"ok": False, "logs": logs, "earned_credit": total_earned}
+            return {"ok": False, "logs": list(logs), "earned_credit": total_earned,
+                    "msg": "接取后无法获取任务清单，本轮中止"}
         still_pending = [t["task_code"] for t in tasks if _needs_accept(t)]
         if still_pending:
             logs.append(f"! 仍有 {len(still_pending)} 个任务处于未接取状态，"
@@ -1143,7 +1297,7 @@ def run_growth_tasks(account, gap=1.0, claim=True):
     for t in tasks:
         if t.get("task_type") == "auto":
             continue
-        total_earned += _progress_one(account, t, logs, gap, claim=claim)
+        total_earned += _progress_one_safe(account, t, logs, gap, claim=claim)
 
     # 2b. 运行微信小程序链式成长任务（Sequential_Tasks 系列）
     try:
@@ -1153,30 +1307,46 @@ def run_growth_tasks(account, gap=1.0, claim=True):
     except Exception as exc:
         logs.append(f"! 小程序成长任务执行异常: {exc}")
 
-    # 3. 顺手检查猫猫旅行与 Buddy 盲盒
-    tr_res = do_cat_travel(account)
+    # 2c. 末尾补领清扫：进度刚落账/规格表外达标任务统一补领，不漏领
+    if claim:
+        try:
+            total_earned += _final_claim_sweep(account, logs, gap=gap)
+        except Exception as exc:
+            logs.append(f"! 补领清扫异常（不影响已领积分）: {exc}")
+
+    # 3. 顺手检查猫猫旅行与 Buddy 盲盒（附带步骤，异常不翻盘已领积分）
+    tr_res = _safe_step(do_cat_travel, account, "猫猫旅行")
     if tr_res.get("msg"):
         logs.append(f"猫猫日常: {tr_res.get('msg')}")
         if tr_res.get("credit"):
             total_earned += tr_res.get("credit", 0)
     if tr_res.get("action") == "claim":
         time.sleep(gap)
-        bo_res = do_buddy_open(account)
+        bo_res = _safe_step(do_buddy_open, account, "Buddy 盲盒")
         if bo_res.get("action") == "open":
             logs.append(f"Buddy 盲盒: {bo_res.get('msg')}")
         time.sleep(gap)
-        tr2 = do_cat_travel(account)
+        tr2 = _safe_step(do_cat_travel, account, "猫猫旅行")
         if tr2.get("msg") and tr2.get("action") == "depart":
             logs.append(f"猫猫日常: {tr2.get('msg')}")
     else:
-        bo_res = do_buddy_open(account)
+        bo_res = _safe_step(do_buddy_open, account, "Buddy 盲盒")
         if bo_res.get("action") == "open":
             logs.append(f"Buddy 盲盒: {bo_res.get('msg')}")
 
-    # 4. 刷新积分余额
-    account.fetch_credits()
-    logs.append(f"🎉 全部完成！本次累计新增到账: +{total_earned} 积分，当前总剩余: {account.credits.get('remain', 0)} 积分")
-    return {"ok": True, "logs": logs, "earned_credit": total_earned,
+    # 4. 刷新积分余额（收尾动作：失败只记一行，任务已领到的积分照报成功；
+    #    2026-12-18 裸 503 就是这一步抛异常把整批结果吞了）
+    try:
+        cres = account.fetch_credits()
+    except Exception as exc:
+        cres = {"ok": False, "error": str(exc)}
+    if isinstance(cres, dict) and not cres.get("ok"):
+        logs.append(f"! 任务已执行，但积分余额刷新失败（不影响已领积分）: "
+                    f"{cres.get('error') or cres.get('msg') or '未知原因'}")
+    remain = (account.credits or {}).get("remain", 0) \
+        if isinstance(getattr(account, "credits", None), dict) else 0
+    logs.append(f"🎉 全部完成！本次累计新增到账: +{total_earned} 积分，当前总剩余: {remain} 积分")
+    return {"ok": True, "logs": list(logs), "earned_credit": total_earned,
             "credits": account.credits, "task_changes": _changes}
 
 
