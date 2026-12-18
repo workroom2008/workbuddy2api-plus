@@ -18,6 +18,7 @@ import wb_activity
 import wb_atrest
 import wb_catalog
 import wb_identity
+import wb_plus
 import wb_settings
 import wb_tiers
 import wb_upstream_pool
@@ -5270,7 +5271,44 @@ class AccountPool(object):
         account = self._pick_remaining_first(snapshot, exclude, model)
         if account is not None:
             return account
+        account = self._pick_plus_first(snapshot, exclude, model)
+        if account is not None:
+            return account
         return self._rotate_pick(snapshot, exclude, model, cursor_key=page)
+
+    def _pick_plus_first(self, snapshot, exclude, model):
+        """第4批调度：延迟 EWMA 选号 × 模型窗口避让 × 保留积分软线。
+
+        只有至少两个可用账号有延迟样本时才介入（否则保持纯轮询，老行为
+        不变）；权重 = EWMA 因子 × 窗口避让因子 × 软线因子，平滑加权轮询。"""
+        try:
+            cfg = wb_settings.plus_config(self.dir)
+        except Exception:
+            cfg = {}
+        if cfg.get("latency_ewma_enabled") is False:
+            return None
+        ready = []
+        sampled = 0
+        for account in snapshot:
+            if account.uid in exclude or not account.ready(model=model):
+                continue
+            if wb_plus.LATENCY.get(account.uid):
+                sampled += 1
+            factor = wb_plus.LATENCY.score(account.uid)
+            if cfg.get("window_avoidance_enabled") is not False and model:
+                try:
+                    factor *= wb_plus.window_avoidance_factor(account.model_cooldown_until(model))
+                except Exception:
+                    pass
+            if cfg.get("reserve_soft_enabled") is not False:
+                remain = (account.credits or {}).get("remain") if isinstance(account.credits, dict) else None
+                factor *= wb_plus.reserve_soft_factor(remain, getattr(account, "reserve_credits", 0))
+            ready.append((account, account.uid, max(1, int(round(factor * 100)))))
+        if sampled < 2 or len(ready) < 2:
+            return None
+        if not hasattr(self, "_plus_weights"):
+            self._plus_weights = {}
+        return self._smooth_weighted_pick(ready, "_plus_weights")
 
     def _pick_weighted_first(self, snapshot, exclude, model):
         """手动权重 > 1 的账号优先接单，或 None（没有可交的）。

@@ -92,6 +92,7 @@ import wb_probes
 import wb_updates
 import wb_update_request
 import wb_version
+import wb_plus
 IS_WINDOWS = os.name == "nt"
 
 # ---- 一键配置客户端（wb_agents）的可用性判定（issue #246）----
@@ -1698,6 +1699,12 @@ def record_usage(model, usage, stream=None, elapsed_ms=None, ttft_ms=None, gen_m
     # existed; the dashboard reports those as two different buckets, and a
     # missing field is the only evidence of the cutover that survives.
     row["key"] = key or ""
+    if key:
+        _ku = wb_plus.__dict__.setdefault("_KEY_USAGE", {})
+        _cur = _ku.get(key, {"tokens": 0, "credits": 0})
+        _cur["tokens"] += int(fields.get("total_tokens") or 0)
+        _cur["credits"] += float(fields.get("credit") or 0)
+        _ku[key] = _cur
     # The price policy this request is measured against, stored as a reference
     # so the table can be de-duplicated and swept. A row written before the
     # table existed has no reference and falls back to the timeline.
@@ -1852,6 +1859,12 @@ def record_error(model, status, message, elapsed_ms=None, account=None,
     if proxy_exit:
         row["proxy_exit"] = proxy_exit
     row["key"] = key or ""
+    if key:
+        _ku = wb_plus.__dict__.setdefault("_KEY_USAGE", {})
+        _cur = _ku.get(key, {"tokens": 0, "credits": 0})
+        _cur["tokens"] += int(fields.get("total_tokens") or 0)
+        _cur["credits"] += float(fields.get("credit") or 0)
+        _ku[key] = _cur
     _persist_usage(row, "error persist failed")
     dur = f" {elapsed_ms:.0f}ms" if elapsed_ms is not None else ""
     # 账号与终态也带上看板日志。上面那段本来就把 account 写进了 JSONL，但日志
@@ -15357,7 +15370,7 @@ def is_transient(exc):
 # credential. 11134 = model provider temporarily unavailable, 11102 =
 # service info not found, 11150 = reasoning effort unsupported, 11158 =
 # model not available, 11129 = invalid function parameters.
-MODEL_SCOPED_ERROR_CODES = frozenset((11102, 11129, 11134, 11150, 11158))
+MODEL_SCOPED_ERROR_CODES = frozenset((6020, 6021, 11102, 11129, 11134, 11150, 11158, 14003))
 
 
 def upstream_error_code(detail):
@@ -16366,6 +16379,22 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                           wait=int(hold) + 1,
                           message=restriction_hold_message(realm, hold),
                           reset_at=time.time() + int(hold) + 1)
+    # 第3批 模型黑名单 + 第1批 整体不可用提升：快速失败，不遍历池子。
+    try:
+        _plus = wb_settings.plus_config(ACCOUNTS_DIR)
+    except Exception:
+        _plus = {}
+    if wb_plus.model_blacklisted(model, _plus.get("model_blacklist")):
+        raise RateLimited(None, "model blacklisted by operator", wait=3600,
+                          message="模型 %s 已被运营者加入黑名单（Plus 中心可解除）。" % model,
+                          reset_at=time.time() + 3600)
+    _unavail = wb_plus.MODEL_UNAVAILABLE.remaining(realm, model)
+    if _unavail > 0 and pinned is None:
+        raise RateLimited(None, "model temporarily unavailable upstream",
+                          wait=int(_unavail) + 1,
+                          message="模型 %s 上游整体暂时不可用（多账号同报渠道级错误），%d 秒后重试或换模型。"
+                                  % (model, int(_unavail) + 1),
+                          reset_at=time.time() + int(_unavail) + 1)
     # 复用调用方已建好的 body：/v1/chat/completions 在进这里之前已经 build 过
     # 一次（那次的产物只用于一行日志和 prompt_fingerprint），此前这里会为同一
     # 个 payload 再建一遍，大请求实测白付 ~13.6ms/请求。403 降级重试时仍按
@@ -16448,6 +16477,9 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
     degraded_retried = False
     # 一次请求里因为 11140 换过的号数：默认 0，即第一个号被限制就停手。
     restricted_rotations = 0
+    queue_rounds = 0
+    queue_waited = 0.0
+    attempt_started = time.time()
     # 本机断网的次数：这一轮里只要出现过，最终报错就按「网络不可用」报，不按
     # 「上游不稳」报——两者的处置完全相反（去查本机网络 vs 去查账号/上游）。
     local_net_hits = 0
@@ -16617,10 +16649,20 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
         req = urllib.request.Request(chat_url, data=attempt_data, method="POST",
                                      headers=req_headers)
         req.wb_exact_headers = list(req_headers.items())
+        # 第4批 出站节拍（默认 0=关，Plus 中心可调）
+        try:
+            wb_plus.PACER.min_interval_s = float(_plus.get("outbound_pace_s") or 0)
+            _pace = wb_plus.PACER.wait_seconds(account.uid)
+            if _pace > 0:
+                time.sleep(_pace)
+        except Exception:
+            pass
+        attempt_started = time.time()
         try:
             resp = wb_accounts.urlopen(req, timeout=header_timeout,
                                        proxy=account.proxy)
             _apply_stream_idle_timeout(resp, idle_timeout)
+            wb_plus.LATENCY.note(account.uid, (time.time() - attempt_started) * 1000.0)
             account.note_success(model=model)
             if egress_backoff and not defer_egress_success:
                 # This outbound path just served a request, so its transient
@@ -16665,6 +16707,60 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                     exc.wb_outbound_realm = getattr(account, "realm", "")
             except Exception:
                 pass
+            # 第1批 错误码处置表（wb_plus.UPSTREAM_ERROR_POLICY）：
+            # 6020/6021 队列：请求内等待同号重试、零惩罚；11158/14003 只停
+            # 账号×模型并换号；11134 渠道不可用零惩罚换号并计入整体不可用
+            # 提升；11102/11129/11150 请求本身问题，停手不换号。429 的
+            # 14003/6004 仍走下方既有窗口逻辑（带重置墙钟），不在此拦截。
+            _pol_detail = ""
+            _pol_code = None
+            if exc.code not in (401, 402, 403):
+                try:
+                    _pol_detail = http_error_detail(exc, 600)
+                except Exception:
+                    _pol_detail = ""
+                _pol_code = upstream_error_code(_pol_detail)
+            _pol = wb_plus.error_policy(_pol_code) if _pol_code else None
+            if _pol and not (exc.code == 429 and _pol_code not in wb_plus.QUEUE_WAIT_CODES) \
+                    and not (_pol_code == 11134 and model_scoped_errors_penalize_account()):
+                if _pol_code in wb_plus.QUEUE_WAIT_CODES:
+                    wait_q = wb_plus.queue_wait_seconds(_pol_code, queue_rounds)
+                    if queue_rounds < wb_plus.QUEUE_WAIT_MAX_ROUNDS and queue_waited + wait_q <= wb_plus.QUEUE_WAIT_MAX_TOTAL_S:
+                        queue_rounds += 1
+                        queue_waited += wait_q
+                        log("upstream queue code %s for '%s'; waiting %.1fs in-request, same account retry %d (no penalty)"
+                            % (_pol_code, model, wait_q, queue_rounds))
+                        last_error = exc
+                        time.sleep(wait_q)
+                        refresh_uid = account.uid
+                        continue
+                    last_error = exc
+                    break
+                if _pol["penalty"] == "model":
+                    account.note_error("HTTP %d (code %s %s)" % (exc.code, _pol_code, _pol["label"]),
+                                       model=model, cooldown=_pol["cooldown_s"], detail=_pol_detail)
+                    log("account %s: code %s parks only model '%s' for %ds; rotating"
+                        % (account.uid[:8], _pol_code, model, _pol["cooldown_s"]))
+                    if session_key and POOL:
+                        POOL.affinity.demote(session_key, account.uid)
+                    last_error = exc
+                    if pinned is not None:
+                        break
+                    continue
+                if _pol_code == 11134:
+                    wb_plus.MODEL_UNAVAILABLE.note(realm, model, account.uid, _pol_code)
+                    log("upstream 11134 for '%s' (provider unavailable); zero penalty, rotating" % model)
+                    if session_key and POOL:
+                        POOL.affinity.demote(session_key, account.uid)
+                    last_error = exc
+                    if pinned is not None:
+                        break
+                    continue
+                # stop 类：11102/11129/11150，零惩罚停手
+                log("upstream code %s for '%s' (%s); zero penalty, not rotating"
+                    % (_pol_code, model, _pol["label"]))
+                last_error = exc
+                break
             if exc.code == 429:
                 try:
                     detail = read_http_error(exc, 600).decode("utf-8", "replace")
@@ -17422,18 +17518,9 @@ def probe_account(account, model=None, timeout=30):
         return row
 
 def extract_session_key(headers, payload):
-    key = (
-        headers.get("X-Conversation-Id") or
-        headers.get("Conversation-Id") or
-        headers.get("X-Session-Id") or
-        headers.get("Session-Id") or
-        payload.get("conversation_id") or
-        payload.get("session_id") or
-        (payload.get("metadata") or {}).get("conversation_id")
-    )
-    if key:
-        return str(key).strip()
-    return None
+    # conversation_id 优先（header/payload/metadata/prompt_cache_key），
+    # 都没有时 open_upstream 用内容前缀哈希兜底（缓存亲和，第1批）。
+    return wb_plus.session_key_from(headers, payload)
 
 # CJK 计数走单遍 C 扫描：先 sub 掉 CJK 再按长度差计数，与原来的逐字符 Python
 # 循环逐值相等（64KB ASCII 实测 18.7ms -> 1.25ms）。别换 findall，实测更慢。
@@ -20358,8 +20445,19 @@ class Handler(BaseHTTPRequestHandler):
         log(fmt % args)
     def _json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        # 第5批 静态/大 JSON gzip：>32KB 且客户端接受时压缩
+        _gz = False
+        try:
+            if len(body) > 32768 and "gzip" in (self.headers.get("Accept-Encoding") or ""):
+                body = gzip.compress(body)
+                _gz = True
+        except Exception:
+            _gz = False
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if _gz:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(body)))
         # 429 需要把恢复时刻带出去（见 rate_limit_headers）；其余响应一个
         # 头都不多发，保持与从前逐字节一致。
@@ -20839,6 +20937,11 @@ class Handler(BaseHTTPRequestHandler):
             return True
         self.key_entry = identify_key(self._supplied_key())
         if self.key_entry:
+            if wb_plus.key_expired(self.key_entry):
+                return False
+            _used = wb_plus.__dict__.get("_KEY_USAGE", {}).get(self.key_entry.get("id"), {})
+            if wb_plus.key_quota_exceeded(self.key_entry, _used.get("tokens", 0), _used.get("credits", 0)):
+                return False
             return True
         if not auth_required():
             return True
@@ -20986,6 +21089,8 @@ class Handler(BaseHTTPRequestHandler):
             return True
         if path.startswith("/agents"):
             return True
+        if path.startswith("/plus"):
+            return True
         return False
     def _strip_pinned_prefix_only(self):
         """Strip /u/<ref> from self.path; returns False for a malformed ref."""
@@ -21035,8 +21140,26 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Content-Length", "0")
         self.end_headers()
+    def _plus_guard(self, is_post=False):
+        """第5批 IP 黑名单 + CSRF Origin 核对（面板写操作）。"""
+        try:
+            cfg = wb_settings.plus_config(ACCOUNTS_DIR)
+        except Exception:
+            cfg = {}
+        client_ip = (self.client_address or [""])[0] if getattr(self, "client_address", None) else ""
+        if wb_plus.ip_blacklisted(client_ip, cfg.get("ip_blacklist")):
+            self._error(403, "client IP blacklisted by operator", "invalid_request_error")
+            return False
+        if is_post and self._is_panel_route(self.path.split("?")[0]):
+            if not wb_plus.csrf_origin_ok(self.headers.get("Origin"), self.headers.get("Host")):
+                self._error(403, "CSRF origin check failed", "invalid_request_error")
+                return False
+        return True
+
     def do_GET(self):
         if not self._apply_pinned_route():
+            return
+        if not self._plus_guard(False):
             return
         parsed = urlparse(self.path)
         path = parsed.path
@@ -21052,6 +21175,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(401, "panel password required", "invalid_request_error")
         if path in ("/", "/dashboard", "/ui"):
             return self._get_dashboard()
+        if path == "/plus":
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            return self._json_panel(200, self._plus_snapshot())
+        if path == "/plus/accounts":
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            snap = self._plus_snapshot()
+            return self._json_panel(200, wb_plus.paginate(
+                snap["accounts"], page=int(query.get("page", ["1"])[0] or 1),
+                page_size=int(query.get("page_size", ["20"])[0] or 20),
+                group=(query.get("group", [""])[0] or None)))
         if path == "/panel/status":
             return self._get_panel_status()
         if path == "/console/state":
@@ -21290,6 +21425,20 @@ class Handler(BaseHTTPRequestHandler):
                     "required": "standard",
                     "at": gate_at,
                 }
+        # 第3批 付费变体标注 + 模型黑名单过滤 + 第1批 整体不可用标注
+        try:
+            _plus = wb_settings.plus_config(ACCOUNTS_DIR)
+        except Exception:
+            _plus = {}
+        _ids = {m.get("id") for m in data}
+        data = [m for m in data if not wb_plus.model_blacklisted(m.get("id"), _plus.get("model_blacklist"))]
+        for m in data:
+            _paid = wb_tiers.requires_pro(m.get("id"), label_realm)
+            _base = str(m.get("id") or "").rsplit("-", 1)[0]
+            m["billing"] = wb_plus.paid_variant_label(m.get("id"), _paid, base_exists=_base in _ids)
+            _rem = wb_plus.MODEL_UNAVAILABLE.remaining(label_realm, m.get("id"))
+            if _rem > 0:
+                m["unavailable"] = {"retry_after_s": int(_rem) + 1, "reason": "upstream provider unavailable"}
         payload = {"object": "list", "data": data,
                    "realm": req_realm or CURRENT_REALM}
         # 来源说明（面板展示用）：这批清单是上游 API 实时取的，还是读的
@@ -21750,8 +21899,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("ETag", etag)
                 self.end_headers()
                 return
+        _gz = False
+        try:
+            if "gzip" in (self.headers.get("Accept-Encoding") or ""):
+                body = gzip.compress(body)
+                _gz = True
+        except Exception:
+            _gz = False
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        if _gz:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(body)))
         # no-cache 而不是 no-store：允许存储，但每次使用前必须回源校验；配合
         # 上面的校验符，校验命中的代价是一次 304 而不是整页约 470KB。不加
@@ -25643,8 +25802,243 @@ class Handler(BaseHTTPRequestHandler):
                      key=self._key_id(), effort=effort)
         return
 
+    # ---- v2.3.0 Plus 中心（第2-5批）----
+    def _plus_snapshot(self):
+        cfg = wb_settings.plus_config(ACCOUNTS_DIR)
+        masked = dict(cfg)
+        if masked.get("alert_pushplus_token"):
+            masked["alert_pushplus_token"] = "***"
+        accounts = []
+        total_remain = 0
+        if POOL:
+            for a in POOL.accounts:
+                remain = (a.credits or {}).get("remain") if isinstance(a.credits, dict) else None
+                if isinstance(remain, (int, float)):
+                    total_remain += remain
+                accounts.append({"uid": a.uid, "nickname": a.nickname, "realm": a.realm,
+                                 "group": getattr(a, "group", ""), "enabled": a.enabled,
+                                 "remain": remain, "degraded": bool(getattr(a, "degrade_count", 0))})
+        try:
+            import wb_tasks as _wt
+            discovered = _wt.DISCOVERED_TASK_CODES
+        except Exception:
+            discovered = {}
+        balance_points = []
+        try:
+            for row in wb_plus._read_jsonl(os.path.join(ACCOUNTS_DIR, "plus_balance.jsonl"), 200):
+                balance_points.append((row.get("at"), row.get("total_remain")))
+        except Exception:
+            pass
+        return {"ok": True, "version": running_version(), "config": masked,
+                "receipts": wb_plus.read_receipts(ACCOUNTS_DIR, 50),
+                "ledger": wb_plus.read_ledger(ACCOUNTS_DIR, 50),
+                "latency": wb_plus.LATENCY.snapshot(),
+                "model_unavailable": wb_plus.MODEL_UNAVAILABLE.snapshot(),
+                "error_policy": {str(k): v for k, v in wb_plus.UPSTREAM_ERROR_POLICY.items()},
+                "discovered_task_codes": discovered,
+                "accounts": accounts, "total_remain": total_remain,
+                "balance_trend": wb_plus.balance_trend(balance_points)}
+
+    def _route_plus(self, path, payload):
+        if path == "/plus/config":
+            patch = dict(payload or {})
+            # 掩码占位不覆盖真实 token
+            if patch.get("alert_pushplus_token") == "***":
+                patch.pop("alert_pushplus_token")
+            for key in ("ip_blacklist", "model_blacklist"):
+                if isinstance(patch.get(key), str):
+                    patch[key] = [x.strip() for x in patch[key].replace(",", "\n").splitlines() if x.strip()]
+            cfg = wb_settings.set_plus_config(ACCOUNTS_DIR, patch)
+            wb_plus.PACER.min_interval_s = cfg.get("outbound_pace_s") or 0
+            return self._json_panel(200, {"ok": True, "config": self._plus_snapshot()["config"]})
+        if path in ("/plus/alerts/test", "/plus/alerts/evaluate"):
+            cfg = wb_settings.plus_config(ACCOUNTS_DIR)
+            if path.endswith("/test"):
+                alerts = [{"rule": "test", "uid": "", "title": "workbuddy2api-plus 告警测试",
+                           "body": "这是一条测试告警，webhook/PushPlus 配置生效。"}]
+                result = wb_plus.send_alerts(alerts, cfg.get("alert_webhook_url"),
+                                             cfg.get("alert_pushplus_token"), dedupe_s=0)
+            else:
+                snap = self._plus_snapshot()
+                degraded = [a["uid"] for a in snap["accounts"] if a["degraded"]]
+                # 额度使用率：已用/(已用+剩余) 无已用数据时以剩余低于阈值近似不报
+                alerts = wb_plus.evaluate_alerts({
+                    "checkin_failures": payload.get("checkin_failures") or [],
+                    "expiring": payload.get("expiring") or [],
+                    "pool_usage_pct": payload.get("pool_usage_pct"),
+                    "pool_usage_threshold": cfg.get("alert_pool_usage_threshold"),
+                    "degraded": degraded})
+                result = wb_plus.send_alerts(alerts, cfg.get("alert_webhook_url"),
+                                             cfg.get("alert_pushplus_token"))
+                try:
+                    wb_plus._append_jsonl(os.path.join(ACCOUNTS_DIR, "plus_balance.jsonl"),
+                                          {"at": time.time(), "total_remain": snap["total_remain"]})
+                except Exception:
+                    pass
+            wb_plus.record_receipt(ACCOUNTS_DIR, "alert", ok=bool(result["sent"]),
+                                   detail=str(result)[:300])
+            return self._json_panel(200, {"ok": True, "alerts": alerts, "result": result})
+        if path in ("/plus/claim-sweep", "/plus/rerun-failed"):
+            import wb_tasks as _wt
+            uid = str(payload.get("uid") or "").strip()
+            targets = [POOL.get(uid)] if uid and POOL else (list(POOL.accounts) if POOL else [])
+            targets = [a for a in targets if a is not None and a.realm == "cn"]
+            results = []
+            for account in targets:
+                if path.endswith("claim-sweep"):
+                    results.append(dict(_wt.sweep_claimable(account, ACCOUNTS_DIR), uid=account.uid))
+                else:
+                    receipt = payload.get("receipt") or {}
+                    results.append(dict(_wt.rerun_failed(account, receipt, ACCOUNTS_DIR), uid=account.uid))
+            return self._json_panel(200, {"ok": True, "results": results})
+        if path == "/plus/backup":
+            password = str(payload.get("password") or "")
+            if len(password) < 6:
+                return self._error(400, "backup password must be at least 6 chars", "invalid_request_error")
+            files = {}
+            for name in os.listdir(ACCOUNTS_DIR):
+                fpath = os.path.join(ACCOUNTS_DIR, name)
+                if os.path.isfile(fpath) and name.endswith((".json", ".jsonl")):
+                    with open(fpath, "rb") as fh:
+                        files[name] = fh.read()
+            blob = wb_plus.make_encrypted_backup(files, password)
+            wb_plus.record_receipt(ACCOUNTS_DIR, "backup", ok=True,
+                                   detail="加密备份 %d 文件" % len(files))
+            return self._json_panel(200, {"ok": True, "files": sorted(files),
+                                          "backup_b64": base64.b64encode(blob).decode()})
+        if path == "/plus/restore":
+            password = str(payload.get("password") or "")
+            try:
+                blob = base64.b64decode(str(payload.get("backup_b64") or ""))
+                files = wb_plus.read_encrypted_backup(blob, password)
+            except Exception as exc:
+                return self._error(400, "backup decrypt failed: %s" % exc, "invalid_request_error")
+            # 回滚前先留一份当前快照回执
+            written = wb_plus.restore_backup(files, ACCOUNTS_DIR)
+            wb_plus.record_receipt(ACCOUNTS_DIR, "restore", ok=True,
+                                   detail="回滚恢复 %d 文件" % len(written))
+            return self._json_panel(200, {"ok": True, "written": written,
+                                          "note": "重启网关后完全生效"})
+        if path == "/plus/chat-test":
+            model = str(payload.get("model") or "").strip()
+            message = str(payload.get("message") or "你好，请用一句话介绍你自己。").strip()
+            if not model:
+                return self._error(400, "model is required", "invalid_request_error")
+            started = time.time()
+            try:
+                upstream, account, effort = open_upstream(
+                    {"model": model, "messages": [{"role": "user", "content": message}],
+                     "stream": True},
+                    target_realm=payload.get("realm") if payload.get("realm") in ("cn", "intl") else None)
+                with upstream:
+                    result = aggregate_stream(upstream, model, None)
+            except Exception as exc:
+                return self._json_panel(200, {"ok": False, "error": str(exc)[:500],
+                                              "elapsed_ms": int((time.time() - started) * 1000)})
+            text = ""
+            try:
+                text = result["choices"][0]["message"].get("content") or ""
+            except Exception:
+                pass
+            return self._json_panel(200, {"ok": bool(text), "model": model, "text": text,
+                                          "account": account.uid[:8],
+                                          "zero_output": wb_plus.is_zero_output(result),
+                                          "elapsed_ms": int((time.time() - started) * 1000),
+                                          "usage": result.get("usage")})
+        if path == "/plus/accounts/batch":
+            group = str(payload.get("group") or "").strip()
+            action = str(payload.get("action") or "").strip()
+            if not group or action not in ("enable", "disable"):
+                return self._error(400, "group and action(enable/disable) required", "invalid_request_error")
+            changed = POOL.set_group_enabled(group, action == "enable") if POOL else []
+            return self._json_panel(200, {"ok": True, "group": group, "action": action,
+                                          "changed": [str(c)[:8] for c in changed]})
+        if path == "/accounts/import-static-keys":
+            rows, errors = wb_plus.parse_static_key_import(payload.get("text") or "")
+            added, failed = [], []
+            for row in rows:
+                try:
+                    account = wb_accounts.Account({
+                        "uid": "", "nickname": row.get("note") or "",
+                        "accessToken": row["key"], "realm": row.get("realm") or "cn",
+                        "platform": "CLI", "source": wb_accounts.SOURCE_API_KEY,
+                        "enabled": True, "tasksEnabled": False})
+                    probe = account.probe_api_key()
+                    if not probe.get("ok"):
+                        failed.append({"key": row["key"][:6] + "***", "error": probe.get("error") or "probe failed"})
+                        continue
+                    POOL.add(account)
+                    added.append(account.uid[:8])
+                except Exception as exc:
+                    failed.append({"key": row["key"][:6] + "***", "error": str(exc)[:200]})
+            return self._json_panel(200, {"ok": True, "added": added, "failed": failed,
+                                          "parse_errors": errors})
+        return self._error(404, "unknown plus endpoint", "invalid_request_error")
+
+    def _route_search_messages(self, payload):
+        """官方搜索端点全套：POST /v1/search/messages（+ /v1/search 别名）。
+
+        入参 {query} 或 {messages:[...]}，可选 model 做带引用合成、
+        stream=true 走 SSE。检索走网关本地 web_search 后端。"""
+        cfg = wb_settings.plus_config(ACCOUNTS_DIR)
+        if cfg.get("search_enabled") is False:
+            return self._error(403, "search endpoint disabled in Plus center", "invalid_request_error")
+        query = str(payload.get("query") or "").strip()
+        if not query:
+            for msg in reversed(payload.get("messages") or []):
+                if isinstance(msg, dict) and msg.get("role") == "user":
+                    content = msg.get("content")
+                    query = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
+                    break
+        query = str(query or "").strip()
+        if len(query) < 2:
+            return self._error(400, "query (or a user message) of at least 2 chars is required",
+                               "invalid_request_error")
+        count = max(1, min(10, int(payload.get("count") or payload.get("num_results") or 5)))
+        search_text = wb_webtools.search(query, count)
+        citations = []
+        for url in re.findall(r"https?://[^\s\)\]]+", search_text or ""):
+            if url not in citations:
+                citations.append(url)
+        model = str(payload.get("model") or "").strip()
+        answer = ""
+        if model:
+            try:
+                upstream, account, effort = open_upstream(
+                    {"model": model, "stream": True, "messages": [
+                        {"role": "system", "content": "基于下面的联网搜索结果回答，引用来源 URL。"},
+                        {"role": "user", "content": "问题：%s\n\n搜索结果：\n%s" % (query, search_text[:12000])}]},
+                    target_realm=self._request_realm())
+                with upstream:
+                    result = aggregate_stream(upstream, model, None)
+                answer = result["choices"][0]["message"].get("content") or ""
+            except Exception as exc:
+                answer = ""
+                search_text = (search_text or "") + "\n[合成失败: %s]" % str(exc)[:200]
+        text = answer or search_text
+        if payload.get("stream"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            def _sse(event, obj):
+                self.wfile.write(("event: %s\ndata: %s\n\n" % (event, json.dumps(obj, ensure_ascii=False))).encode("utf-8"))
+            _sse("message_start", {"type": "message_start", "message": {"id": "msg-wb-search", "model": model or "search"}})
+            _sse("content_block_delta", {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}})
+            _sse("message_stop", {"type": "message_stop", "citations": citations})
+            self.wfile.flush()
+            return
+        return self._json(200, {
+            "id": "msg-wb-search", "type": "message", "role": "assistant",
+            "model": model or "search", "query": query,
+            "content": [{"type": "text", "text": text}],
+            "citations": citations, "search_results": search_text,
+            "stop_reason": "end_turn"})
+
     def do_POST(self):
         if not self._apply_pinned_route():
+            return
+        if not self._plus_guard(True):
             return
         path = self.path.split("?")[0]
         # Arrival trace for the model routes only, before any body work: the
@@ -25665,6 +26059,20 @@ class Handler(BaseHTTPRequestHandler):
             # 根本不发 body，排空会一直等一个永远不会到的载荷。
             self._handle_expect_continue()
             self._discard_body()
+        if path.startswith("/plus/") or path == "/accounts/import-static-keys":
+            if not self._panel_ok():
+                return self._error(401, "panel password required", "invalid_request_error")
+            payload = self._payload_or_error()
+            if payload is None:
+                return
+            return self._route_plus(path, payload)
+        if path in ("/v1/search/messages", "/v1/search", "/search/messages"):
+            if not self._authorized():
+                return
+            payload = self._payload_or_error()
+            if payload is None:
+                return
+            return self._route_search_messages(payload)
         if path == "/console/toggle":
             # Panel-only management write: 收起/唤出本进程自己的控制台窗口，
             # 与设置、定价那几个写入同一个门。按钮带 `{}` body，
@@ -26007,7 +26415,8 @@ class Handler(BaseHTTPRequestHandler):
                     upstream, model, fp, account, t_start, effort=effort,
                     reopen=reopen_stream)
             return self._chat_nonstream_response(
-                upstream, model, fp, account, t_start, effort=effort)
+                upstream, model, fp, account, t_start, effort=effort,
+                reopen=reopen_stream)
 
     def _chat_stream_response(self, upstream, model, fp, account, t_start, effort=None,
                               reopen=None, headers_sent=False, retried=False,
@@ -26151,10 +26560,29 @@ class Handler(BaseHTTPRequestHandler):
                         write_chunk(chat_usage_chunk(
                             model, last_usage, chunk_id=stream_chunk_id))
                     flush_out()
-                    if not emitted:
+                    _zero = not streamed_text and not synthesized_calls
+                    if _zero and not emitted and reopen is not None and not retried:
+                        # 零输出/首包卡死守卫：一个字节都没到客户端，同号重开一次
+                        try:
+                            upstream.close()
+                        except Exception:
+                            pass
+                        try:
+                            _nu, _na, _ne = reopen()
+                        except Exception:
+                            _nu = None
+                        if _nu is not None:
+                            try:
+                                return self._chat_stream_response(
+                                    _nu, model, fp, _na, t_start, effort=_ne,
+                                    reopen=None, headers_sent=True, retried=True, realm=realm)
+                            finally:
+                                try: _nu.close()
+                                except Exception: pass
+                    if _zero:
                         err = json.dumps({"error": {
-                            "message": "empty upstream stream",
-                            "type": "server_error"}})
+                            "message": "empty upstream stream (zero output guard)",
+                            "type": "server_error", "code": "zero_output"}})
                         heartbeat.write(f"data: {err}\n\n".encode("utf-8"))
                     heartbeat.write(b"data: [DONE]\n\n")
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
@@ -26248,7 +26676,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
     def _chat_nonstream_response(self, upstream, model, fp, account, t_start, effort=None,
-                                 realm=None):
+                                 realm=None, reopen=None, retried=False):
         egress_on = wb_settings.egress_backoff_enabled(ACCOUNTS_DIR)
         egress_key = None
         if egress_on:
@@ -26268,6 +26696,18 @@ class Handler(BaseHTTPRequestHandler):
                 upstream.close()
             except Exception:
                 pass
+        if wb_plus.is_zero_output(result) and reopen is not None and not retried:
+            # 零输出守卫：同号重开一次，仍零输出才把空结果交回并标注
+            try:
+                _nu, _na, _ne = reopen()
+            except Exception:
+                _nu = None
+            if _nu is not None:
+                return self._chat_nonstream_response(
+                    _nu, model, fp, _na, t_start, effort=_ne, realm=realm,
+                    reopen=None, retried=True)
+        if wb_plus.is_zero_output(result):
+            result["zero_output"] = True
         if egress_on and egress_key:
             wb_egress.note_success(egress_key)
         wall = int((time.time() - t_start) * 1000)

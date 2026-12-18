@@ -562,6 +562,19 @@ def key_allows_account(entry, uid):
     return str(uid or "").strip() in refs
 
 
+def _clean_epoch(value):
+    try:
+        v=float(value or 0)
+    except (TypeError,ValueError):
+        return 0
+    return int(v) if v>0 else 0
+
+def _clean_nonneg(value):
+    try:
+        return max(0,int(value or 0))
+    except (TypeError,ValueError):
+        return 0
+
 def _clean_key_entry(entry):
     """Normalize one stored key entry; returns None when unusable.
 
@@ -593,6 +606,9 @@ def _clean_key_entry(entry):
         "models": _clean_model_patterns(entry.get("models")),
         "accounts": _clean_account_refs(entry.get("accounts")),
         "concurrency_limit": concurrency,
+        "expires_at": _clean_epoch(entry.get("expires_at")),
+        "token_limit": _clean_nonneg(entry.get("token_limit")),
+        "credit_limit": _clean_nonneg(entry.get("credit_limit")),
         "enabled": entry.get("enabled", True) is not False,
         "created_at": entry.get("created_at") or time.strftime("%Y/%m/%d %H:%M"),
         # Kept as an always-empty field: readers that still ask about it get
@@ -807,7 +823,7 @@ def match_api_key(accounts_dir, supplied, extra_keys=()):
     for entry in api_keys(accounts_dir):
         # api_keys() only ever returns live rows - a deleted key is not
         # stored at all, so its secret cannot match anything here.
-        if entry["enabled"] and hmac.compare_digest(supplied, entry["key"]):
+        if entry["enabled"] and not (entry.get("expires_at") and entry["expires_at"] <= time.time()) and hmac.compare_digest(supplied, entry["key"]):
             out = dict(entry)
             out["source"] = "panel"
             return out
@@ -3546,3 +3562,41 @@ class PanelSessions(object):
     def revoke_all(self):
         with self._lock:
             self._tokens.clear()
+
+
+# ---- v2.3.0 plus 配置（第2-5批）：告警/黑名单/节拍/调度开关 ----
+PLUS_DEFAULTS = {
+    "alert_webhook_url": "", "alert_pushplus_token": "",
+    "alert_pool_usage_threshold": 85,
+    "ip_blacklist": [], "model_blacklist": [],
+    "outbound_pace_s": 0, "latency_ewma_enabled": True,
+    "window_avoidance_enabled": True, "reserve_soft_enabled": True,
+    "search_enabled": True,
+}
+def plus_config(accounts_dir):
+    raw = load(accounts_dir).get("plus") or {}
+    out = dict(PLUS_DEFAULTS)
+    if isinstance(raw, dict):
+        for k in PLUS_DEFAULTS:
+            if k in raw:
+                out[k] = raw[k]
+    out["ip_blacklist"] = [str(x).strip() for x in (out["ip_blacklist"] or []) if str(x).strip()][:200]
+    out["model_blacklist"] = [str(x).strip() for x in (out["model_blacklist"] or []) if str(x).strip()][:200]
+    try: out["outbound_pace_s"] = max(0.0, min(10.0, float(out["outbound_pace_s"] or 0)))
+    except (TypeError, ValueError): out["outbound_pace_s"] = 0
+    try: out["alert_pool_usage_threshold"] = max(1.0, min(100.0, float(out["alert_pool_usage_threshold"] or 85)))
+    except (TypeError, ValueError): out["alert_pool_usage_threshold"] = 85
+    out["alert_webhook_url"] = str(out["alert_webhook_url"] or "").strip()[:500]
+    out["alert_pushplus_token"] = str(out["alert_pushplus_token"] or "").strip()[:200]
+    return out
+
+def set_plus_config(accounts_dir, patch):
+    with _lock:
+        cur = plus_config(accounts_dir)
+        for k in PLUS_DEFAULTS:
+            if isinstance(patch, dict) and k in patch:
+                cur[k] = patch[k]
+        data = load(accounts_dir)
+        data["plus"] = cur
+        save(accounts_dir, data)
+        return plus_config(accounts_dir)

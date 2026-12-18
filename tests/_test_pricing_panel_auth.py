@@ -70,6 +70,7 @@ class Request(object):
     _error = proxy.Handler._error
     _get_pricing = proxy.Handler._get_pricing
     _get_v1_models = proxy.Handler._get_v1_models
+    _plus_guard = proxy.Handler._plus_guard
     do_GET = proxy.Handler.do_GET
     do_POST = proxy.Handler.do_POST
 
@@ -77,6 +78,7 @@ class Request(object):
         self.path = path
         self.headers = dict(headers or {})
         self.key_entry = None
+        self.client_address = ("127.0.0.1", 12345)
         self.status = None
         self.body = None
 

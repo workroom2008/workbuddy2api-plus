@@ -69,20 +69,27 @@ import uuid
 # UA 末段 CLI/2.165.0 是客户端内置 CLI 的版本（cli/package.json），不是桌面端
 # 自己的版本。客户端日志原样记录：
 #   user-agent: WorkBuddy/5.9.4 workbuddy-ai/5.9.4 CLI/2.165.0
-DESKTOP_VERSION_INTL = "5.9.4"
+DESKTOP_VERSION_INTL = "5.12.5"
 # 对话请求由客户端内置 CLI 子进程发出，该进程带 CLIENT_INFO_IDE_TYPE=WorkBuddy
 # （sidecar-manager.js 硬编码），buildUserAgent 里 platform 段取它、application
 # 段取 product.json 的 applicationName（国际版为 workbuddy-ai），所以首段是大写
 # WorkBuddy、次段是小写 workbuddy-ai。
 # 注意 Electron 主进程自己发的旁路请求（msg-center / conversations）UA 是
 # workbuddy-ai/... workbuddy-ai/...，两者不是同一条链路，别照抄错。
-DESKTOP_UA_INTL = "WorkBuddy/5.9.4 workbuddy-ai/5.9.4 CLI/2.165.0"
+DESKTOP_UA_INTL = "WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0"
 # 国内版桌面端：2026-10-18 两区桌面端实跑（Go 版抓包记录）为 5.8.3、
 # 内置 CLI 2.161.0；第二段按国内版是 WorkBuddy（国际版是 workbuddy-ai）。
 # 本机只装了国际版 5.9.4，CN 的 5.9.4 版本号未能本地复核，沿用旧值。
-DESKTOP_VERSION_CN = "5.8.3"
-DESKTOP_UA_CN = "WorkBuddy/5.8.3 WorkBuddy/5.8.3 CLI/2.161.0"
-DESKTOP_CLI_CN = "2.161.0"
+DESKTOP_VERSION_CN = "5.13.1"
+DESKTOP_UA_CN = "WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0"
+DESKTOP_CLI_CN = "2.185.0"
+# 桌面端三元组（ideVersion/commit/releaseDate）：2026-12-16 同类项目按官方
+# 分发包与 /v2/report 真机 body 双证（CN 5.13.1 / 国际 5.12.5），国际版
+# 另有 Homebrew/Scoop 官方包版本 5.12.5.*-fa32a818 佐证。/v2/report 指纹用。
+DESKTOP_TRIPLE_CN = ("5.13.1", "61cd03a9f38abd03b26b467a1606cd7ee9ebdf1b", 1796898248490)
+DESKTOP_TRIPLE_INTL = ("5.12.5", "fa32a818e8923b79bf4e17240ef9391f9ed128cb", 1797266420316)
+def desktop_triple(realm):
+    return DESKTOP_TRIPLE_CN if realm == "cn" else DESKTOP_TRIPLE_INTL
 
 #: 官方 CodeBuddy CLI 的版本号：npm 包 @tencent-ai/codebuddy-code 的 package
 #: version。product.json 没有覆盖 platformVersion / productVersion，所以
@@ -193,7 +200,7 @@ DEFAULT_WORKBUDDY_PRODUCT_VERSION = VSCODE_PRODUCT_VERSION
 _VERSION_DEFAULTS = {
     "desktop_intl": DESKTOP_VERSION_INTL,
     "desktop_cn": DESKTOP_VERSION_CN,
-    "desktop_cli": "2.165.0",
+    "desktop_cli": "2.181.0",
     "vscode_product": VSCODE_PRODUCT_VERSION,
     "vscode_ide": VSCODE_IDE_VERSION,
     "cli": DEFAULT_IDE_VERSION,

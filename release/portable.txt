@@ -64,6 +64,7 @@ wb_media.py
 wb_media_client.py
 wb_media_tasks.py
 wb_modelsdev.py
+wb_plus.py
 wb_pricing.py
 wb_probes.py
 wb_prompt.py

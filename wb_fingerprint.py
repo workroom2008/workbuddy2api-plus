@@ -51,9 +51,14 @@ def generate_request_id(uid: str) -> str:
     return uuid.uuid4().hex
 
 
-def get_desktop_fingerprint(uid: str, nickname: str = "", os_name: str = "win32") -> dict:
+def get_desktop_fingerprint(uid: str, nickname: str = "", os_name: str = "win32", realm: str = "cn") -> dict:
     """生成上报事件所需的标准完整桌面端指纹。"""
     now = int(time.time() * 1000)
+    try:
+        import wb_identity as _ident
+        _ver, _commit, _release = _ident.desktop_triple(realm)
+    except Exception:
+        _ver, _commit, _release = "5.13.1", "61cd03a9f38abd03b26b467a1606cd7ee9ebdf1b", 1796898248490
     return {
         "timezone": "Asia/Shanghai",
         "reportDelay": 2000,
@@ -61,15 +66,15 @@ def get_desktop_fingerprint(uid: str, nickname: str = "", os_name: str = "win32"
         "username": nickname,
         "userNickname": nickname,
         "product": "SaaS",
-        "releaseDate": 1789036585355,
-        "commit": "5f9692923c93033111c51ad7b003eb80204a9b75",
+        "releaseDate": _release,
+        "commit": _commit,
         "ideName": "WorkBuddy",
         "ideType": "WorkBuddy",
-        "ideVersion": "5.8.4",
+        "ideVersion": _ver,
         "machineId": derive_id(uid, "machine"),
         "sessionId": session_id(uid),
         "extName": "workbuddy-desktop",
-        "extVersion": "5.8.4",
+        "extVersion": _ver,
         "os": os_name,
         "arch": "x64",
         "osVersion": "10.0.26220",

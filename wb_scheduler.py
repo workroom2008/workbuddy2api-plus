@@ -13,6 +13,7 @@ import threading
 import time
 import random
 import wb_tasks
+import wb_plus
 import wb_quota_scan
 import wb_settings
 from wb_tasks import do_cat_travel
@@ -542,6 +543,30 @@ class Scheduler:
             daily_chat_count = self._run_daily_chat_batch(daily_chat_targets)
 
         self.log(f"巡检完成：Token保活 {refreshed_count} 个，国内签到 {checkin_count} 个，活跃上报 {report_count} 个，猫猫日常 {travel_count} 个，国际活跃 {daily_chat_count} 个")
+        # 第2批 执行回执 + 告警评估（签到失败/到期/劣化，webhook+PushPlus 去重）
+        try:
+            directory = getattr(self.pool, "dir", "") or ""
+            if directory:
+                wb_plus.record_receipt(directory, "scheduler_cycle", ok=True,
+                    detail="保活%d 签到%d 活跃%d 猫猫%d 国际活跃%d" % (refreshed_count, checkin_count, report_count, travel_count, daily_chat_count))
+                cfg = wb_settings.plus_config(directory)
+                if cfg.get("alert_webhook_url") or cfg.get("alert_pushplus_token"):
+                    expiring, degraded = [], []
+                    for acc in accounts:
+                        days = acc.soonest_expiring_days() if hasattr(acc, "soonest_expiring_days") else None
+                        if days is not None and days <= 3:
+                            expiring.append({"uid": acc.uid, "days": round(days, 1),
+                                             "credit": acc.soonest_expiring_remain()})
+                        if getattr(acc, "degrade_count", 0):
+                            degraded.append(acc.uid)
+                    alerts = wb_plus.evaluate_alerts({
+                        "expiring": expiring, "degraded": degraded,
+                        "pool_usage_threshold": cfg.get("alert_pool_usage_threshold")})
+                    if alerts:
+                        wb_plus.send_alerts(alerts, cfg.get("alert_webhook_url"),
+                                            cfg.get("alert_pushplus_token"))
+        except Exception:
+            pass
 
     def _daily_activity_on(self):
         """Read the daily-activity master switch; anything unreadable keeps it on."""

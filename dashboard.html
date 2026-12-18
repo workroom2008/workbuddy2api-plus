@@ -2021,7 +2021,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
   };
 
   // 3. Tab 初始化（与下方主脚本的 MAIN_TABS 保持一致）
-  var TABS = ['overview','gateway','accounts','tasks','media','analytics','agents','settings','logs'];
+  var TABS = ['overview','gateway','accounts','tasks','media','analytics','agents','settings','logs','plus'];
   var fallback = window.__NEXT_UI__ ? 'overview' : 'gateway';
   var pick = null;
   try {
@@ -7159,6 +7159,10 @@ html[data-ui="next"] main button.sec.mini{
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1z"/></svg>
         <span>设置</span>
       </button>
+      <button type="button" class="next-nav-item" data-next-tab="plus" onclick="nextGo('plus')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Plus 中心</span>
+      </button>
       <button type="button" class="next-nav-item" data-next-tab="logs" onclick="nextGo('logs')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9l3 3-3 3M12.5 15H17"/></svg>
         <span>日志</span>
@@ -7238,6 +7242,7 @@ html[data-ui="next"] main button.sec.mini{
       <button class="main-nav-btn" id="btnNavSettings" onclick="switchMainTab('settings')">
         设置
       </button>
+      <button class="main-nav-btn" id="btnNavPlus" onclick="switchMainTab('plus')">Plus 中心</button>
     </div>
   </nav>
   <div class="console-sidebar-foot"><span class="console-side-dot"></span><span>API 服务运行中</span><span class="mono" id="consoleFootPort">8788</span></div>
@@ -9251,6 +9256,55 @@ html[data-ui="next"] main button.sec.mini{
     </section>
   </div>
 
+  <div id="pagePlus" class="main-page">
+    <h1 class="pagetitle">Plus 中心 <span class="pagesub">v2.3.0 · 稳定性 / 任务积分 / 接入 / 调度 / 运维安全</span></h1>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
+      <section class="card" style="padding:16px">
+        <h3>告警与黑名单</h3>
+        <label>Webhook URL<input id="plusWebhook" style="width:100%" placeholder="https://..."></label>
+        <label>PushPlus Token<input id="plusPushplus" style="width:100%" placeholder="*** 表示已保存"></label>
+        <label>额度使用率阈值 %<input id="plusPoolPct" type="number" style="width:100%"></label>
+        <label>IP 黑名单（每行一个，支持 CIDR）<textarea id="plusIpBlacklist" rows="3" style="width:100%"></textarea></label>
+        <label>模型黑名单（每行一个，支持 * 通配）<textarea id="plusModelBlacklist" rows="3" style="width:100%"></textarea></label>
+        <label>出站节拍 秒/账号<input id="plusPace" type="number" step="0.1" style="width:100%"></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button class="btn" onclick="plusSaveConfig()">保存配置</button>
+          <button class="btn sec" onclick="plusPost('/plus/alerts/test')">发送测试告警</button>
+          <button class="btn sec" onclick="plusPost('/plus/alerts/evaluate')">立即评估告警</button>
+        </div>
+      </section>
+      <section class="card" style="padding:16px">
+        <h3>对话测试</h3>
+        <label>模型<input id="plusChatModel" style="width:100%" placeholder="deepseek-v4.1-flash"></label>
+        <label>消息<textarea id="plusChatMsg" rows="3" style="width:100%">你好，请用一句话介绍你自己。</textarea></label>
+        <button class="btn" onclick="plusChatTest()">发送测试</button>
+        <pre id="plusChatOut" style="white-space:pre-wrap;word-break:break-word"></pre>
+        <h3>静态 Key 批量导入</h3>
+        <textarea id="plusStaticKeys" rows="4" style="width:100%" placeholder="每行一个 ck_/pt_，可带 ,cn,备注"></textarea>
+        <button class="btn" onclick="plusImportStatic()">导入静态 Key</button>
+      </section>
+      <section class="card" style="padding:16px">
+        <h3>任务与备份</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" onclick="plusPost('/plus/claim-sweep')">补领清扫</button>
+          <button class="btn sec" onclick="loadPlus()">刷新回执/流水</button>
+        </div>
+        <label>备份口令<input id="plusBackupPw" type="password" style="width:100%"></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button class="btn" onclick="plusBackup()">加密备份 ZIP</button>
+        </div>
+        <label>回滚：粘贴备份 Base64<textarea id="plusRestoreB64" rows="3" style="width:100%"></textarea></label>
+        <button class="btn sec" onclick="plusRestore()">解密回滚</button>
+        <pre id="plusOut" style="white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto"></pre>
+      </section>
+    </div>
+    <section class="card" style="padding:16px;margin-top:14px">
+      <h3>状态总览</h3>
+      <div id="plusSummary">加载中…</div>
+      <h4>执行回执</h4><div id="plusReceipts" style="overflow:auto"></div>
+      <h4>积分流水</h4><div id="plusLedger" style="overflow:auto"></div>
+    </section>
+  </div>
   <div id="pageLogs" class="main-page">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:12px">
       <div>
@@ -9356,6 +9410,10 @@ html[data-ui="next"] main button.sec.mini{
       <button type="button" class="next-more-item" data-next-tab="settings" onclick="nextGo('settings')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3V2.8h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1z"/></svg>
         <span>设置</span>
+      </button>
+      <button type="button" class="next-more-item" data-next-tab="plus" onclick="nextGo('plus')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Plus 中心</span>
       </button>
       <button type="button" class="next-more-item" data-next-tab="logs" onclick="nextGo('logs')">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 9l3 3-3 3M12.5 15H17"/></svg>
@@ -14993,7 +15051,7 @@ function generatePageList(current, total){
 
 // Tab ids in nav order. One list so the restore path and the nav cannot
 // drift apart.
-const MAIN_TABS = ['overview', 'gateway', 'accounts', 'tasks', 'media', 'analytics', 'agents', 'settings', 'logs'];
+const MAIN_TABS = ['overview', 'gateway', 'accounts', 'tasks', 'media', 'analytics', 'agents', 'settings', 'logs', 'plus'];
 const MAIN_TAB_STORE = 'wb-proxy-main-tab';
 let currentMainTab = 'gateway';
 let analyticsRange = 'today';
@@ -19878,6 +19936,7 @@ function switchMainTab(tab){
   syncConsoleContext(tab);
   // 从不轮询账号的页签切过来：立刻拉一次，不等下一轮 15 秒。
   if(PANEL_READY && accountsTabActive(tab) && !accountsTabActive(prevTab)) loadAccounts(true);
+  if(tab === 'plus' && typeof loadPlus === 'function') loadPlus();
   // Remember the page across reloads. The URL is updated so the address bar
   // matches what is on screen and a copied link reopens the same page;
   // storage covers a plain reload and the ?key= link, which strips the
@@ -19906,6 +19965,8 @@ function switchMainTab(tab){
   const pageSettings = document.getElementById('pageSettings');
   const pageAgents = document.getElementById('pageAgents');
   const pageMedia = document.getElementById('pageMedia');
+  const pagePlus = document.getElementById('pagePlus');
+  const btnPlus = document.getElementById('btnNavPlus');
   const tabs = [
     ['overview', btnOverview, pageOverview],
     ['gateway', btnGateway, pageGateway],
@@ -19915,7 +19976,8 @@ function switchMainTab(tab){
     ['logs', btnLogs, pageLogs],
     ['settings', btnSettings, pageSettings],
     ['agents', btnAgents, pageAgents],
-    ['media', btnMedia, pageMedia]
+    ['media', btnMedia, pageMedia],
+    ['plus', btnPlus, pagePlus]
   ];
   tabs.forEach(([name, btn, page]) => {
     if(!page) return;
@@ -23806,7 +23868,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
   'use strict';
 
   var NEXT = !!window.__NEXT_UI__;
-  var MORE_TABS = ['tasks', 'agents', 'media', 'settings', 'logs'];
+  var MORE_TABS = ['tasks', 'agents', 'media', 'settings', 'logs', 'plus'];
 
   function nextCurrentTab(){
     var page = document.querySelector('.main-page.active');
@@ -23839,7 +23901,8 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     agents: { title: '智能体', desc: '把本机 AI 客户端一键指向当前网关。' },
     media: { title: '媒体', desc: '图片与视频生成任务、额度、价格和账号分配。' },
     settings: { title: '设置', desc: 'API Key、出口、模型、调度和系统选项。' },
-    logs: { title: '日志', desc: '实时运行日志、筛选、导出和落库状态。' }
+    logs: { title: '日志', desc: '实时运行日志、筛选、导出和落库状态。' },
+    plus: { title: 'Plus 中心', desc: '告警、回执流水、对话测试、静态 Key、加密备份与黑名单。' }
   };
 
   function nextHideConflictingSettings(){
@@ -23870,7 +23933,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     try {
       if(typeof _hiddenPages !== 'undefined' && Array.isArray(_hiddenPages)) hidden = _hiddenPages;
     } catch(e){}
-    var order = ['overview', 'gateway', 'accounts', 'analytics', 'tasks', 'agents', 'media', 'settings', 'logs'];
+    var order = ['overview', 'gateway', 'accounts', 'analytics', 'tasks', 'agents', 'media', 'settings', 'logs', 'plus'];
     var firstVisible = '';
     order.forEach(function(key){
       var off = hidden.indexOf(key) >= 0;
@@ -24681,6 +24744,62 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootGlassV2);
   else bootGlassV2();
 })();
+</script>
+<script>
+async function loadPlus(){
+  try{
+    const d = await getJSON('/plus');
+    const c = d.config || {};
+    const set=(id,v)=>{const e=document.getElementById(id); if(e) e.value=(v==null?'':v);};
+    set('plusWebhook',c.alert_webhook_url); set('plusPushplus',c.alert_pushplus_token);
+    set('plusPoolPct',c.alert_pool_usage_threshold); set('plusPace',c.outbound_pace_s);
+    set('plusIpBlacklist',(c.ip_blacklist||[]).join('\n'));
+    set('plusModelBlacklist',(c.model_blacklist||[]).join('\n'));
+    const bt=d.balance_trend||{};
+    document.getElementById('plusSummary').textContent =
+      '版本 '+d.version+' · 账号 '+(d.accounts||[]).length+' · 总剩余积分 '+d.total_remain+
+      ' · 余额趋势 '+(bt.direction||'unknown')+(bt.days_to_empty?(' · 预计 '+bt.days_to_empty+' 天耗尽'):'')+
+      ' · 整体不可用模型 '+JSON.stringify(d.model_unavailable||[])+
+      ' · 新任务码 '+Object.keys(d.discovered_task_codes||{}).join(', ')+
+      ' · 延迟EWMA '+JSON.stringify(d.latency||{});
+    document.getElementById('plusReceipts').innerHTML = (d.receipts||[]).map(r=>
+      '<div>'+new Date(r.at*1000).toLocaleString()+' · '+r.kind+' · '+(r.ok?'成功':'失败')+' · '+String(r.detail||'').replace(/</g,'&lt;')+'</div>').join('') || '暂无回执';
+    const led=d.ledger||{};
+    document.getElementById('plusLedger').innerHTML = '累计 +'+(led.total_credit||0)+' 积分<br>'+
+      (led.rows||[]).map(r=>'<div>'+new Date(r.at*1000).toLocaleString()+' · '+r.kind+' · +'+r.credit+'</div>').join('');
+  }catch(e){ const el=document.getElementById('plusSummary'); if(el) el.textContent='加载失败: '+e.message; }
+}
+async function plusSaveConfig(){
+  const v=id=>document.getElementById(id).value;
+  await postJSON('/plus/config',{alert_webhook_url:v('plusWebhook'),alert_pushplus_token:v('plusPushplus'),
+    alert_pool_usage_threshold:Number(v('plusPoolPct')||85),outbound_pace_s:Number(v('plusPace')||0),
+    ip_blacklist:v('plusIpBlacklist'),model_blacklist:v('plusModelBlacklist')});
+  toast('Plus 配置已保存','ok'); loadPlus();
+}
+async function plusPost(path){
+  const d=await postJSON(path,{});
+  document.getElementById('plusOut').textContent=JSON.stringify(d,null,2); loadPlus();
+}
+async function plusChatTest(){
+  const d=await postJSON('/plus/chat-test',{model:document.getElementById('plusChatModel').value,
+    message:document.getElementById('plusChatMsg').value});
+  document.getElementById('plusChatOut').textContent=JSON.stringify(d,null,2);
+}
+async function plusImportStatic(){
+  const d=await postJSON('/accounts/import-static-keys',{text:document.getElementById('plusStaticKeys').value});
+  document.getElementById('plusOut').textContent=JSON.stringify(d,null,2);
+}
+async function plusBackup(){
+  const d=await postJSON('/plus/backup',{password:document.getElementById('plusBackupPw').value});
+  document.getElementById('plusRestoreB64').value=d.backup_b64||'';
+  document.getElementById('plusOut').textContent='已生成加密备份，文件: '+(d.files||[]).join(', ')+'（Base64 已填入回滚框，请另行保存）';
+}
+async function plusRestore(){
+  if(!confirm('确定解密回滚？将覆盖 accounts 下的配置文件，重启后生效。')) return;
+  const d=await postJSON('/plus/restore',{password:document.getElementById('plusBackupPw').value,
+    backup_b64:document.getElementById('plusRestoreB64').value});
+  document.getElementById('plusOut').textContent=JSON.stringify(d,null,2);
+}
 </script>
 </body>
 </html>

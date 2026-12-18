@@ -20,6 +20,7 @@ import urllib.request
 
 import wb_accounts as _accounts
 import wb_identity
+import wb_plus
 
 # 默认 https://copilot.tencent.com；WB_CN_CHAT_UPSTREAM 可覆盖（见 wb_identity.CN_CHAT_BASE）。
 CHAT_BASE = wb_identity.CN_CHAT_BASE
@@ -990,6 +991,55 @@ def run_miniprogram_tasks(account, gap=1.0, claim=True):
     return {"ok": True, "logs": logs, "earned_credit": total_earned}
 
 
+# 第0批 新任务码登记：上游新出现的 task_code 自动登记（不伪造完成方式，
+# 只登记+标注，面板/日志可见；已达标的仍可补领）。
+DISCOVERED_TASK_CODES = {}
+
+def register_discovered_task_codes(tasks):
+    new = []
+    for t in tasks or []:
+        code = t.get("task_code") or ""
+        if code and code not in TASK_SPECS and code not in MP_TASK_SPECS \
+                and code not in DISCOVERED_TASK_CODES:
+            DISCOVERED_TASK_CODES[code] = {
+                "name": t.get("name") or t.get("title") or code,
+                "first_seen": time.time(), "target": t.get("target") or 1}
+            new.append(code)
+    return new
+
+def sweep_claimable(account, accounts_dir=None, claim=True):
+    """第2批 补领清扫：已达标未领任务逐个补领，写回执+积分流水。"""
+    tasks = fetch_growth_tasks(account)
+    register_discovered_task_codes(tasks)
+    if not claim:
+        return {"ok": True, "items": [], "total_credit": 0, "claimable": len(wb_plus.claimable_tasks(tasks))}
+    result = wb_plus.sweep_claims(tasks, lambda code: claim_task(account, code))
+    if accounts_dir:
+        wb_plus.record_receipt(accounts_dir, "claim_sweep", uid=account.uid,
+                               ok=all(i["ok"] for i in result["items"]),
+                               detail="补领清扫 %d 项" % len(result["items"]),
+                               credit=result["total_credit"], items=result["items"])
+    return dict(result, ok=True)
+
+def rerun_failed(account, receipt, accounts_dir=None):
+    """第2批 只重跑失败项：按回执里失败的 task_code 逐个补领/重试。"""
+    items, total = [], 0
+    for item in wb_plus.failed_items(receipt):
+        code = item.get("task_code") or ""
+        if not code:
+            continue
+        res = claim_task(account, code)
+        credit = res.get("credit") or 0 if res.get("ok") else 0
+        total += credit
+        items.append({"task_code": code, "ok": bool(res.get("ok")), "credit": credit,
+                      "msg": str(res.get("msg") or "")[:200]})
+    if accounts_dir:
+        wb_plus.record_receipt(accounts_dir, "rerun_failed", uid=account.uid,
+                               ok=all(i["ok"] for i in items),
+                               detail="只重跑失败项 %d 项" % len(items),
+                               credit=total, items=items)
+    return {"ok": True, "items": items, "total_credit": total}
+
 def run_growth_tasks(account, gap=1.0, claim=True):
     """完整执行批量成长任务点亮与领奖。
 
@@ -1003,6 +1053,9 @@ def run_growth_tasks(account, gap=1.0, claim=True):
     logs = []
     logs.append(f"开始为账号 {account.nickname or account.uid[:8]} 运行成长任务自动化...")
     tasks = fetch_growth_tasks(account)
+    _new_codes = register_discovered_task_codes(tasks)
+    if _new_codes:
+        logs.append("登记新任务码: %s（已达标可补领，点亮方式待确认）" % ", ".join(_new_codes))
     if not tasks:
         logs.append("未能获取到任务清单，请检查网络或账号状态")
         return {"ok": False, "logs": logs, "earned_credit": 0}

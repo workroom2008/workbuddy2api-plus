@@ -1,0 +1,631 @@
+# -*- coding: utf-8 -*-
+"""wb_plus.py — v2.3.0 第 1–5 批的共享逻辑（自写实现）。
+
+把错误码处置、模型整体不可用提升、延迟 EWMA、出站节拍、告警、
+回执/积分流水、加密备份、IP 黑名单、Key 到期/限额等纯逻辑收在一处，
+wb_proxy / wb_tasks / wb_scheduler 只做接线。出处只提原始项目
+Sliverkiss/workbuddy2api；思路参考同类项目的公开说明，代码独立完成。
+"""
+import base64
+import fnmatch
+import hashlib
+import hmac
+import io
+import ipaddress
+import json
+import os
+import re
+import secrets
+import threading
+import time
+import urllib.request
+import zipfile
+
+# ---------------------------------------------------------------- 第1批 错误码表
+# scope: model=只停账号×模型 / channel=渠道容量(不罚号) / request=请求本身问题
+# penalty: none=零惩罚 / model=模型冷却 / account=账号冷却
+# action: rotate=换号 / same=同号等待重试 / stop=停手交回客户端
+UPSTREAM_ERROR_POLICY = {
+    11134: {"scope": "channel", "penalty": "none", "action": "rotate",
+            "cooldown_s": 0, "label": "provider temporarily unavailable",
+            "hint": "上游模型供应商暂时不可用，不是账号问题；已换号重试，仍失败请稍后重试或换模型。"},
+    14003: {"scope": "model", "penalty": "model", "action": "rotate",
+            "cooldown_s": 60, "label": "model busy / too many requests",
+            "hint": "该账号的这个模型正忙；只停「账号×模型」组合，其余模型与账号不受影响。"},
+    6021: {"scope": "channel", "penalty": "none", "action": "same",
+           "cooldown_s": 0, "wait_s": 2.0, "label": "queue.full",
+           "hint": "上游准入队列已满（渠道级容量），不是账号问题，换号无意义；已在请求内短暂等待重试。"},
+    6020: {"scope": "channel", "penalty": "none", "action": "same",
+           "cooldown_s": 0, "wait_s": 3.0, "label": "queue.waiting",
+           "hint": "上游排队中；已在请求内等待后同号重试，不罚号。"},
+    11158: {"scope": "model", "penalty": "model", "action": "rotate",
+            "cooldown_s": 3600, "label": "model not allowed for this user type",
+            "hint": "这个账号的档位不能用该模型；只停「账号×模型」组合并换号，不罚整个账号。"},
+    11102: {"scope": "request", "penalty": "none", "action": "stop",
+            "cooldown_s": 0, "label": "service/model info not found",
+            "hint": "上游找不到这个模型 id（大小写敏感，display name 也算不存在）；换号无用，请核对模型 id。"},
+    11129: {"scope": "request", "penalty": "none", "action": "stop",
+            "cooldown_s": 0, "label": "invalid function parameters",
+            "hint": "工具/函数参数不合法；不罚号，请修正请求参数。"},
+    11150: {"scope": "request", "penalty": "none", "action": "stop",
+            "cooldown_s": 0, "label": "reasoning effort unsupported",
+            "hint": "该模型不支持所请求的 reasoning effort；不罚号。"},
+}
+QUEUE_WAIT_CODES = frozenset((6020, 6021))
+QUEUE_WAIT_MAX_TOTAL_S = 12.0
+QUEUE_WAIT_MAX_ROUNDS = 3
+
+
+def error_policy(code):
+    try:
+        return UPSTREAM_ERROR_POLICY.get(int(code))
+    except (TypeError, ValueError):
+        return None
+
+
+def queue_wait_seconds(code, round_no=0):
+    pol = error_policy(code) or {}
+    base = float(pol.get("wait_s") or 0)
+    return min(base * (1.5 ** max(0, round_no)), 6.0)
+
+
+# ------------------------------------------------- 整体不可用模型提升（第1批）
+class ModelUnavailableRegistry:
+    """同一 (realm, model) 在窗口内被多个账号报 11134/11102 等渠道级错误时，
+    提升为「整体不可用」：短期内快速失败 + /v1/models 标注，避免每个请求
+    都把整个池子遍历一遍。"""
+
+    def __init__(self, window_s=120.0, threshold=3, hold_s=180.0):
+        self.window_s = window_s
+        self.threshold = threshold
+        self.hold_s = hold_s
+        self._lock = threading.Lock()
+        self._hits = {}    # (realm,model) -> {uid: epoch}
+        self._until = {}   # (realm,model) -> epoch
+
+    def note(self, realm, model, uid, code, now=None):
+        if code not in (11134, 6021):
+            return 0.0
+        now = time.time() if now is None else now
+        key = (realm or "", model or "")
+        with self._lock:
+            hits = {u: t for u, t in self._hits.get(key, {}).items()
+                    if now - t <= self.window_s}
+            hits[str(uid or "-")] = now
+            self._hits[key] = hits
+            if len(hits) >= self.threshold:
+                self._until[key] = max(self._until.get(key, 0.0), now + self.hold_s)
+                return self._until[key]
+            return 0.0
+
+    def remaining(self, realm, model, now=None):
+        now = time.time() if now is None else now
+        with self._lock:
+            return max(0.0, self._until.get((realm or "", model or ""), 0.0) - now)
+
+    def snapshot(self, now=None):
+        now = time.time() if now is None else now
+        with self._lock:
+            return [{"realm": r, "model": m, "retry_after_s": int(u - now)}
+                    for (r, m), u in sorted(self._until.items()) if u > now]
+
+    def clear(self):
+        with self._lock:
+            self._hits.clear()
+            self._until.clear()
+
+
+MODEL_UNAVAILABLE = ModelUnavailableRegistry()
+
+# ------------------------------------------------- 缓存亲和：会话键（第1批）
+def session_key_from(headers, payload):
+    """conversation_id 优先，其次 session/prompt_cache_key/metadata；都没有
+    返回 None，调用方再用内容前缀哈希兜底（affinity_route）。"""
+    payload = payload or {}
+    meta = payload.get("metadata") if isinstance(payload.get("metadata"), dict) else {}
+    candidates = []
+    if headers is not None:
+        for name in ("X-Conversation-Id", "Conversation-Id", "X-Session-Id",
+                     "Session-Id", "X-Prompt-Cache-Key"):
+            try:
+                candidates.append(headers.get(name))
+            except Exception:
+                pass
+    candidates += [payload.get("conversation_id"), payload.get("conversationId"),
+                   payload.get("session_id"), payload.get("sessionId"),
+                   payload.get("prompt_cache_key"),
+                   meta.get("conversation_id"), meta.get("session_id"),
+                   meta.get("prompt_cache_key")]
+    for value in candidates:
+        if value is not None and str(value).strip():
+            return str(value).strip()[:200]
+    return None
+
+
+def content_affinity_key(messages):
+    """内容回退哈希：system + 首条 user（稳定前缀），同对话每轮同键。"""
+    msgs = messages or []
+    if not msgs:
+        return None
+    head = msgs[:2]
+    blob = json.dumps(head, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return "pfx-" + hashlib.sha256(blob).hexdigest()[:16]
+
+
+def is_zero_output(result):
+    """非流式聚合结果是否零输出（无正文/推理/工具调用）。"""
+    if not isinstance(result, dict):
+        return True
+    choices = result.get("choices") or []
+    if not choices:
+        return True
+    msg = (choices[0] or {}).get("message") or {}
+    if str(msg.get("content") or "").strip():
+        return False
+    if str(msg.get("reasoning_content") or "").strip():
+        return False
+    if msg.get("tool_calls"):
+        return False
+    return True
+
+
+# ------------------------------------------------- 第4批 调度：EWMA/避让/节拍
+class LatencyEWMA:
+    def __init__(self, alpha=0.3):
+        self.alpha = alpha
+        self._lock = threading.Lock()
+        self._vals = {}   # uid -> (ewma_ms, samples)
+
+    def note(self, uid, ms):
+        if not uid or ms is None or ms < 0:
+            return
+        with self._lock:
+            old, n = self._vals.get(uid, (None, 0))
+            val = float(ms) if old is None else old + self.alpha * (float(ms) - old)
+            self._vals[uid] = (val, n + 1)
+
+    def get(self, uid):
+        with self._lock:
+            return self._vals.get(uid, (None, 0))[0]
+
+    def score(self, uid, base=1.0):
+        """权重修正因子：延迟越低因子越大，钳制在 [0.5, 2.0]，无样本为 1。"""
+        val = self.get(uid)
+        if not val:
+            return base
+        return base * max(0.5, min(2.0, 3000.0 / max(val, 1.0)))
+
+    def snapshot(self):
+        with self._lock:
+            return {u: {"ewma_ms": round(v, 1), "samples": n}
+                    for u, (v, n) in self._vals.items()}
+
+    def clear(self):
+        with self._lock:
+            self._vals.clear()
+
+
+LATENCY = LatencyEWMA()
+
+
+def window_avoidance_factor(reset_at, now=None, horizon_s=300.0):
+    """模型窗口临近重置时避让：越接近重置越降权（留给重置后新窗口），
+    已过重置或无窗口信息不降。返回 (0.2..1.0] 因子。"""
+    if not reset_at:
+        return 1.0
+    now = time.time() if now is None else now
+    remain = float(reset_at) - now
+    if remain <= 0 or remain > horizon_s:
+        return 1.0
+    return max(0.2, remain / horizon_s)
+
+
+def reserve_soft_factor(balance, reserve):
+    """保留积分软线：余额在保留线 2 倍以内线性降权而非硬停；低于保留线
+    仍给 0.1（硬停由既有 reserve 守卫决定，这里只做软调度）。"""
+    try:
+        balance = float(balance)
+        reserve = float(reserve)
+    except (TypeError, ValueError):
+        return 1.0
+    if reserve <= 0 or balance >= reserve * 2:
+        return 1.0
+    if balance <= reserve:
+        return 0.1
+    return 0.1 + 0.9 * (balance - reserve) / reserve
+
+
+class OutboundPacer:
+    """出站节拍：同一账号两次出站的最小间隔，避免突发打爆上游。"""
+
+    def __init__(self, min_interval_s=0.0):
+        self.min_interval_s = max(0.0, float(min_interval_s or 0))
+        self._lock = threading.Lock()
+        self._last = {}
+
+    def wait_seconds(self, uid, now=None):
+        if self.min_interval_s <= 0:
+            return 0.0
+        now = time.time() if now is None else now
+        with self._lock:
+            last = self._last.get(uid, 0.0)
+            wait = max(0.0, last + self.min_interval_s - now)
+            self._last[uid] = now + wait
+            return wait
+
+
+PACER = OutboundPacer(float(os.environ.get("WB_OUTBOUND_PACE_S", "0") or 0))
+
+
+def balance_trend(points):
+    """余额趋势：points=[(epoch, balance)] -> 斜率/日、预计耗尽天数、方向。"""
+    pts = sorted((float(t), float(b)) for t, b in (points or []) if b is not None)
+    if len(pts) < 2:
+        return {"points": len(pts), "slope_per_day": None,
+                "days_to_empty": None, "direction": "unknown"}
+    (t0, b0), (t1, b1) = pts[0], pts[-1]
+    days = max((t1 - t0) / 86400.0, 1e-9)
+    slope = (b1 - b0) / days
+    days_to_empty = (b1 / -slope) if slope < 0 and b1 > 0 else None
+    return {"points": len(pts), "slope_per_day": round(slope, 2),
+            "days_to_empty": round(days_to_empty, 1) if days_to_empty else None,
+            "direction": "down" if slope < -0.01 else ("up" if slope > 0.01 else "flat"),
+            "latest": b1}
+
+
+# ------------------------------------------------- 第2批 回执/流水/补领/重跑
+def _append_jsonl(path, row):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return row
+
+
+def _read_jsonl(path, limit=200):
+    rows = []
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rows.append(json.loads(line))
+                except Exception:
+                    continue
+    except OSError:
+        return []
+    return rows[-max(1, int(limit)):]
+
+
+def receipts_path(accounts_dir):
+    return os.path.join(accounts_dir, "plus_receipts.jsonl")
+
+
+def ledger_path(accounts_dir):
+    return os.path.join(accounts_dir, "plus_credit_ledger.jsonl")
+
+
+def record_receipt(accounts_dir, kind, uid="", ok=True, detail="", credit=0,
+                   items=None, now=None):
+    row = {"at": now or time.time(), "kind": kind, "uid": str(uid or "")[:64],
+           "ok": bool(ok), "detail": str(detail or "")[:500],
+           "credit": credit or 0, "items": items or []}
+    try:
+        _append_jsonl(receipts_path(accounts_dir), row)
+        if credit:
+            _append_jsonl(ledger_path(accounts_dir),
+                          {"at": row["at"], "uid": row["uid"], "kind": kind,
+                           "credit": credit, "detail": row["detail"]})
+    except OSError:
+        pass
+    return row
+
+
+def read_receipts(accounts_dir, limit=100):
+    return list(reversed(_read_jsonl(receipts_path(accounts_dir), limit)))
+
+
+def read_ledger(accounts_dir, limit=100):
+    rows = _read_jsonl(ledger_path(accounts_dir), limit)
+    return {"rows": list(reversed(rows)),
+            "total_credit": sum(r.get("credit") or 0 for r in rows)}
+
+
+def claimable_tasks(tasks):
+    """补领清扫对象：已达标/已完成未领的任务。"""
+    out = []
+    for t in tasks or []:
+        status = str(t.get("status") or "")
+        cur, tgt = t.get("current") or 0, t.get("target") or 1
+        if status == "claimed":
+            continue
+        if status == "completed" or cur >= tgt:
+            out.append(t)
+    return out
+
+
+def sweep_claims(tasks, claim_fn):
+    """对每个可补领任务调用 claim_fn(code)->{ok,credit,msg}，返回回执 items。"""
+    items, total = [], 0
+    for t in claimable_tasks(tasks):
+        code = t.get("task_code") or ""
+        try:
+            res = claim_fn(code) or {}
+        except Exception as exc:
+            res = {"ok": False, "msg": str(exc)}
+        credit = res.get("credit") or 0 if res.get("ok") else 0
+        total += credit
+        items.append({"task_code": code, "ok": bool(res.get("ok")),
+                      "credit": credit, "msg": str(res.get("msg") or "")[:200]})
+    return {"items": items, "total_credit": total,
+            "claimed": sum(1 for i in items if i["ok"])}
+
+
+def failed_items(receipt):
+    """只重跑失败项：从一条回执里挑出失败的 items。"""
+    return [i for i in (receipt or {}).get("items") or [] if not i.get("ok")]
+
+
+# ------------------------------------------------- 第2批 告警 webhook + PushPlus
+_ALERT_SENT = {}
+_ALERT_LOCK = threading.Lock()
+
+
+def evaluate_alerts(snapshot, now=None):
+    """snapshot: {checkin_failures:[uid], expiring:[{uid,days,credit}],
+    pool_usage_pct, degraded:[uid]} -> 告警列表（纯函数，可测）。"""
+    now = time.time() if now is None else now
+    alerts = []
+    for uid in snapshot.get("checkin_failures") or []:
+        alerts.append({"rule": "checkin_failed", "uid": str(uid),
+                       "title": "签到失败", "body": "账号 %s 签到/任务执行失败" % str(uid)[:8]})
+    for row in snapshot.get("expiring") or []:
+        days = row.get("days")
+        if days is not None and days <= 3:
+            alerts.append({"rule": "credit_expiring", "uid": str(row.get("uid") or ""),
+                           "title": "积分到期提醒",
+                           "body": "账号 %s 有 %s 积分将在 %s 天内到期"
+                                   % (str(row.get("uid") or "")[:8], row.get("credit"), days)})
+    pct = snapshot.get("pool_usage_pct")
+    if pct is not None and pct >= float(snapshot.get("pool_usage_threshold") or 85):
+        alerts.append({"rule": "pool_pct_high", "uid": "",
+                       "title": "额度池使用率告警",
+                       "body": "额度池使用率已达 %.1f%%" % pct})
+    for uid in snapshot.get("degraded") or []:
+        alerts.append({"rule": "account_degraded", "uid": str(uid),
+                       "title": "账号劣化",
+                       "body": "账号 %s 处于劣化/熔断状态" % str(uid)[:8]})
+    return alerts
+
+
+def _post_json(url, payload, opener=None, timeout=10):
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method="POST",
+                                 headers={"Content-Type": "application/json"})
+    open_fn = opener or urllib.request.urlopen
+    with open_fn(req, timeout=timeout) as resp:
+        return getattr(resp, "status", 200)
+
+
+def send_alerts(alerts, webhook_url="", pushplus_token="", opener=None,
+                dedupe_s=86400.0, now=None):
+    """发告警到 webhook（JSON）与 PushPlus；同 rule+uid 在 dedupe 窗口内不重发。"""
+    now = time.time() if now is None else now
+    sent, skipped = [], []
+    for alert in alerts or []:
+        key = (alert.get("rule"), alert.get("uid"))
+        with _ALERT_LOCK:
+            last = _ALERT_SENT.get(key, 0)
+            if dedupe_s and now - last < dedupe_s:
+                skipped.append(key)
+                continue
+            _ALERT_SENT[key] = now
+        ok = False
+        if webhook_url:
+            try:
+                _post_json(webhook_url, {"title": alert["title"], "body": alert["body"],
+                                         "rule": alert["rule"], "uid": alert["uid"]},
+                           opener=opener)
+                ok = True
+            except Exception:
+                pass
+        if pushplus_token:
+            try:
+                _post_json("https://www.pushplus.plus/send",
+                           {"token": pushplus_token, "title": alert["title"],
+                            "content": alert["body"], "template": "txt"},
+                           opener=opener)
+                ok = True
+            except Exception:
+                pass
+        (sent if ok else skipped).append(key)
+    return {"sent": [list(k) for k in sent], "skipped": [list(k) for k in skipped]}
+
+
+# ------------------------------------------------- 第3批 模型黑名单/付费标注/静态Key
+def model_blacklisted(model, patterns):
+    model = str(model or "").lower()
+    for pat in patterns or []:
+        pat = str(pat or "").strip().lower()
+        if pat and fnmatch.fnmatch(model, pat):
+            return True
+    return False
+
+
+def paid_variant_label(model_id, is_paid, base_exists=False):
+    """付费变体标注：-sg/-paid 等付费兄弟或目录标 paid 的模型。"""
+    mid = str(model_id or "")
+    if is_paid or mid.endswith(("-sg", "-paid", "-pro")):
+        return {"paid": True, "label": "付费变体" if base_exists else "付费"}
+    return {"paid": False, "label": "免费"}
+
+
+_STATIC_KEY_RE = re.compile(r"^(ck|pt)_[A-Za-z0-9_\-]{8,}$")
+
+
+def parse_static_key_import(text):
+    """静态 Key 导入补齐：每行一个 ck_/pt_，支持 `key,realm,备注` 与空白分隔，
+    去重、跳过注释/空行，返回 (rows, errors)。"""
+    rows, errors, seen = [], [], set()
+    for lineno, raw in enumerate(str(text or "").splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = [p.strip() for p in re.split(r"[,;\s]+", line) if p.strip()]
+        key = parts[0] if parts else ""
+        if not _STATIC_KEY_RE.match(key):
+            errors.append({"line": lineno, "error": "不是 ck_/pt_ 静态 Key"})
+            continue
+        if key in seen:
+            continue
+        seen.add(key)
+        realm = ""
+        note = ""
+        for part in parts[1:]:
+            if part.lower() in ("cn", "intl"):
+                realm = part.lower()
+            else:
+                note = (note + " " + part).strip()
+        rows.append({"key": key, "realm": realm, "note": note[:64]})
+    return rows, errors
+
+
+# ------------------------------------------------- 第5批 IP黑名单/CSRF/Key期限
+def ip_blacklisted(client_ip, patterns):
+    if not client_ip:
+        return False
+    for pat in patterns or []:
+        pat = str(pat or "").strip()
+        if not pat:
+            continue
+        try:
+            if "/" in pat:
+                if ipaddress.ip_address(client_ip) in ipaddress.ip_network(pat, strict=False):
+                    return True
+            elif pat == client_ip or fnmatch.fnmatch(client_ip, pat):
+                return True
+        except ValueError:
+            if fnmatch.fnmatch(client_ip, pat):
+                return True
+    return False
+
+
+def csrf_origin_ok(origin, host):
+    """CSRF 核对：带 Origin 时必须与 Host 同源；无 Origin（非浏览器客户端）
+    放行——面板本身另有 X-Panel-Token 头校验（自定义头跨站发不出）。"""
+    if not origin:
+        return True
+    m = re.match(r"^https?://([^/]+)", str(origin))
+    if not m:
+        return False
+    return m.group(1).lower() == str(host or "").lower()
+
+
+def key_expired(entry, now=None):
+    exp = (entry or {}).get("expires_at")
+    if not exp:
+        return False
+    now = time.time() if now is None else now
+    try:
+        return float(exp) <= now
+    except (TypeError, ValueError):
+        return False
+
+
+def key_quota_exceeded(entry, used_tokens=0, used_credits=0):
+    entry = entry or {}
+    token_limit = entry.get("token_limit") or 0
+    credit_limit = entry.get("credit_limit") or 0
+    if token_limit and used_tokens >= token_limit:
+        return "token_limit"
+    if credit_limit and used_credits >= credit_limit:
+        return "credit_limit"
+    return ""
+
+
+# ------------------------------------------------- 第5批 加密备份 ZIP + 回滚
+def _derive_key(password, salt):
+    return hashlib.pbkdf2_hmac("sha256", str(password).encode("utf-8"), salt, 120000, 32)
+
+
+def _xor_stream(data, key, nonce):
+    out = bytearray()
+    counter = 0
+    while len(out) < len(data):
+        out.extend(hashlib.sha256(key + nonce + counter.to_bytes(8, "big")).digest())
+        counter += 1
+    return bytes(a ^ b for a, b in zip(data, out))
+
+
+def make_encrypted_backup(files, password):
+    """files: {arcname: bytes} -> 加密 ZIP 字节（内层 zip 经口令派生密钥流
+    XOR + HMAC 校验；外层 zip 只含 manifest 与密文）。"""
+    inner = io.BytesIO()
+    with zipfile.ZipFile(inner, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, data in sorted((files or {}).items()):
+            zf.writestr(name, data)
+    plain = inner.getvalue()
+    salt, nonce = secrets.token_bytes(16), secrets.token_bytes(16)
+    key = _derive_key(password, salt)
+    cipher = _xor_stream(plain, key, nonce)
+    mac = hmac.new(key, nonce + cipher, hashlib.sha256).hexdigest()
+    manifest = {"format": "wb-plus-backup-v1", "salt": base64.b64encode(salt).decode(),
+                "nonce": base64.b64encode(nonce).decode(), "mac": mac,
+                "files": sorted((files or {}).keys()), "created_at": time.time()}
+    outer = io.BytesIO()
+    with zipfile.ZipFile(outer, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False))
+        zf.writestr("payload.enc", cipher)
+    return outer.getvalue()
+
+
+def read_encrypted_backup(blob, password):
+    """解密并校验；口令错/被篡改抛 ValueError。返回 {arcname: bytes}。"""
+    with zipfile.ZipFile(io.BytesIO(blob)) as zf:
+        manifest = json.loads(zf.read("manifest.json").decode("utf-8"))
+        cipher = zf.read("payload.enc")
+    salt = base64.b64decode(manifest["salt"])
+    nonce = base64.b64decode(manifest["nonce"])
+    key = _derive_key(password, salt)
+    mac = hmac.new(key, nonce + cipher, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(mac, manifest.get("mac") or ""):
+        raise ValueError("backup password wrong or payload tampered")
+    plain = _xor_stream(cipher, key, nonce)
+    out = {}
+    with zipfile.ZipFile(io.BytesIO(plain)) as zf:
+        for name in zf.namelist():
+            if name.startswith("/") or ".." in name.split("/"):
+                raise ValueError("unsafe path in backup: %s" % name)
+            out[name] = zf.read(name)
+    return out
+
+
+def restore_backup(files, target_dir):
+    """回滚：把备份文件写回 target_dir（只允许相对路径），返回写入清单。"""
+    written = []
+    for name, data in sorted((files or {}).items()):
+        if name.startswith("/") or ".." in name.split("/"):
+            raise ValueError("unsafe path: %s" % name)
+        path = os.path.join(target_dir, name)
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        tmp = path + ".wb-tmp"
+        with open(tmp, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, path)
+        written.append(name)
+    return written
+
+
+# ------------------------------------------------- 第4批 分组批量分页（纯函数）
+def paginate(items, page=1, page_size=20, group=None, group_of=None):
+    rows = list(items or [])
+    if group:
+        rows = [r for r in rows if (group_of(r) if group_of else r.get("group")) == group]
+    total = len(rows)
+    page_size = max(1, min(200, int(page_size or 20)))
+    pages = max(1, (total + page_size - 1) // page_size)
+    page = max(1, min(pages, int(page or 1)))
+    start = (page - 1) * page_size
+    return {"items": rows[start:start + page_size], "total": total,
+            "page": page, "pages": pages, "page_size": page_size}
