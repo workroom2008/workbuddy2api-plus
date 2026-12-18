@@ -3,14 +3,12 @@
  * 1) 批量操作那一组有 6 个按钮，一行摆不下时每个按钮被压成竖排文字
  *    （「一 / 键 / 分 / 配 / 代 / 理」）。窄屏改成两列网格 → 3 行 2 列，
  *    按钮文字保持横排可读。
- * 2) 账号卡片第一行塞了昵称、备注、分组、任务开关、版本、状态、账户类型，
- *    长昵称时整行顶出卡片宽度（超屏）。任务开关与版本/状态/类型收到第二行
- *    单独显示，第一行只留昵称 / 备注 / 分组。
+ * 2) v2.1.6 六列重排：账号名+状态同行、版本/档位/备注/分组第二行、
+ *    任务开关与签到状态一行小字，PC 与手机共用同一 DOM。
  * 3) 操作区两层 flex 容器各自换行时，出站身份那组会整块另起一行、中间空出
  *    一段。两行容器拆平（display:contents），按钮按 DOM 顺序自然流动。
  *
- * 桌面布局必须保持不变：.acct-mobile-meta 用 display:contents 拆平，任务开关
- * 仍跟在账号名后面；两行操作容器在桌面上仍是两行。
+ * 桌面六列固定宽合计 636px + 账号列剩余，1280 内容区不横滚。
  *
  * Run with Node: node tests/_test_mobile_account_layout.js
  */
@@ -39,31 +37,25 @@ for (const label of ['一键分配代理', '一键切换所有出站身份', '�
   assert.ok(bulkBlock.includes(label), '批量操作组里缺少「' + label + '」');
 }
 
-/* ---- 2. 账号卡第二行：任务开关 + 版本/状态/类型 ---------------------- */
+/* ---- 2. 账号卡六列紧凑排布（v2.1.6，PC/手机同一 DOM） ------------ */
 
-assert.ok(html.includes('<span class="acct-mobile-meta">'),
-  '账号卡缺少 .acct-mobile-meta 容器，任务开关与徽章无法收到第二行');
-assert.ok(/\.acct-mobile-meta\{display:contents\}/.test(html),
-  '桌面必须用 display:contents 把 .acct-mobile-meta 拆平，否则任务开关会掉到新行');
-assert.ok(/\.acct-mobile-meta\{display:flex[^}]*flex-wrap:wrap/.test(html),
-  '窄屏下 .acct-mobile-meta 应是一行可换行的 flex 容器');
-// 只给 width:100% 不够：它是 nowrap flex 的子项，仍会与昵称同排。必须
-// flex-basis:100% 强制独占一行，并让账号名那行允许换行。
-assert.ok(/\.acct-mobile-meta\{[^}]*flex-basis:100%/.test(html),
-  '.acct-mobile-meta 需要 flex-basis:100%，否则第二行不会真正另起一行');
-assert.ok(/table\.account-cards td:nth-child\(2\) \.acct-name-row\{flex-wrap:wrap\}/.test(html),
-  '窄屏账号名那行要允许换行，第二行才能落到下面');
-// 只允许换行还不够：这一格的直接子项默认 min-width:auto（= 内容宽），长昵称
-// 仍会把整格撑到卡片之外（390px 视口实测单元格 271px、名字行 434px，右侧被
-// 裁掉且没有省略号）。必须钉住 min-width:0 + max-width:100%。
-assert.ok(/table\.account-cards td:nth-child\(2\) > \*\{min-width:0;max-width:100%\}/.test(html),
-  '账号名那格的直接子项要钉 min-width:0 + max-width:100%，否则长昵称会撑出卡片');
-
-// 顺序契约：昵称行先渲染（含 + 分组），第二行容器在它之后。
-const nameRowAt = html.indexOf('class="acct-name-row"');
-const metaAt = html.indexOf('class="acct-mobile-meta"');
-assert.ok(nameRowAt > 0 && metaAt > nameRowAt,
-  '第二行容器必须排在账号名那一行之后');
+// 账号名+状态同行不换行；版本/档位/备注/分组第二行；任务开关与签到
+// 状态在「任务/签到」格一行小字。旧移动端专用徽章组已移除。
+assert.ok(!html.includes('acct-mobile-meta') && !html.includes('acct-mobile-badges'),
+  '旧移动端专用徽章组应已移除，PC 与手机共用同一 DOM');
+assert.ok(/table\.account-cards \.acct-name\{white-space:normal;overflow:visible/.test(html),
+  '长昵称折行显示完整，不省略截断');
+assert.ok(/\.acct-badge-row\{display:flex[^}]*flex-wrap:nowrap/.test(html),
+  '版本/档位/备注/分组一行不换行');
+assert.ok(/\.acct-taskline\{display:flex[^}]*white-space:nowrap/.test(html),
+  '任务/签到合并一行小字不换行');
+// 手机卡行序：账号(1) 任务签到(2) 出口权重(3) 积分+用量(4,5) 操作
+assert.ok(/table\.account-cards td:nth-child\(1\)\{order:1;grid-column:span 6/.test(html),
+  '手机卡账号格独占首行');
+assert.ok(/table\.account-cards td:nth-child\(4\),\s*table\.account-cards td:nth-child\(5\)\{order:4;grid-column:span 3/.test(html),
+  '手机卡积分与用量并排各占一半');
+assert.ok(/table\.account-cards td:nth-child\(1\)>\*\{min-width:0;max-width:100%\}/.test(html),
+  '账号格直接子项钉 min-width:0，长昵称省略不撑出卡片');
 
 /* ---- 3. 操作区拆平：没有中间空块 ------------------------------------ */
 
@@ -89,8 +81,8 @@ assert.ok(/table\.account-cards \.acct-actions-row\{flex-wrap:nowrap\}/.test(htm
   '桌面操作区应单行不换行');
 assert.ok(html.includes('function openAcctMore(btn)'),
   '低频操作应收进更多菜单');
-// 移动端徽章组在桌面上仍隐藏（版本/状态有自己的两列）。
-assert.ok(/\.acct-mobile-badges\{display:none\}/.test(html),
-  '桌面必须隐藏移动端徽章组，否则版本/状态会重复显示');
+// 六列固定宽：1280 内容区内整表不横滚。
+assert.ok(/table\.account-cards\{table-layout:fixed;min-width:860px/.test(html),
+  '桌面账号表固定布局、最小宽 860px');
 
 console.log('_test_mobile_account_layout.js: all assertions passed');

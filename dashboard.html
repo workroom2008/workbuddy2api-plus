@@ -440,11 +440,6 @@ table.account-cards tr.cool-row .cool-pill{display:inline-block;width:auto;max-w
 /* 账号列（accountRow）：账号名 + 备注 chip 一行、次要信息一行、报错一行。
    次要信息与报错的完整值都在 data-tip 悬浮气泡里。 */
 .acct-name-row{display:flex;align-items:center;gap:6px;min-width:0}
-/* 移动端专用徽章组：桌面表格视图隐藏（版本/状态有自己的两列）。 */
-.acct-mobile-badges{display:none}
-/* 任务开关 + 版本/状态/类型这一组：桌面上用 display:contents 拆平，任务开关
-   仍跟在账号名后面，其余徽章各自回到自己的列；只有窄屏才把它当成一整行。 */
-.acct-mobile-meta{display:contents}
 .credit-summary{white-space:nowrap}
 .credit-kind{font-size:11px;font-weight:500;color:var(--dim)}
 .credit-stack{display:flex;flex-direction:column;align-items:flex-start;gap:3px;white-space:nowrap;min-width:0}
@@ -831,10 +826,9 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
   table.account-cards tr.cool-row td{justify-content:flex-start;text-align:left!important}
   /* Account card: grouped layout */
   /* 版本 / 状态两列在手机卡里不单独占位：徽章收进账号名右侧同一行（acct-name-row
-     内的 .acct-mobile-badges），省掉两行空白。 */
+     内），省掉两行空白。 */
   table.account-cards td:nth-child(1){display:none}
   table.account-cards td:nth-child(3){display:none}
-  .acct-mobile-badges{display:inline-flex;align-items:center;gap:4px;margin-left:auto;flex-shrink:0}
   /* 账号名一行只留昵称 / 备注 / 分组：任务开关与版本 / 状态 / 类型徽章收到
      第二行单独显示。以前它们都挤在昵称同一行，长昵称 + 多个徽章会把这一行
      顶出卡片宽度（超屏）。 */
@@ -845,10 +839,6 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
      之外——390px 视口实测单元格内容宽 271px、名字行 434px，右侧被裁掉、也没有
      省略号。钉住 min-width:0 + max-width:100% 后，昵称才真正按格宽省略。 */
   table.account-cards td:nth-child(2) > *{min-width:0;max-width:100%}
-  .acct-mobile-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;
-    flex-basis:100%;width:100%;margin-top:4px}
-  .acct-mobile-meta .badge{margin-left:0!important}
-  .acct-mobile-meta .acct-mobile-badges{margin-left:0}
   table.account-cards td:nth-child(1)::before,
   table.account-cards td:nth-child(2)::before,
   table.account-cards td:nth-child(3)::before{content:none}
@@ -2779,6 +2769,22 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '总 token': 'Total tokens',
     '总容量最大': 'Most total capacity',
     '总积分': 'Total credits',
+    '积分总览': 'Credit overview',
+    '临期积分（7 天内到期）': 'Expiring credits (within 7 days)',
+    '永久积分': 'Permanent credits',
+    '账号状态': 'Account status',
+    '任务/签到': 'Tasks / check-in',
+    '出口/权重': 'Exit / weight',
+    '加油站已领': 'Refuel claimed',
+    '加油站无本地记录': 'Refuel: no local record',
+    '加油站无记录': 'Refuel: no record',
+    '加油站失败': 'Refuel failed',
+    '成长已签到': 'Growth checked in',
+    '成长无记录': 'Growth: no record',
+    '今日活跃已完成': 'Active today: done',
+    '今日活跃成功': 'Active today: ok',
+    '今日活跃失败': 'Active today: failed',
+    '今日活跃无记录': 'Active today: no record',
     '总额度': 'Total quota',
     '总额度容量': 'Total quota capacity',
     '恢复': 'Restore',
@@ -4086,6 +4092,15 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "账号余额低于该值时不再接单，避免余额被用尽后触发上游的短信提醒。填 0 表示关闭。": "帳號餘額低於該值時不再接單，避免餘額被用盡後觸發上游的簡訊提醒。填 0 表示關閉。",
     "账号凭证刷新成功": "帳號憑證重新整理成功",
     "账号列表是空的": "帳號列表是空的",
+    "积分总览": "積分總覽",
+    "临期积分（7 天内到期）": "臨期積分（7 天內到期）",
+    "永久积分": "永久積分",
+    "账号状态": "帳號狀態",
+    "任务/签到": "任務/簽到",
+    "出口/权重": "出口/權重",
+    "加油站已领": "加油站已領",
+    "成长已签到": "成長已簽到",
+    "成长无记录": "成長無記錄",
     "账号加载失败:": "帳號載入失敗:",
     "账号加载失败: ": "帳號載入失敗: ",
     "账号在单个模型上当日消耗的 token 达到该值后，该模型自动切到其他账号（同一账号的其他模型不受影响）；本地时间 0 点后自动恢复。填 0 表示不限（默认）。": "帳號在單個模型上當日消耗的 token 達到該值後，該模型自動切到其他帳號（同一帳號的其他模型不受影響）；本地時間 0 點後自動恢復。填 0 表示不限（預設）。",
@@ -6705,6 +6720,151 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
   .dist-row{grid-template-columns:minmax(72px,1fr) 1.1fr auto}
 }
 </style>
+
+<style id="wb-acct-v216">
+/* ============================================================
+   v2.1.6 账号页重排 + 积分总览四卡（PC 与手机同步）
+   旧 9 列在 1280 内容区（实测 888px）放不下：今日活动 96px 里
+   两枚徽章折成多行、积分 90px 里「明细」压数字、用量 88px 与
+   积分列互侵。新 6 列：账号（名+状态同行不换行）| 任务/签到
+   （一行小字）| 出口/权重（叠放）| 积分 | 用量 | 操作，右三列
+   固定宽度互不侵占；固定列合计 636px，1280 下账号列有
+   242px，整表不横滚；长昵称在账号格内折行显示完整。版本/状态/档位徽章收进账号格第二行，
+   手机卡与 PC 共用同一 DOM，不再有移动端专用徽章组。
+   ============================================================ */
+.acct-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:10px;margin:0 0 12px}
+.acct-ov-card{background:var(--panel2);border:1px solid var(--line);
+  border-radius:12px;padding:10px 14px;min-width:0}
+.acct-ov-card .k{font-size:11.5px;color:var(--dim);font-weight:600;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acct-ov-card .v{font-size:21px;font-weight:700;line-height:1.25;margin-top:2px;
+  color:var(--fg);font-variant-numeric:tabular-nums;white-space:nowrap}
+.acct-ov-card .v small{font-size:12px;font-weight:500;color:var(--dim)}
+.acct-ov-card .s{font-size:11px;color:var(--dim);margin-top:1px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acct-ov-card.danger{border-color:color-mix(in srgb,var(--bad) 45%,transparent);
+  background:var(--bad-soft)}
+.acct-ov-card.danger .v,.acct-ov-card.danger .s{color:var(--bad)}
+@media (max-width:860px){
+  .acct-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .acct-ov-card{padding:9px 12px}
+  .acct-ov-card .v{font-size:19px}
+}
+@media (min-width:641px){
+  table.account-cards{table-layout:fixed;min-width:860px;width:100%}
+  table.account-cards th,table.account-cards td{
+    padding:9px 8px;vertical-align:middle}
+  table.account-cards .acct-name{font-size:15px}
+  table.account-cards .credit-main b{font-size:15px}
+  table.account-cards .acct-usage{font-size:11.5px;line-height:1.6}
+  table.account-cards .acct-actions button.mini{padding:5px 6px}
+  table.account-cards td.acct-actions{position:static;width:124px;
+    min-width:124px;box-shadow:none}
+  table.account-cards th:last-child{position:static;box-shadow:none}
+  table.account-cards .acct-actions-col{min-width:0}
+  table.account-cards .acct-actions-row{flex-wrap:nowrap;gap:4px}
+  table.account-cards .acct-actions button.mini{
+    padding:4px 7px;font-size:11px;white-space:nowrap}
+}
+/* 账号格：名+状态同排（长名折行显示完整、徽章不缩），徽章行、meta 行各一行 */
+table.account-cards .acct-name-row{flex-wrap:wrap;min-width:0}
+table.account-cards .acct-name{white-space:normal;overflow:visible;
+  text-overflow:clip;overflow-wrap:anywhere;flex:0 1 auto;min-width:0}
+table.account-cards .acct-name-row .badge{flex-shrink:0;white-space:nowrap}
+.acct-badge-row{display:flex;align-items:center;gap:3px;margin-top:3px;
+  flex-wrap:nowrap;min-width:0;overflow:hidden}
+.acct-badge-row>*{flex-shrink:0;white-space:nowrap}
+.acct-badge-row .note-chip{padding:0 5px;overflow:hidden;
+  text-overflow:ellipsis;max-width:110px}
+.acct-badge-row .note-chip.has{flex-shrink:1;min-width:0}
+table.account-cards .acct-meta{white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;margin-top:3px}
+.acct-deny{font-size:11px;margin-top:2px;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+/* 任务/签到：一行小字，状态用圆点颜色区分，不再两枚大徽章上下折行 */
+.acct-taskline{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;
+  white-space:nowrap;font-size:10.5px;color:var(--dim);min-width:0}
+.acct-taskline .badge{flex-shrink:0;padding:1px 5px;font-size:10.5px}
+.acct-act{display:inline-flex;align-items:center;gap:4px;cursor:pointer;
+  white-space:nowrap;color:var(--fg)}
+.acct-act .dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;
+  background:var(--dim)}
+.acct-act.ok .dot{background:var(--accent2)}
+.acct-act.bad{color:var(--bad)}
+.acct-act.bad .dot{background:var(--bad)}
+.acct-act-sep{color:var(--dim)}
+/* 出口/权重叠放两行，各自整宽，互不挤压 */
+.acct-slot-stack{display:flex;flex-direction:column;gap:4px;min-width:0}
+.acct-slot-stack .slot-select{width:100%;max-width:none;min-width:0}
+.acct-weight-row{display:flex;align-items:center;gap:5px;font-size:11px;
+  color:var(--dim);white-space:nowrap}
+.acct-weight-row .mini-select{flex:1 1 auto;min-width:0}
+.acct-slot-stack .cs-wrap{display:block;width:100%;min-width:0}
+.acct-slot-stack .cs-trigger{width:100%;min-width:0;padding:5px 7px;gap:4px}
+/* 积分/用量固定列内不换行、不重叠：数字一行、明细一行 */
+table.account-cards .credit-stack{white-space:nowrap;min-width:0}
+table.account-cards .credit-main{white-space:nowrap}
+table.account-cards .credit-meta{flex-wrap:nowrap;white-space:nowrap}
+table.account-cards .acct-usage{white-space:nowrap;gap:6px}
+table.account-cards .acct-usage b{white-space:nowrap}
+/* 签到与活跃记录收小（老板反馈：这块不需要这么大，账号列表优先）：
+   限高滚动约 7 条 + 紧凑行高 + 表头吸顶，筛选保留，不整屏铺开。
+   110 条也只占一小块，往下滚看全部，「加载更多」照旧。 */
+#workbuddyActivitySection{padding-top:14px}
+#activityList{max-height:268px;overflow-y:auto;overscroll-behavior:contain;
+  border:1px solid var(--line);border-radius:10px}
+#activityList .activity-table th{position:sticky;top:0;z-index:1;
+  height:28px;padding:3px 8px!important;background:var(--panel2)!important}
+#activityList .activity-table{border-collapse:collapse!important;border-spacing:0!important}
+#activityList .activity-table td{padding:3px 8px!important;font-size:12px;line-height:1.4;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:320px}
+#activityList .activity-table .badge{padding:0 6px;font-size:10.5px}
+@media (max-width:640px){
+  #activityList{max-height:340px}
+  /* 手机记录卡两列紧凑排：时间/账号、区域/任务、来源/结果、说明整行 */
+  #activityList .activity-table tr{padding:7px 10px;margin-bottom:6px;
+    grid-template-columns:repeat(2,minmax(0,1fr));gap:1px 12px}
+  #activityList .activity-table td{grid-column:auto;padding:1px 0!important;
+    font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #activityList .activity-table td[data-label="说明"]{grid-column:span 2}
+  #activityList .activity-table td::before{font-size:11px}
+}
+/* 手机卡（≤640）：与 PC 同一 DOM，紧凑排布。
+   行序：账号 / 任务签到 / 出口权重 / 积分+用量并排 / 操作 */
+@media (max-width:640px){
+  table.account-cards td:nth-child(1){order:1;grid-column:span 6;display:flex;
+    flex-direction:column;align-items:flex-start;gap:1px}
+  table.account-cards td:nth-child(1)::before{content:none}
+  table.account-cards td:nth-child(1)>*{min-width:0;max-width:100%}
+  table.account-cards td:nth-child(2){order:2;grid-column:span 6;
+    justify-content:flex-start;flex-wrap:nowrap}
+  table.account-cards td:nth-child(2)::before{content:none}
+  table.account-cards td:nth-child(3){order:3;grid-column:span 6;display:flex;
+    justify-content:flex-start}
+  table.account-cards td:nth-child(3)::before{content:none}
+  .acct-slot-stack{flex-direction:row;align-items:center;width:100%;gap:8px}
+  .acct-slot-stack .slot-select,.acct-slot-stack .cs-wrap{
+    flex:1 1 auto;width:auto;min-height:36px}
+  .acct-weight-row{flex:0 0 auto}
+  .acct-weight-row .mini-select{min-height:36px;min-width:56px}
+  table.account-cards td:nth-child(4),
+  table.account-cards td:nth-child(5){order:4;grid-column:span 3;
+    flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    padding:6px 4px;min-height:48px;background:var(--panel2);
+    border-radius:8px;text-align:center}
+  table.account-cards td:nth-child(4)::before{content:none}
+  table.account-cards td:nth-child(5)::before{font-size:10px}
+  table.account-cards td:nth-child(4) .credit-stack{
+    width:100%;align-items:center}
+  table.account-cards td:nth-child(4) .credit-main,
+  table.account-cards td:nth-child(4) .credit-meta{justify-content:center}
+  table.account-cards td:nth-child(5) .acct-usage{width:100%}
+  table.account-cards td.acct-actions{order:5;grid-column:span 6;
+    justify-content:flex-start}
+  .acct-taskline{font-size:12px;flex-wrap:wrap;white-space:normal}
+}
+</style>
 </head>
 <body>
 <header>
@@ -7250,6 +7410,7 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
       </div>
     </details>
   </div>
+    <div id="acctOverview" class="acct-overview" aria-label="积分总览"></div>
     <div id="accounts"></div>
       </div>
     </div>
@@ -11540,7 +11701,7 @@ function fmtLeft(seconds){
 const TIP_COOL_HIT = '上游判定该模型额度用满（code 6004）；仅此模型受限，同账号其他模型照常接单';
 const TIP_COOL_PLAIN = '上游临时限流（429），到点自动恢复；仅此模型受限，同账号其他模型照常接单';
 const TIP_LIMIT = '该模型今日 token 用量达到「按模型每日 Token 限额」；仅此模型受限，同账号其他模型照常接单';
-const COOL_ROW_COLS = 9;   // 与 accounts 表头的列数一致
+const COOL_ROW_COLS = 6;   // 与 accounts 表头的列数一致（v2.1.6 六列）
 function coolRow(a){
   const list = a && Array.isArray(a.modelCooldowns) ? a.modelCooldowns : [];
   const pills = list.map(c => {
@@ -11661,9 +11822,11 @@ function activityStatusChip(a){
       : (status.label + '：' + status.state
          + (status.at ? ' · ' + status.at : '')
          + (status.message ? ' · ' + status.message : ''));
-    return '<span class="' + cls + '" style="cursor:pointer" title="' + esc(tip) + '"'
+    const dotCls = (status.kind === 'ok' || status.kind === 'done') ? 'acct-act ok'
+                 : status.kind === 'failed' ? 'acct-act bad' : 'acct-act';
+    return '<span class="' + dotCls + '" title="' + esc(tip) + '"'
       + ' onclick="openActivityHistory(&quot;' + uidAttr + '&quot;)">'
-      + esc(status.label + ' · ' + status.state) + '</span>';
+      + '<span class="dot"></span>' + esc(status.label + status.state) + '</span>';
   }
 
   // 国内版双徽章渲染：主徽章保持「今日签到 · 成功/失败/已完成/无记录」，保证历史兼容；副徽章标明「成长计划」连登状态
@@ -11680,14 +11843,20 @@ function activityStatusChip(a){
   const stkTip = '成长计划连登活跃：' + status.streak.state
                + (status.streak.at ? ' · ' + status.streak.at : '');
 
-  return '<div style="display:flex;flex-direction:column;gap:4px;align-items:stretch">'
-    + '<span class="' + mainStatus.cls + '" style="cursor:pointer" title="' + esc(gasTip) + '"'
+  // v2.1.6：两项签到合并一行小字（圆点表状态），不再两枚徽章上下折行；
+  // 全称与明细在 title 里，隐藏的 mainStatus 文本保持历史口径兼容。
+  const gasCls = (status.gas.kind === 'ok' || status.gas.kind === 'done') ? 'acct-act ok'
+               : status.gas.kind === 'failed' ? 'acct-act bad' : 'acct-act';
+  const stkDotCls = status.streak.kind === 'done' ? 'acct-act ok' : 'acct-act';
+  return '<span class="' + gasCls + '" title="' + esc(gasTip) + '"'
     + ' onclick="openActivityHistory(&quot;' + uidAttr + '&quot;)">'
-    + esc('Buddy 加油站 · ' + status.gas.state) + '</span>'
-    + '<span class="' + stkCls + '" style="cursor:pointer" title="' + esc(stkTip) + '"'
+    + '<span class="dot"></span>'
+    + esc('加油' + (status.gas.state === '无本地记录' ? '无记录' : status.gas.state)) + '</span>'
+    + '<span class="acct-act-sep">·</span>'
+    + '<span class="' + stkDotCls + '" title="' + esc(stkTip) + '"'
     + ' onclick="openActivityHistory(&quot;' + uidAttr + '&quot;)">'
-    + esc('成长计划 · ' + (status.streak.kind === 'done' ? '已签到' : '无本地记录')) + '</span>'
-    + '</div>'
+    + '<span class="dot"></span>'
+    + esc('成长' + (status.streak.kind === 'done' ? '已签' : '无记录')) + '</span>'
     + '<span style="display:none">' + esc(mainStatus.text) + '</span>';
 }
 
@@ -11959,11 +12128,6 @@ function accountRow(a){
   const realmBadge = a.realm === 'cn'
     ? '<span class="realm-badge-cn">国内版</span>'
     : '<span class="realm-badge-intl">国际版</span>';
-  // 移动端卡片视图：版本列与状态列隐藏，徽章改在账号名右侧同行显示（见 ≤640px 块），
-  // 桌面表格视图仍用上面的 realmBadge / state 两列，行为不变。
-  const realmBadgeMobile = a.realm === 'cn'
-    ? '<span class="realm-badge-cn acct-mobile-badge">国内版</span>'
-    : '<span class="realm-badge-intl acct-mobile-badge">国际版</span>';
   // Inline handlers embed these in an HTML attribute, so they must survive
   // both the attribute and the quoted JS string. uid comes from an upstream
   // JWT; treat it as untrusted and keep it to a safe charset.
@@ -12030,11 +12194,8 @@ function accountRow(a){
   // 与 workbuddy 官方叫法一致，不自造「免费 / 付费」标签。tier 为空 = 还没读过，
   // 那是「未知」而不是免费，所以不画任何胶囊（企业号与被风控限制的号也是空）。
   //
-  // 位置放在「版本」格里、区域徽章的正下方：这一格只有一枚区域徽章（实测 76px
-  // 宽、内容约 52px），是全表唯一还有余量又不会被别的元素挤到的地方。积分格
-  // 实测只有 120px，加了「临期 / 明细」就顶满；账号格里的次要信息行是 10px 的
-  // 可点击链接，胶囊挤在旁边既会被长名单推走、又容易被当成链接的一部分。
-  // 行高不受影响：账号格本来就比这一格高。
+  // 位置（v2.1.6）：账号格第二行、区域徽章之后，与备注/分组同排不换行；
+  // 积分格固定 112px 只留数字与「明细」，不再被档位胶囊侵占。
   const tier = a.tier && typeof a.tier === 'object' ? a.tier : null;
   const tierPkg = tier && tier.package ? String(tier.package) : '';
   let tierBadge = '';
@@ -12044,7 +12205,6 @@ function accountRow(a){
       + ' title="会员类型: ' + esc(tierPkg) + (at ? ' · 读取于 ' + esc(at) : '') + '">'
       + esc(tierPkg) + '</span>';
   }
-  const tierBadgeBlock = tierBadge ? '<div style="margin-top:2px">' + tierBadge + '</div>' : '';
   const credText = cred
     ? ('<div class="credit-stack">'
        + '<div class="credit-main"><b>' + fmt(cred.remain) + '</b>'
@@ -12071,57 +12231,49 @@ function accountRow(a){
   // 所以桌面与窄屏（grid 下 td[colspan] 已跨满 6 栏）都不用再各自的宽度。
   // 有续行时给账号行打 has-alert：两行是同一块内容，中间不该有分割线（见 CSS）。
   const alertRows = coolRow(a) + limitRow(a);
+  // 任务开关与签到状态同列一行小字（v2.1.6）：开关仍是可点徽章，
+  // 签到状态紧随其后。API Key 账号没有签到/成长体系，只留说明。
+  const taskChip = a.apiKey ? ''
+    : '<span class="badge mini ' + (a.tasksEnabled ? 'ok' : 'off') + '" style="cursor:pointer" title="参与签到 / 成长任务 / 连登管家 / 猫猫旅行 / 国际版活跃；与 API 取号无关，点一下切换" onclick="toggleAccountTasks(&quot;' + uidAttr + '&quot;,' + (!a.tasksEnabled) + ')">任务' + (a.tasksEnabled ? '开' : '关') + '</span>';
   return '<tr' + (alertRows ? ' class="has-alert"' : '') + '>'
-    + '<td style="text-align:center;white-space:nowrap" data-label="版本">' + realmBadge + tierBadgeBlock + '</td>'
     + '<td style="text-align:left" data-label="账号">'
-    // 账号名（大一号）+ 备注 chip 同一行；备注从独立一行收进账号后面。
+    // 第一行：账号名 + 状态徽标，不换行（名过长省略，完整名在 title）。
     +   '<div class="acct-name-row">'
     +     '<span class="acct-name" title="' + esc(a.nickname) + '">' + esc(a.nickname) + '</span>'
-    // 静态 API Key 账号：没有登录身份，也没有签到/成长体系，标出来省得当成
-    // 普通 OAuth 号去点「重新登录」。悬停给出脱敏后的凭证，方便对上是哪一把。
     +     (a.apiKey
           ? '<span class="badge mini" style="background:var(--panel2);color:var(--dim)"'
             + ' title="静态 API Key 账号（' + esc(a.credentialMask || 'ck_***') + '）：不参与刷新 / 签到 / 成长任务，额度走企业口径"'
             + '>API Key</span>'
           : '')
+    +     state
+    +   '</div>'
+    // 第二行：版本 / 档位 / 备注 / 分组，一行不换行，备注分组可省略。
+    +   '<div class="acct-badge-row">' + realmBadge + tierBadge
     +     (a.note
           ? '<span class="note-chip has" title="点击编辑备注" onclick="editAccountNote(&quot;' + uidAttr + '&quot;)">' + esc(a.note) + '</span>'
           : '<span class="note-chip" title="点击添加备注，比如「批量」/「自用」" onclick="editAccountNote(&quot;' + uidAttr + '&quot;)">+ 备注</span>')
-        + (a.group
+    +     (a.group
           ? '<span class="note-chip has" title="点击编辑账号分组" onclick="editAccountGroup(&quot;' + uidAttr + '&quot;)">' + esc(a.group) + '</span>'
           : '<span class="note-chip" title="点击设置账号分组" onclick="editAccountGroup(&quot;' + uidAttr + '&quot;)">+ 分组</span>')
-    // API Key 账号没有个人成长体系，签到/任务开关对它没有意义：上游一律拒绝，
-    // 画出来只会让人以为点了能开。
-    // 移动端第二行：任务开关 + 版本 / 状态 / 账户类型。桌面用 display:contents
-    // 把它拆平，任务开关仍与账号名同行（见 CSS），不影响宽屏布局；窄屏时整组
-    // 独占一行，账号名那一行只留昵称 / 备注 / 分组，避免信息挤到超屏。
-    +     '<span class="acct-mobile-meta">'
-    // API Key 账号没有个人成长体系，签到/任务开关对它没有意义：上游一律拒绝，
-    // 画出来只会让人以为点了能开。
-    +     (a.apiKey ? ''
-          : '<span class="badge mini ' + (a.tasksEnabled ? 'ok' : 'off') + '" style="cursor:pointer;margin-left:6px" title="参与签到 / 成长任务 / 连登管家 / 猫猫旅行 / 国际版活跃；与 API 取号无关，点一下切换" onclick="toggleAccountTasks(&quot;' + uidAttr + '&quot;,' + (!a.tasksEnabled) + ')">任务' + (a.tasksEnabled ? '开' : '关') + '</span>')
-    // 移动端专用：版本 + 状态 + 账户类型徽章（桌面隐藏，用表格自己的两列）。
-    +     '<span class="acct-mobile-badges">' + realmBadgeMobile + state + tierBadge + '</span>'
-    +     '</span>'
     +   '</div>'
-    // 次要信息收成一行：值截断到几个字符，完整值走悬浮气泡（data-tip）。
+    // 第三行：次要信息一行省略，完整值走悬浮气泡（data-tip）。
     +   '<div class="acct-meta mono">'
     +     '<span data-tip="账号 ID：' + esc(String(a.uid || '')) + '">' + esc(a.source) + '：' + esc(String(a.uid || '').slice(0, 5)) + '…</span>'
     +     ' · <span data-tip="凭证到期：' + esc(expRaw) + '">到期：' + esc(expShort) + '</span>'
     +     (a.machineId ? ' · <span data-tip="设备码：' + esc(String(a.machineId)) + '（由账号 UID 稳定派生的专属设备码，防多号关联风控）">设备码:' + esc(String(a.machineId).slice(0, 4)) + '…</span>' : '')
     +   '</div>'
     + (deny.length
-        // 这一行的可见文本没有 ellipsis，名单再长也会换行显示完整，所以悬停里
-        // 只留「点击能干什么」，不再把名单重复一遍（重复即噪音）。
-        ? '<div style="font-size:11px;color:var(--warn);margin-top:2px;cursor:pointer" title="' + esc('点击编辑该账号禁用的模型（逗号分隔；留空 = 不限制）') + '" onclick="editAccountDisabledModels(&quot;' + uidAttr + '&quot;)">禁用的模型: ' + esc(deny.join(', ')) + '</div>'
-        : '<div style="font-size:10px;color:var(--dim);margin-top:2px;cursor:pointer;opacity:.7" title="点击设置该账号禁用的模型：命中的模型不再派给这个号，池子里其他号照常接单" onclick="editAccountDisabledModels(&quot;' + uidAttr + '&quot;)">+ 禁用模型</div>')
+        ? '<div class="acct-deny" style="color:var(--warn);cursor:pointer" title="' + esc('点击编辑该账号禁用的模型（逗号分隔；留空 = 不限制）') + '" onclick="editAccountDisabledModels(&quot;' + uidAttr + '&quot;)">禁用的模型: ' + esc(deny.join(', ')) + '</div>'
+        : '<div class="acct-deny" style="color:var(--dim);cursor:pointer;opacity:.7" title="点击设置该账号禁用的模型：命中的模型不再派给这个号，池子里其他号照常接单" onclick="editAccountDisabledModels(&quot;' + uidAttr + '&quot;)">+ 禁用模型</div>')
     + err + '</td>'
-    + '<td style="text-align:center" data-label="状态">' + state + '</td>'
-    + '<td style="text-align:center" data-label="今日活动">' + activityStatusChip(a) + '</td>'
-    + '<td style="text-align:center" data-label="出口">' + slotSelectHtml(a) + '</td>'
-    + '<td style="text-align:center;white-space:nowrap" data-label="权重">'
-    +   '<select class="mini-select" title="' + esc(WEIGHT_TIP) + '" onchange="setAccountWeight(&quot;' + uidAttr + '&quot;, this.value, this)">' + weightOpts + '</select></td>'
-    + '<td style="text-align:left;white-space:normal" data-label="积分">' + credText + '</td>'
+    + '<td style="text-align:left" data-label="任务/签到">'
+    +   '<div class="acct-taskline">' + taskChip + activityStatusChip(a) + '</div></td>'
+    + '<td style="text-align:left" data-label="出口/权重">'
+    +   '<div class="acct-slot-stack">' + slotSelectHtml(a)
+    +     '<label class="acct-weight-row" title="' + esc(WEIGHT_TIP) + '">权重'
+    +       '<select class="mini-select" onchange="setAccountWeight(&quot;' + uidAttr + '&quot;, this.value, this)">' + weightOpts + '</select></label>'
+    +   '</div></td>'
+    + '<td style="text-align:left;white-space:nowrap" data-label="积分">' + credText + '</td>'
     + '<td style="text-align:right" data-label="用量" data-sort="' + (Number(usage.requests) || 0) + '">'
     +   '<div class="acct-usage"><span>请求</span><b>' + fmt(usage.requests) + '</b></div>'
     +   '<div class="acct-usage" data-tip="总 token ' + fmt(usage.total_tokens) + '"><span>token</span><b>' + fmtCompact(usage.total_tokens) + '</b></div>'
@@ -12628,9 +12780,99 @@ function acctPagerHtml(total){
 // 第一个参数严格等于 true（只有轮询这么传）——数据与视图都没变就不重画表格。
 // 用户操作（启停、排序、翻页、切区域）一律无参调用，照常重画；只认 === true，
 // 免得被当回调时传进来的事件/数据对象误触发跳过。
+// ---- 积分总览四卡（账号列表上方，v2.1.6）--------------------------------
+// 口径只用 /accounts 已有字段，不编造：credits.remain 是账号总剩余；
+// credits.packages[] 每包有 remain / days_left / no_expiry / is_expired
+// （wb_accounts._parse_package_account 按 DeductionEndTime 算 days_left，
+// 到期 >730 天或企业周期额度标 no_expiry）。据此分桶：
+//   临期 = 未过期、非 no_expiry、0<=days_left<=7 的包剩余合计；
+//   永久 = no_expiry（不过期/周期重置）包剩余合计；
+//   其余（>7 天到期、已过期、包明细缺失对不上的差额）不进这两卡，
+//   在总卡小字里交代，避免三卡对不上总数的误会。
+// 范围 = 当前版本视图全部账号（含停用，与网关页总积分口径一致），
+// 不受列表筛选影响。
+function acctOverviewStats(list){
+  const st = {total: 0, expiring: 0, nearestDays: null, permanent: 0,
+              later: 0, unknown: 0, known: 0, missing: 0,
+              usable: 0, count: list.length, checkinDone: 0, checkinTotal: 0};
+  list.forEach(a => {
+    if(accountIsHealthy(a)) st.usable += 1;
+    if(!a.apiKey && taskActive(a)){
+      st.checkinTotal += 1;
+      const act = activityStatusOf(a);
+      if(act.kind === 'ok' || act.kind === 'done') st.checkinDone += 1;
+    }
+    const cred = a.credits;
+    if(!cred || typeof cred !== 'object'){ st.missing += 1; return; }
+    st.known += 1;
+    const remain = Number(cred.remain) || 0;
+    st.total += remain;
+    const pkgs = Array.isArray(cred.packages) ? cred.packages : [];
+    let bucketed = 0;
+    pkgs.forEach(pkg => {
+      if(!pkg || typeof pkg !== 'object') return;
+      const r = Number(pkg.remain) || 0;
+      if(r <= 0) return;
+      bucketed += r;
+      const days = (pkg.days_left === null || pkg.days_left === undefined)
+        ? null : Number(pkg.days_left);
+      if(pkg.is_expired || (days !== null && days < 0)){ st.unknown += r; return; }
+      if(pkg.no_expiry || pkg.package_code === 'enterprise'){
+        st.permanent += r; return;
+      }
+      if(days === null || !isFinite(days)){ st.unknown += r; return; }
+      if(days <= 7){
+        st.expiring += r;
+        if(st.nearestDays === null || days < st.nearestDays) st.nearestDays = days;
+      } else {
+        st.later += r;
+      }
+    });
+    // 包明细与总剩余对不上的部分（汇总口径回退/旧快照）算到期未知，
+    // 不硬塞进临期或永久。
+    const diff = remain - bucketed;
+    if(diff > 0.005) st.unknown += diff;
+  });
+  return st;
+}
+function renderAcctOverview(){
+  const box = document.getElementById('acctOverview');
+  if(!box) return;
+  const viewName = (window.VIEW_REALM || 'intl') === 'cn' ? '国内版' : '国际版';
+  const st = acctOverviewStats(accountsInView());
+  const round2 = n => Math.round(n * 100) / 100;
+  const rest = round2(st.later + st.unknown);
+  const totalSub = st.missing
+    ? (viewName + ' · ' + st.missing + ' 个账号未查询积分')
+    : (viewName + '全部账号合计');
+  const expSub = st.expiring > 0
+    ? ('最近 ' + (st.nearestDays < 1 ? '不足 1' : Math.ceil(st.nearestDays)) + ' 天到期')
+    : '7 天内无到期积分';
+  const permSub = rest > 0
+    ? ('另有 ' + fmt(rest) + ' 为 7 天后到期/到期未知')
+    : '不过期包合计';
+  const stateSub = st.checkinTotal
+    ? ('今日签到完成 ' + st.checkinDone + '/' + st.checkinTotal)
+    : '无参与签到的账号';
+  box.innerHTML =
+      '<div class="acct-ov-card"><div class="k">总积分</div>'
+    +   '<div class="v">' + fmt(round2(st.total)) + '</div>'
+    +   '<div class="s" title="' + esc(totalSub) + '">' + esc(totalSub) + '</div></div>'
+    + '<div class="acct-ov-card' + (st.expiring > 0 ? ' danger' : '') + '">'
+    +   '<div class="k">临期积分（7 天内到期）</div>'
+    +   '<div class="v">' + fmt(round2(st.expiring)) + '</div>'
+    +   '<div class="s">' + esc(expSub) + '</div></div>'
+    + '<div class="acct-ov-card"><div class="k">永久积分</div>'
+    +   '<div class="v">' + fmt(round2(st.permanent)) + '</div>'
+    +   '<div class="s" title="' + esc(permSub) + '">' + esc(permSub) + '</div></div>'
+    + '<div class="acct-ov-card"><div class="k">账号状态</div>'
+    +   '<div class="v">' + st.usable + '<small> / ' + st.count + ' 可用</small></div>'
+    +   '<div class="s">' + esc(stateSub) + '</div></div>';
+}
 function renderAccounts(){
   // Same data source as the account cards, so the two views can never disagree.
   renderDisabled();
+  renderAcctOverview();
   if(typeof updateTaskPageCheckinCards === 'function') updateTaskPageCheckinCards();
   const box = document.getElementById('accounts');
   const currentView = (window.VIEW_REALM || "intl");
@@ -12693,16 +12935,15 @@ function renderAccounts(){
       + '</div>';
     return;
   }
+  // 六列固定宽（账号列吃剩余）：1280 内容区 888px 内整表放得下不横滚，
+  // 积分/用量/操作互不侵占。列宽与 wb-acct-v216 样式层一致。
   const tableHtml = body => '<div class="table-wrap acct-table-wrap"><table class="data-cards account-cards"><thead><tr>'
-    + '<th style="text-align:center;width:58px">版本</th>'
     + '<th style="text-align:left">账号</th>'
-    + '<th style="text-align:center;width:74px">状态</th>'
-    + '<th style="text-align:center;width:96px">今日活动</th>'
-    + '<th style="text-align:center;width:104px">出口</th>'
-    + '<th style="text-align:center;width:54px">权重</th>'
-    + '<th style="text-align:left;width:90px">积分</th>'
+    + '<th style="text-align:left;width:216px">任务/签到</th>'
+    + '<th style="text-align:left;width:96px">出口/权重</th>'
+    + '<th style="text-align:left;width:112px">积分</th>'
     + '<th style="text-align:right;width:88px">用量</th>'
-    + '<th style="text-align:center;width:140px">操作</th>'
+    + '<th style="text-align:center;width:124px">操作</th>'
     + '</tr></thead><tbody>' + body + '</tbody></table></div>'
     + '<div class="acct-scroll-hint">表格较宽，可横向滚动查看全部列 →</div>';
   const pager = ACCT_TOTAL_PAGES > 1 ? acctPagerHtml(list.length) : '';

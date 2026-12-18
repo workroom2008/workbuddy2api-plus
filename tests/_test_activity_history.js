@@ -103,15 +103,14 @@ const accountRow = (html, name) => {
 };
 const chipOf = (html, name) => {
   const row = accountRow(html, name);
-  return row === null ? null : (cellOf(row, '今日活动') || '');
+  return row === null ? null : (cellOf(row, '任务/签到') || '');
 };
 // The chip's visible text, without the tooltip. The tooltip for the neutral
 // state says "没有记录不等于失败" on purpose, so a substring test against the
 // whole chip would read that explanation as a failure.
-const chipText = (chip) => {
-  const m = String(chip || '').match(/>([^<]*)<\/span>\s*$/);
-  return m ? m[1] : '';
-};
+const chipText = (chip) => String(chip || '')
+  .replace(/<span style="display:none">[\s\S]*?<\/span>/g, '')
+  .replace(/<[^>]*>/g, '').trim();
 const accountsOut = () => document.getElementById('accounts').innerHTML;
 const historyOut = () => document.getElementById('activityHistoryRows').innerHTML;
 
@@ -143,15 +142,15 @@ const check = (label, cond, extra) => {
         (chipOf(out, '丁 · 失败') || '').includes('今日签到 · 失败'),
         JSON.stringify(chipOf(out, '丁 · 失败')));
   check('an account with no event and no completion says 无记录, not a failure',
-        chipText(chipOf(out, '丙 · 无记录')) === '今日签到 · 无记录'
-        && (chipOf(out, '丙 · 无记录') || '').includes('badge off'),
+        chipText(chipOf(out, '丙 · 无记录')).includes('加油无记录')
+        && (chipOf(out, '丙 · 无记录') || '').includes('class="acct-act"'),
         JSON.stringify(chipOf(out, '丙 · 无记录')));
   check('unknown CN status is not presented as an upstream failure to check in',
         (chipOf(out, '丙 · 无记录') || '').includes('无本地记录')
         && !(chipOf(out, '丙 · 无记录') || '').includes('未签到'),
         JSON.stringify(chipOf(out, '丙 · 无记录')));
   check('the failure chip is rendered as a failure, not as a success',
-        (chipOf(out, '丁 · 失败') || '').includes('badge bad'),
+        (chipOf(out, '丁 · 失败') || '').includes('acct-act bad'),
         JSON.stringify(chipOf(out, '丁 · 失败')));
   check('no other row claims the failure',
         !chipText(chipOf(out, '甲 · 国内')).includes('失败')
@@ -163,14 +162,14 @@ const check = (label, cond, extra) => {
   check('exactly one row carries the failure state',
         (out.match(/今日签到 · 失败/g) || []).length === 1,
         (out.match(/今日签到 · 失败/g) || []).length);
-  check('the 今日活动 cell is labelled for the phone layout',
+  check('the 任务/签到 cell is labelled for the phone layout',
         (chipOf(out, '甲 · 国内') !== null));
 
   window.VIEW_REALM = 'intl';
   api.renderAccounts();
   out = accountsOut();
   check('an INTL account that completed today is labelled 今日活跃, not 今日签到',
-        (chipOf(out, '乙 · 国际') || '').includes('今日活跃 · 已完成')
+        (chipOf(out, '乙 · 国际') || '').includes('今日活跃已完成')
         && !(chipOf(out, '乙 · 国际') || '').includes('今日签到'),
         JSON.stringify(chipOf(out, '乙 · 国际')));
 
@@ -269,8 +268,8 @@ const check = (label, cond, extra) => {
   check('a failed activity read leaves the account area intact',
         accountRow(out, '甲 · 国内') !== null && accountRow(out, '丙 · 无记录') !== null);
   check('and the chips fall back to the neutral state, not to a failure',
-        chipText(chipOf(out, '甲 · 国内')) === '今日签到 · 无记录'
-        && (chipOf(out, '甲 · 国内') || '').includes('badge off'),
+        chipText(chipOf(out, '甲 · 国内')).includes('加油无记录')
+        && (chipOf(out, '甲 · 国内') || '').includes('class="acct-act"'),
         JSON.stringify(chipOf(out, '甲 · 国内')));
   check('loadAccounts asks for today\u2019s activity',
         calls.some(u => u === '/activity/history?range=today&limit=200'), JSON.stringify(calls));
@@ -295,7 +294,7 @@ const check = (label, cond, extra) => {
   api.renderAccounts();
   out = accountsOut();
   check('the INTL view shows the completion on 乙, not on a CN row',
-        (chipOf(out, '乙 · 国际') || '').includes('今日活跃 · 已完成'),
+        (chipOf(out, '乙 · 国际') || '').includes('今日活跃已完成'),
         JSON.stringify(chipOf(out, '乙 · 国际')));
 
   console.log();
