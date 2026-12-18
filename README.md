@@ -363,13 +363,13 @@ curl http://<NAS地址>:8788/v1/models -H "Authorization: Bearer <API_KEY>"
 ### 版本号规则
 
 - 语义化版本 `vX.Y.Z`：不兼容变更升 X，新功能升 Y，修复升 Z。
-- 仓库根目录 `VERSION` 文件是**单一事实源**（当前 `2.1.3`）；发版先改它，
-  再打同名标签 `v2.1.3`，CI 校验标签、`VERSION`、OpenWrt `PKG_VERSION`
+- 仓库根目录 `VERSION` 文件是**单一事实源**（当前 `2.1.4`）；发版先改它，
+  再打同名标签 `v2.1.4`，CI 校验标签、`VERSION`、OpenWrt `PKG_VERSION`
   三者一致才出包。此前 `2.0.1` 是写死在代码里的内部版本号，`v2.1.0`
   是首个正式标签，保证旧部署的更新检查能看到新版。
-- 镜像标签：正式标签构建同时推 `:vX.Y.Z` 与 `:latest` 双标签，
-  main 构建推 `:latest` 与 `:sha-<短哈希>`。固定 `:vX.Y.Z` 部署不会
-  被自动更新跨版本带走，回滚就是改回旧标签再 `up -d`。
+- 镜像标签只有一种：打 `vX.Y.Z` 标签时构建并推 `:latest`，不推版本 /
+  sha / browser 标签。版本号看面板、`/health` 与 Release；compose 用
+  `:latest`，更新只拉 `latest`。
 - 构建注入：镜像带 OCI label（`org.opencontainers.image.version` /
   `.revision`）与环境变量 `WB_VERSION` / `WB_BUILD_SHA`。
 - **在哪看当前版本**：面板侧栏品牌下只显示 `vX.Y.Z`；设置「更新 /
@@ -414,11 +414,11 @@ docker compose --profile autoupdate down    # 关闭自动更新（网关不受�
 - Watchtower 需要挂 `docker.sock`，这等同宿主机 root 权限，只在
   你信任该镜像来源时开启；它以 `--label-enable` 运行，只更新带
   `com.centurylinklabs.watchtower.enable=true` 标签的容器。
-- 它跟随的是标签摘要：`:latest` 会自动升到最新正式版；想锁定版本
-  就把 `image` 改成 `:vX.Y.Z`，它只会跟随该标签的重建摘要。
-- Watchtower 本身没有回滚：出问题时把 `image` 改回上一个
-  `:vX.Y.Z` 标签 `docker compose up -d` 即可，账号与用量在挂载
-  目录里不受影响；配置备份在 `accounts/backups/`。
+- 它跟随的是标签摘要：`:latest` 会自动升到最新正式版。镜像只有
+  `latest` 一种标签，没有可锁定的版本标签。
+- Watchtower 本身没有回滚：出问题时靠配置备份恢复，或等修复版
+  `latest`；账号与用量在挂载目录里不受影响，配置备份在
+  `accounts/backups/`。
 - NAS 上不想开自动更新时什么都不用做：不加 `--profile autoupdate`
   就与从前完全一致，手动 `docker compose pull && docker compose up -d`
   更新。
@@ -432,12 +432,26 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
 
 - 278 个套件：211 个 Python + 67 个 JS；JS 需要 PATH 上有 `node`。
 - CI（`.github/workflows/tests.yml`）跑同一条命令：Ubuntu Python 3.9 / 3.12
-  与 Windows Python 3.12；推送 `v*` tag 时额外断言 tag == 源码版本。
-- Docker 镜像由 `.github/workflows/docker-build-main.yml` 在 push main /
-  打 tag 时自动构建推送 GHCR（正式 tag 同时推 `:vX.Y.Z` 与 `:latest`，
-  main 推 `:latest` 与 `:sha-*`），并注入版本与构建 SHA。
+  与 Windows Python 3.12；分支 push 只跑 tests，标签的版本一致性由
+  release 工作流断言。
+- Docker 镜像由 `.github/workflows/docker-build-main.yml` 只在打 `v*`
+  tag 时构建推送 GHCR（只推 `:latest` 一种标签），并注入版本与构建
+  SHA；分支 push 只跑 tests、不构建，避免同一提交重复构建；发布
+  Release 也不再重复构建镜像。
 
 ## 八、版本更新记录
+
+### v2.1.4
+
+- **已删除 API Key 区块移除，删就是删**：设置「API 与出口」页底部不再
+  显示「已删除的 API Key · 只读」列表。后端删除 Key 改为硬删除——行、
+  名字、密钥一并去掉，不再留墓碑记录；旧版本留在 `settings.json` 里的
+  删除记录在首次读取时一次性清理（现存 Key 与其它设置原样保留）。
+  历史用量里已删除 Key 的请求归入「(未知 key)」，不再显示旧名字；
+  现存 Key 与用量统计不受影响。
+- **构建去重 + 镜像只推 `latest`**：分支 push 只跑 tests，打 `v*` 标签
+  才构建镜像与 Release，发布 Release 不再重复构建；镜像只有
+  `:latest` 一种标签，不再推版本 / sha / browser 标签。
 
 ### v2.1.3
 

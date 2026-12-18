@@ -1,14 +1,13 @@
 name: Build and publish Docker image
 
-# push main / 打 v* tag 时自动构建镜像并推送到 GHCR：
-#   ghcr.io/workroom2008/workbuddy2api-plus:latest   （main 与正式 tag 都更新）
-#   ghcr.io/workroom2008/workbuddy2api-plus:sha-<短哈希>
-#   ghcr.io/workroom2008/workbuddy2api-plus:vX.Y.Z   （tag，与 latest 双标签）
+# 只在打 v* tag 时构建镜像并推送到 GHCR（分支 push 只跑 tests，避免
+# 同一提交分支+标签重复构建两遍）。镜像只有一种标签：
+#   ghcr.io/workroom2008/workbuddy2api-plus:latest
+# 不推版本 / sha / browser 标签；版本号看面板、/health 与 Release。
 # 版本号单一事实源是仓库根 VERSION 文件；构建时注入 WB_VERSION /
 # WB_BUILD_SHA（镜像 ENV + OCI label），面板与 /health 据此辨别版本。
 on:
   push:
-    branches: [ main ]
     tags: [ "v*" ]
   workflow_dispatch:
 
@@ -47,8 +46,6 @@ jobs:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-')) }}
-            type=sha,prefix=sha-
-            type=ref,event=tag
 
       - name: Build and push
         uses: docker/build-push-action@v6

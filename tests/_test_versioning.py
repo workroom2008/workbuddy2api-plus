@@ -123,6 +123,27 @@ class DockerWiringTests(unittest.TestCase):
         self.assertIn("profiles:", text)
         self.assertIn("autoupdate", text)
 
+    def test_workflows_deduplicated_branch_vs_tag(self):
+        # Branch push: tests only. Tag push: image + release only.
+        # Release publish must not rebuild the image a second time.
+        docker = read(".github", "workflows", "docker-build-main.yml")
+        self.assertIn('tags: [ "v*" ]', docker)
+        self.assertNotIn("branches: [ main ]", docker)
+        tests = read(".github", "workflows", "tests.yml")
+        self.assertIn("branches: [main]", tests)
+        self.assertNotIn('tags: ["v*"]', tests)
+        publish = read(".github", "workflows", "docker-publish.yml")
+        self.assertNotIn("types: [ published ]", publish)
+        self.assertIn("workflow_dispatch:", publish)
+        # The image has exactly one tag, :latest - no version/sha/browser
+        # tags from either build workflow.
+        for text in (docker, publish):
+            self.assertIn("type=raw,value=latest", text)
+            self.assertNotIn("type=sha", text)
+            self.assertNotIn("type=ref,event=tag", text)
+            self.assertNotIn("value=${{ github.event.release.tag_name }}", text)
+            self.assertNotIn(":browser", text)
+
     def test_tag_build_updates_latest_and_version_args(self):
         text = read(".github", "workflows", "docker-build-main.yml")
         self.assertIn("WB_VERSION=${{ steps.ver.outputs.version }}", text)

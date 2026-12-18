@@ -565,16 +565,17 @@ def key_allows_account(entry, uid):
 def _clean_key_entry(entry):
     """Normalize one stored key entry; returns None when unusable.
 
-    A deleted entry keeps its row even though its secret is gone: the id is
-    what the usage log records, so dropping the row would make every past
-    request of that key unattributable. Deletion is one-way - the secret is
-    never stored again and the entry can only ever be read, not re-enabled.
+    Deletion is a hard delete: a removed key leaves no row behind. Older
+    builds kept a tombstone (name + dates, secret wiped) so historical
+    usage could still show the name; that record is gone for good now, and
+    a tombstone left in an old settings file reads as nothing here (and is
+    purged from disk on first read, see purge_deleted_api_keys). Past
+    requests of a deleted key fold into the "(未知 key)" bucket instead.
     """
     if not isinstance(entry, dict):
         return None
     key = str(entry.get("key") or "").strip()
-    deleted_at = str(entry.get("deleted_at") or "").strip()
-    if not key and not deleted_at:
+    if not key or str(entry.get("deleted_at") or "").strip():
         return None
     realm = str(entry.get("realm") or "").strip().lower()
     if realm not in REALMS:
@@ -592,9 +593,12 @@ def _clean_key_entry(entry):
         "models": _clean_model_patterns(entry.get("models")),
         "accounts": _clean_account_refs(entry.get("accounts")),
         "concurrency_limit": concurrency,
-        "enabled": False if deleted_at else entry.get("enabled", True) is not False,
+        "enabled": entry.get("enabled", True) is not False,
         "created_at": entry.get("created_at") or time.strftime("%Y/%m/%d %H:%M"),
-        "deleted_at": deleted_at,
+        # Kept as an always-empty field: readers that still ask about it get
+        # a plain "not deleted" instead of a KeyError. Nothing writes a
+        # non-empty value any more.
+        "deleted_at": "",
     }
 
 
@@ -624,7 +628,35 @@ def _unique_key_id(candidate, used):
             return alt
 
 
-def api_keys(accounts_dir, include_deleted=False):
+def _is_deleted_key_row(raw):
+    """True for a tombstone an older build left behind (deleted_at set)."""
+    return isinstance(raw, dict) and bool(str(raw.get("deleted_at") or "").strip())
+
+
+def purge_deleted_api_keys(accounts_dir):
+    """Drop tombstone rows an older build left in settings.json.
+
+    One-time stock cleanup: the first read after upgrading rewrites the
+    file without the deleted rows, so no name/date residue survives on
+    disk. Live rows are kept exactly as stored (raw dicts, untouched) and
+    every other setting is preserved. Returns how many rows were removed;
+    a file with no tombstones is not rewritten at all.
+    """
+    with _lock:
+        data = load(accounts_dir)
+        stored = data.get("api_keys")
+        if not isinstance(stored, list):
+            return 0
+        kept = [raw for raw in stored if not _is_deleted_key_row(raw)]
+        removed = len(stored) - len(kept)
+        if not removed:
+            return 0
+        data["api_keys"] = kept
+        save(accounts_dir, data)
+        return removed
+
+
+def api_keys(accounts_dir):
     """Every configured key, newest shape first.
 
     A settings file written by an older build only has the single
@@ -633,14 +665,24 @@ def api_keys(accounts_dir, include_deleted=False):
     as well as on write, so a file that already holds a duplicate (and no
     longer has to be saved before it behaves) reads back as distinct rows.
 
-    Deleted entries are hidden by default: they are gone as credentials, and
-    match_api_key must never see them. Their rows stay on disk (and come back
-    with include_deleted) because the usage log names a key by id, and an id
-    with no name is not a table anyone can read.
+    There is no deleted-key history: deletion removes the row outright, and
+    a tombstone an older build left behind is purged from disk the first
+    time the list is read (startup included - auth and the panel both read
+    through here). A purge that cannot write (read-only accounts dir) must
+    not break the read: the tombstone still reads as nothing.
     """
     data = load(accounts_dir)
     stored = data.get("api_keys")
     if isinstance(stored, list):
+        if any(_is_deleted_key_row(raw) for raw in stored):
+            try:
+                purge_deleted_api_keys(accounts_dir)
+            except Exception:
+                pass
+            data = load(accounts_dir)
+            stored = data.get("api_keys")
+            if not isinstance(stored, list):
+                stored = []
         out = []
         seen = set()
         seen_ids = set()
@@ -648,17 +690,12 @@ def api_keys(accounts_dir, include_deleted=False):
             entry = _clean_key_entry(raw)
             if entry is None:
                 continue
-            # Deduplicate on the secret, and only when there is one: every
-            # deleted entry has an empty key, and those are distinct rows.
-            if entry["key"]:
-                if entry["key"] in seen:
-                    continue
-                seen.add(entry["key"])
+            if entry["key"] in seen:
+                continue
+            seen.add(entry["key"])
             entry["id"] = _unique_key_id(entry["id"], seen_ids)
             seen_ids.add(entry["id"])
             out.append(entry)
-        if not include_deleted:
-            out = [e for e in out if not e.get("deleted_at")]
         return out
 
     if data.get("api_key_set"):
@@ -677,41 +714,30 @@ def api_keys(accounts_dir, include_deleted=False):
     return []
 
 
-def _retired_key_entry(old):
-    """The soft-deleted form of a stored key: name and dates kept, secret gone."""
-    return {
-        "id": old["id"],
-        "name": old["name"],
-        "key": "",
-        "realm": old.get("realm") or "",
-        "models": old.get("models") or [],
-        "enabled": False,
-        "created_at": old.get("created_at") or "",
-        "deleted_at": old.get("deleted_at") or time.strftime("%Y/%m/%d %H:%M"),
-    }
-
-
 def set_api_keys(accounts_dir, keys, delete_ids=None):
-    """Save the key list. Returns the saved (live) list.
+    """Save the key list. Returns the saved list.
 
-    Removal is a soft delete: the usage log attributes spend by id, so losing
-    an id would dump a key's whole history into "(未知 key)", and the secret is
-    wiped at the same moment so a deleted key can never authenticate again.
+    Removal is a hard delete: the row, its name and its secret all go, and
+    nothing is kept for history. Past usage rows that named the key by id
+    fold into the "(未知 key)" bucket from then on, and the deleted secret
+    can never authenticate again because it is no longer stored anywhere.
 
-    Two modes decide which stored keys get soft-deleted:
+    Two modes decide which stored keys get deleted:
 
     - `delete_ids is None`: replace semantics. Any stored key absent from
-      `keys` is retired. This is what an older panel relies on - it deletes a
+      `keys` is deleted. This is what an older panel relies on - it deletes a
       row by leaving it out of the submission - so it stays the default.
-    - `delete_ids` is a list: upsert semantics. Only those ids are retired; a
+    - `delete_ids` is a list: upsert semantics. Only those ids are deleted; a
       stored key the submission does not mention is left untouched. The panel
       uses this because its submission is whatever its in-memory rows happen
       to be, and a list that is stale or incomplete (a second browser tab, a
       save that raced the post-save reload, a reload that failed) must not
-      retire a key the user never removed.
+      delete a key the user never removed.
     """
     with _lock:
-        previous = api_keys(accounts_dir, include_deleted=True)
+        # Reading first also purges any tombstone an older build left, so a
+        # save can never carry deleted-key residue forward.
+        previous = api_keys(accounts_dir)
         upsert = delete_ids is not None
         drop = {str(entry_id) for entry_id in (delete_ids or [])}
         # Upsert mode: a stored live secret, so a submitted row that lost its id
@@ -721,7 +747,7 @@ def set_api_keys(accounts_dir, keys, delete_ids=None):
         live_secret_id = {}
         if upsert:
             for old in previous:
-                if old["key"] and not old.get("deleted_at"):
+                if old["key"]:
                     live_secret_id.setdefault(old["key"], old["id"])
         cleaned = []
         seen = set()
@@ -731,12 +757,15 @@ def set_api_keys(accounts_dir, keys, delete_ids=None):
             entry = _clean_key_entry(raw)
             if entry is None:
                 continue
-            if entry["key"]:
-                if entry["key"] in seen:
-                    continue
-                seen.add(entry["key"])
-            if upsert and entry["key"] and raw_id not in live_secret_id.values():
+            if upsert and raw_id not in live_secret_id.values():
                 entry["id"] = live_secret_id.get(entry["key"], entry["id"])
+            # An id the submission explicitly deletes is never written back,
+            # even if a stale row for it rode along in the same submission.
+            if upsert and entry["id"] in drop:
+                continue
+            if entry["key"] in seen:
+                continue
+            seen.add(entry["key"])
             entry["id"] = _unique_key_id(entry["id"], seen_ids)
             seen_ids.add(entry["id"])
             cleaned.append(entry)
@@ -745,20 +774,17 @@ def set_api_keys(accounts_dir, keys, delete_ids=None):
                 continue
             seen_ids.add(old["id"])
             # Upsert mode keeps a stored key the submission never mentioned.
-            # An already-deleted row is kept too: it is read-only history.
             if upsert and old["id"] not in drop:
                 # A submitted row may already carry this exact secret (the
                 # stale submission re-sent it under a fresh id). Two live rows
                 # with one secret is the duplicate this mode exists to avoid,
-                # so the stale stored copy is retired instead.
-                if old["key"] and old["key"] in seen:
-                    cleaned.append(_retired_key_entry(old))
+                # so the stale stored copy is dropped instead.
+                if old["key"] in seen:
                     continue
-                if old["key"]:
-                    seen.add(old["key"])
+                seen.add(old["key"])
                 cleaned.append(old)
-                continue
-            cleaned.append(_retired_key_entry(old))
+            # Otherwise the key was deleted (named in delete_ids, or absent
+            # in replace mode): it is simply not carried over. No tombstone.
         data = load(accounts_dir)
         data["api_keys"] = cleaned
         # The single-key fields are now derived; drop them so there is one
@@ -766,7 +792,7 @@ def set_api_keys(accounts_dir, keys, delete_ids=None):
         data.pop("api_key", None)
         data.pop("api_key_set", None)
         save(accounts_dir, data)
-        return [e for e in cleaned if not e.get("deleted_at")]
+        return cleaned
 
 
 def match_api_key(accounts_dir, supplied, extra_keys=()):
@@ -779,10 +805,9 @@ def match_api_key(accounts_dir, supplied, extra_keys=()):
     if not supplied:
         return None
     for entry in api_keys(accounts_dir):
-        # A deleted entry is already stored with enabled=False; the explicit
-        # check keeps a hand-edited settings file from reviving one.
-        if entry["enabled"] and not entry.get("deleted_at") \
-                and hmac.compare_digest(supplied, entry["key"]):
+        # api_keys() only ever returns live rows - a deleted key is not
+        # stored at all, so its secret cannot match anything here.
+        if entry["enabled"] and hmac.compare_digest(supplied, entry["key"]):
             out = dict(entry)
             out["source"] = "panel"
             return out

@@ -34,7 +34,6 @@ let reloads = 0;
 const SETTINGS = {
   panel_password_is_default: false,
   api_keys: [],
-  deleted_api_keys: [],
   limits: {},
   pricing_enabled: false,
   update_check_enabled: true,

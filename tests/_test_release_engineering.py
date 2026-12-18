@@ -38,11 +38,13 @@ class VersionStringTests(unittest.TestCase):
 
 class WorkflowTests(unittest.TestCase):
     def test_tests_workflow_asserts_tag_against_source(self):
-        text = read(".github", "workflows", "tests.yml")
+        # Dedup: branch push runs tests only; the tag==source assertion
+        # lives in release.yml (tag-triggered), not a second tests run.
+        tests = read(".github", "workflows", "tests.yml")
+        self.assertNotIn('tags: ["v*"]', tests)
+        text = read(".github", "workflows", "release.yml")
         self.assertIn('tags: ["v*"]', text)
-        self.assertIn("version-assert", text)
-        self.assertIn("refs/tags/v", text)
-        self.assertIn("GITHUB_REF_NAME", text)
+        self.assertIn("tag matches source version", text)
         self.assertIn("VERSION", text)
         # The workflow's extraction must see the same source of truth the
         # source test pins, otherwise a passing CI would mean nothing.

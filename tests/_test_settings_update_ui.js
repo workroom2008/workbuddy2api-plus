@@ -36,7 +36,6 @@ let confirmCalls = 0;
 const SETTINGS = {
   panel_password_is_default: false,
   api_keys: [],
-  deleted_api_keys: [],
   limits: {},
   pricing_enabled: false,
   pricing_refresh_minutes: 5,

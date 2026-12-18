@@ -52,6 +52,14 @@ check(/function apiKeyExampleText\(kind\)/.test(html), '缺少 apiKeyExampleText
 check(/location\.origin[\s\S]{0,80}'\/v1'/.test(html), 'Base URL 应由当前 origin 派生');
 check(/Authorization: Bearer/.test(html), 'cURL 示例应展示 Bearer 鉴权');
 
+// 3b. 删就是删：设置 API 页没有「已删除的 API Key」区块，面板也不读
+// deleted_api_keys（后端已硬删除、不再下发这个字段）。
+check(!html.includes('deletedKeySection') && !html.includes('renderDeletedKeyRows')
+      && !html.includes('DELETED_KEY_ROWS') && !html.includes('deleted_api_keys'),
+      '设置页不应再有已删除 API Key 区块');
+check(!html.includes('已删除的 API Key（'), '已删除区块文案应已移除');
+check(html.includes("'(未知 key)': '(unknown key)'"), '英文词典应有 (未知 key)');
+
 // 4. 账号行
 check(html.includes("a.apiKey"), '账号行应读 a.apiKey');
 check(html.includes('a.credentialMask'), '悬停提示应显示脱敏凭证');

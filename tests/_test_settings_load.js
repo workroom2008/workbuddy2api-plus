@@ -32,7 +32,6 @@ const SETTINGS = {
     {id: 'k3', name: '本地测试', realm: 'cn', models: [], enabled: false,
      masked: 'wb-cccc****3333', created_at: '2026-09-03'},
   ],
-  deleted_api_keys: [],
   limits: {
     // 国际版单独设过值，所以「分别设置」应处于展开状态。
     reserve_credits: {global: 10, intl: 3, cn: null},

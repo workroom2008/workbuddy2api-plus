@@ -1373,10 +1373,14 @@ def key_label(key_id):
     """key 的 settings id -> 日志里显示的名字；name 为空就回退 id。
 
     空 id（未带 key / 面板会话 / 未配置 key 的部署）返回空串 —— 调用方据此
-    决定要不要拼这一段；未知 id 原样返回，日志里仍能对上一个具体的 key。
+    决定要不要拼这一段；名册里没有的 id（已删除的 Key、或对不上号的旧
+    记录）一律显示「(未知 key)」，不留名字、也不留 id 残留，与用量页
+    按 Key 归属的未知桶同一口径。启动参数 Key 不在名册里，单独给名。
     """
     if not key_id:
         return ""
+    if str(key_id) == "launcher":
+        return "启动参数"
     now = time.time()
     with _key_label_lock:
         if (now - _key_label_cache["at"]) > _KEY_LABEL_TTL:
@@ -1389,7 +1393,7 @@ def key_label(key_id):
             except Exception:
                 _key_label_cache["map"] = {}
             _key_label_cache["at"] = now
-        return _key_label_cache["map"].get(str(key_id)) or str(key_id)
+        return _key_label_cache["map"].get(str(key_id)) or "(未知 key)"
 
 
 def _empty_stats():
@@ -11335,19 +11339,6 @@ def runtime_settings_view():
             "source": entry.get("source") or "panel",
             "created_at": entry.get("created_at") or "",
         })
-    # Deleted keys are read-only history: the secret is gone, so the panel can
-    # only list them (name and dates) and must not offer a copy button.
-    deleted_keys = []
-    for entry in wb_settings.api_keys(ACCOUNTS_DIR, include_deleted=True):
-        if not entry.get("deleted_at"):
-            continue
-        deleted_keys.append({
-            "id": entry.get("id") or "",
-            "name": entry.get("name") or "",
-            "realm": entry.get("realm") or "",
-            "created_at": entry.get("created_at") or "",
-            "deleted_at": entry.get("deleted_at") or "",
-        })
     return {
         "panel_password_is_default": wb_settings.panel_password_is_default(ACCOUNTS_DIR),
         "api_key_set": bool(key),
@@ -11355,7 +11346,6 @@ def runtime_settings_view():
         "api_key_masked": masked,
         "auth_required": auth_required(),
         "api_keys": keys,
-        "deleted_api_keys": deleted_keys,
         "limits": wb_settings.limits_snapshot(ACCOUNTS_DIR),
         "reserve_credits": wb_settings.reserve_credits(ACCOUNTS_DIR),
         "daily_token_limit": wb_settings.daily_token_limit(ACCOUNTS_DIR),
@@ -22632,7 +22622,7 @@ class Handler(BaseHTTPRequestHandler):
             # "keep what is stored" for that row rather than "clear it".
             existing = {entry.get("id"): entry for entry in configured_keys()}
             # A submission that carries an explicit delete list is an upsert:
-            # only the ids it names are retired. That is what stops a stale or
+            # only the ids it names are deleted. That is what stops a stale or
             # incomplete list (a second tab, a save racing the post-save
             # reload) from wiping a key the user never removed. An older panel
             # sends no such field and keeps the replace-by-omission contract.

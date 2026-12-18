@@ -18,8 +18,9 @@ parts that are easy to get subtly wrong:
     saw nothing in the window does not;
   * the per-key model list is capped, because a 50-key deployment would
     otherwise ship thousands of pills to a page that repaints every 5s;
-  * deleting a key in the panel is a soft delete: the secret is wiped, the id
-    survives, and the history stays readable.
+  * deleting a key in the panel is a hard delete: row, name and secret all
+    go, tombstones an older build left are purged on first read, and the
+    key's history folds into the "(未知 key)" bucket with no name residue.
 
 No network: the usage log and the settings file are synthesised in a temp
 directory.
@@ -81,7 +82,7 @@ check("the new field is appended, so older readers keep working",
 
 
 # --------------------------------------------------------------------------
-# 2. Soft delete in the settings layer.
+# 2. Hard delete in the settings layer.
 # --------------------------------------------------------------------------
 _d = os.path.join(_TMP, "settings-accounts")
 os.makedirs(_d, exist_ok=True)
@@ -95,22 +96,63 @@ live = S.api_keys(_d)
 check("a key removed from the list stops being live", [e["id"] for e in live] == ["k1"])
 check("renaming keeps the id, so the history stays attached",
       live[0]["name"] == "甲改名" and live[0]["id"] == "k1")
-
-everything = S.api_keys(_d, include_deleted=True)
-tomb = [e for e in everything if e["id"] == "k2"]
-check("the removed key keeps a row", len(tomb) == 1, everything)
-check("its name and creation date survive",
-      bool(tomb) and tomb[0]["name"] == "乙" and tomb[0]["created_at"])
-check("its secret is wiped", bool(tomb) and tomb[0]["key"] == "")
-check("it is marked disabled and dated",
-      bool(tomb) and tomb[0]["enabled"] is False and bool(tomb[0]["deleted_at"]))
+with io.open(S.settings_path(_d), encoding="utf-8") as fh:
+    _stored = json.load(fh)
+check("the deleted key leaves no row on disk",
+      [e["id"] for e in _stored["api_keys"]] == ["k1"], _stored.get("api_keys"))
+check("and no name residue either",
+      "乙" not in json.dumps(_stored, ensure_ascii=False))
 check("a deleted key cannot authenticate", S.match_api_key(_d, "key-beta") is None)
 check("a live key still can", (S.match_api_key(_d, "key-alpha") or {}).get("id") == "k1")
-check("two tombstones do not collapse into one",
-      len(S.api_keys(_d, include_deleted=True)) == 2)
-check("saving again does not resurrect the tombstone",
+check("saving again does not resurrect the deleted key",
       [e["id"] for e in S.set_api_keys(_d, [{"id": "k1", "name": "甲改名",
                                              "key": "key-alpha", "realm": "cn"}])] == ["k1"])
+
+# Stock cleanup: a settings file from an older build still holds tombstones
+# (deleted_at set, secret wiped, name kept). The first read purges them from
+# disk, live rows and other settings untouched, and it only writes once.
+_stock = os.path.join(_TMP, "stock-accounts")
+os.makedirs(_stock, exist_ok=True)
+with io.open(S.settings_path(_stock), "w", encoding="utf-8") as fh:
+    json.dump({
+        "ui_language": "zh",
+        "api_keys": [
+            {"id": "keep", "name": "留", "key": "key-keep", "realm": "intl",
+             "enabled": True, "created_at": "2026/01/01 00:00"},
+            {"id": "gone1", "name": "muse", "key": "", "realm": "",
+             "enabled": False, "created_at": "2026/01/02 00:00",
+             "deleted_at": "2026/02/01 00:00"},
+            {"id": "gone2", "name": "nas", "key": "", "realm": "cn",
+             "enabled": False, "created_at": "2026/01/03 00:00",
+             "deleted_at": "2026/02/02 00:00"},
+        ],
+    }, fh, ensure_ascii=False)
+check("tombstones read as nothing", [e["id"] for e in S.api_keys(_stock)] == ["keep"])
+with io.open(S.settings_path(_stock), encoding="utf-8") as fh:
+    _after = json.load(fh)
+check("the first read purged them from disk",
+      [e["id"] for e in _after["api_keys"]] == ["keep"], _after.get("api_keys"))
+check("no deleted name survives the purge",
+      "muse" not in json.dumps(_after, ensure_ascii=False)
+      and "nas" not in json.dumps(_after, ensure_ascii=False))
+check("the live row and other settings are untouched",
+      _after["api_keys"][0]["key"] == "key-keep"
+      and _after["api_keys"][0]["realm"] == "intl"
+      and _after.get("ui_language") == "zh")
+check("purging again is a no-op", S.purge_deleted_api_keys(_stock) == 0)
+check("the kept key still authenticates",
+      (S.match_api_key(_stock, "key-keep") or {}).get("id") == "keep")
+
+# Display names: a deleted/unknown id shows as the unknown bucket, never the
+# old name or the raw id; the launcher key keeps its own label.
+P.ACCOUNTS_DIR = _stock
+P._key_label_cache["at"] = 0.0
+check("a live key labels by name", P.key_label("keep") == "留")
+check("a deleted key labels as unknown", P.key_label("gone1") == "(未知 key)")
+check("an unknown id labels as unknown", P.key_label("ghost") == "(未知 key)")
+check("the launcher key keeps its label", P.key_label("launcher") == "启动参数")
+check("no key labels as empty", P.key_label("") == "")
+P.ACCOUNTS_DIR = os.path.join(_TMP, "accounts")
 
 
 # --------------------------------------------------------------------------

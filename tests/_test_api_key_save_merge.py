@@ -1,18 +1,18 @@
-"""Adding an API Key must never retire a key the user did not remove.
+"""Adding an API Key must never delete a key the user did not remove.
 
 The panel saves by submitting its whole in-memory key list. Two things made
 that lose keys:
 
   * the save replaced the stored list, so any row the submission did not carry
-    was soft-deleted. The panel's list can be stale or incomplete - a second
+    was deleted. The panel's list can be stale or incomplete - a second
     browser tab, a save that raced the post-save reload, a reload that failed -
-    and then "add a key" silently retired a key nobody removed;
+    and then "add a key" silently deleted a key nobody removed;
   * a field the submission omitted (realm / enabled / name) was reset instead
     of kept, which wiped a key's exit binding the same way the older `models`
     bug (issue #92) wiped its model limits.
 
 The fix is an explicit-delete upsert: the panel names the ids it removed in
-`deleted_api_key_ids`, the server retires exactly those and leaves every other
+`deleted_api_key_ids`, the server deletes exactly those and leaves every other
 stored key alone. An older client that sends no such field keeps the old
 replace-by-omission contract, so nothing about it changes.
 
@@ -71,12 +71,17 @@ class KeySaveMergeTests(unittest.TestCase):
         return {e["id"]: e for e in proxy.runtime_settings_view()["api_keys"]}
 
     def _all(self):
-        return {e["id"]: e for e in S.api_keys(self.dir, include_deleted=True)}
+        return {e["id"]: e for e in S.api_keys(self.dir)}
+
+    def _stored(self):
+        import json as _json
+        with open(S.settings_path(self.dir), encoding="utf-8") as fh:
+            return _json.load(fh)
 
     # --- storage contract -------------------------------------------------
 
-    def test_replace_mode_retires_an_omitted_key(self):
-        """No delete list: the old contract still retires by omission."""
+    def test_replace_mode_deletes_an_omitted_key(self):
+        """No delete list: the old contract still deletes by omission."""
         S.set_api_keys(self.dir, [
             {"id": "k1", "name": "a", "key": "key-aaaa1111", "realm": "intl"},
             {"id": "k2", "name": "b", "key": "key-bbbb2222", "realm": "cn"},
@@ -85,8 +90,10 @@ class KeySaveMergeTests(unittest.TestCase):
             {"id": "k1", "name": "a", "key": "key-aaaa1111", "realm": "intl"},
         ])
         self.assertEqual([e["id"] for e in saved], ["k1"])
-        self.assertEqual(self._all()["k2"]["deleted_at"] != "", True)
-        self.assertEqual(self._all()["k2"]["key"], "")
+        # Hard delete: no tombstone row, no name residue on disk.
+        self.assertNotIn("k2", self._all())
+        self.assertEqual([e["id"] for e in self._stored()["api_keys"]], ["k1"])
+        self.assertNotIn("deleted_api_keys", proxy.runtime_settings_view())
 
     def test_upsert_mode_keeps_an_omitted_key(self):
         """A delete list turns the save into an upsert: omission is not deletion."""
@@ -98,9 +105,9 @@ class KeySaveMergeTests(unittest.TestCase):
             {"id": "k1", "name": "a", "key": "key-aaaa1111", "realm": "intl"},
         ], delete_ids=[])
         self.assertEqual(sorted(e["id"] for e in saved), ["k1", "k2"])
-        self.assertEqual(self._all()["k2"]["deleted_at"], "")
+        self.assertEqual(self._all()["k2"]["name"], "b")
 
-    def test_upsert_mode_retires_exactly_the_named_ids(self):
+    def test_upsert_mode_deletes_exactly_the_named_ids(self):
         S.set_api_keys(self.dir, [
             {"id": "k1", "name": "a", "key": "key-aaaa1111"},
             {"id": "k2", "name": "b", "key": "key-bbbb2222"},
@@ -111,14 +118,16 @@ class KeySaveMergeTests(unittest.TestCase):
             {"id": "k3", "name": "c", "key": "key-cccc3333"},
         ], delete_ids=["k2"])
         self.assertEqual(sorted(e["id"] for e in saved), ["k1", "k3"])
-        self.assertNotEqual(self._all()["k2"]["deleted_at"], "")
+        self.assertNotIn("k2", self._all())
+        self.assertEqual(sorted(e["id"] for e in self._stored()["api_keys"]),
+                         ["k1", "k3"])
 
     def test_upsert_mode_does_not_duplicate_a_resubmitted_secret(self):
         """The race: the same key resubmitted under a fresh id.
 
         The panel saved it, then added another key before the post-save reload
         landed, so it submitted the first key again with an empty id. One live
-        row with that secret must remain, and no phantom retired duplicate.
+        row with that secret must remain, and no phantom duplicate.
         """
         S.set_api_keys(self.dir, [
             {"id": "old1", "name": "第一把", "key": "key-first-1111"},
@@ -190,9 +199,7 @@ class KeySaveMergeTests(unittest.TestCase):
         self.assertEqual(sorted(e["name"] for e in live.values()),
                          ["第一把", "第二把"])
         self.assertEqual(sorted(e["realm"] for e in live.values()), ["cn", "intl"])
-        retired = [e for e in S.api_keys(self.dir, include_deleted=True)
-                   if e["deleted_at"]]
-        self.assertEqual(retired, [])
+        self.assertEqual(len(self._stored()["api_keys"]), 2)
 
     def test_handler_explicit_delete_still_works(self):
         self._save({"api_keys": [
@@ -211,10 +218,12 @@ class KeySaveMergeTests(unittest.TestCase):
         })
         live = self._live()
         self.assertEqual(sorted(e["name"] for e in live.values()), ["甲"])
-        all_rows = S.api_keys(self.dir, include_deleted=True)
-        retired = next(e for e in all_rows if e["id"] == drop["id"])
-        self.assertNotEqual(retired["deleted_at"], "")
-        self.assertEqual(retired["key"], "")
+        # Deleted means deleted: the row and its name are gone from disk,
+        # and the settings payload carries no deleted-key section at all.
+        self.assertNotIn(drop["id"], self._all())
+        stored = self._stored()["api_keys"]
+        self.assertEqual([e["name"] for e in stored], ["甲"])
+        self.assertNotIn("deleted_api_keys", proxy.runtime_settings_view())
 
 
 if __name__ == "__main__":

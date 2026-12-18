@@ -2376,7 +2376,6 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '创建时间': 'Created',
     '删除': 'Delete',
     '删除失败:': 'Delete failed:',
-    '删除时密钥已被抹掉，无法恢复、也无法再用于请求。保留这条记录是为了让「按 API Key 的消耗归属」里这些 Key 的历史用量仍然显示名字。': 'The secret was erased on deletion, so it cannot be recovered or used for requests again. The record is kept so that these keys still show their name in the usage attributed by API key.',
     '利用率': 'Utilization',
     '到': 'to',
     '到期 (剩': 'Expires (in',
@@ -2655,7 +2654,6 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '已关闭：工具声明原样透传': 'Off: tool declarations pass through untouched',
     '已切换为': 'Switched to',
     '已删除 API Key': 'Deleted API key',
-    '已删除的 API Key（': 'Deleted API keys (',
     '已加入': 'Added',
     '已加入账号池': 'Added to the account pool',
     '已启用': 'Enabled',
@@ -2947,6 +2945,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '未检测到该版本账号': 'No account found for this version',
     '未知': 'Unknown',
     '未知原因': 'Unknown reason',
+    '(未知 key)': '(unknown key)',
     '未知错误': 'Unknown error',
     '未设置': 'Not set',
     '本出口累计消耗': 'Total used through this exit',
@@ -3727,7 +3726,6 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "创建 ' + esc(k.created_at) + '": "建立 ' + esc(k.created_at) + '",
     "创建时间": "建立時間",
     "创建时间 ": "建立時間 ",
-    "删除时密钥已被抹掉，无法恢复、也无法再用于请求。保留这条记录是为了让「按 API Key 的消耗归属」里这些 Key 的历史用量仍然显示名字。": "刪除時金鑰已被抹掉，無法恢復、也無法再用於請求。保留這條記錄是為了讓「按 API Key 的消耗歸屬」裡這些 Key 的歷史用量仍然顯示名字。",
     "刷新": "重新整理",
     "刷新中...": "重新整理中...",
     "刷新模型清单": "重新整理模型清單",
@@ -3942,6 +3940,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "未找到指定的国内版账号": "未找到指定的國內版帳號",
     "未找到指定账号": "未找到指定帳號",
     "未检测到该版本账号": "未檢測到該版本帳號",
+    "(未知 key)": "(未知 key)",
     "未设置": "未設定",
     "未运行": "未執行",
     "本周": "本週",
@@ -7932,9 +7931,6 @@ html[data-ui="next"] #pageSettings .next-settings-groups{
         <button onclick="addApiKeyRow()">+ 添加 API Key</button>
       </div>
       <div id="keyList"></div>
-      <!-- 已删除的 Key 只留名字和日期：密钥已抹掉，所以这里没有「复制」。
-           历史用量按 id 记账，删掉这一行会让那些请求变成「未知 key」。 -->
-      <div id="deletedKeySection"></div>
     </section>
 
     <section data-cat="access" id="settingsConnectSection">
@@ -16547,13 +16543,6 @@ async function loadSettings(showToast){
       _editing: false,
     }));
     window.API_KEY_ROWS = API_KEY_ROWS;
-    DELETED_KEY_ROWS = (data.deleted_api_keys || []).map(k => ({
-      id: k.id || '',
-      name: k.name || '',
-      realm: k.realm || '',
-      created_at: k.created_at || '',
-      deleted_at: k.deleted_at || '',
-    }));
     renderKeyRows();
     updateUI();
     const set = (id, value) => { const el = document.getElementById(id); if(el) el.textContent = value || '-'; };
@@ -18405,7 +18394,6 @@ function renderQuotaScanState(data){
 
 /* ---- API key list: several keys, each bound to an upstream exit ---- */
 let API_KEY_ROWS = [];
-let DELETED_KEY_ROWS = [];
 /* Ids the user removed but that are still stored server-side, pending the
    next save. Deletion is sent explicitly (rather than by leaving the row out
    of the list) so a submission that is stale or incomplete - a second tab, a
@@ -18463,31 +18451,6 @@ function accountRefsText(refs){
   return Array.isArray(refs) ? refs.join(', ') : '';
 }
 
-/* 已删除的 Key 是只读历史：密钥已被抹掉，所以这里不提供复制，也不提供恢复。 */
-function renderDeletedKeyRows(){
-  const box = document.getElementById('deletedKeySection');
-  if(!box) return;
-  if(!DELETED_KEY_ROWS.length){ box.innerHTML = ''; return; }
-  const rows = DELETED_KEY_ROWS.map(k => {
-    const realmLbl = (k.realm === 'intl') ? '固定国际版出口'
-      : ((k.realm === 'cn') ? '固定国内版出口' : '跟随面板切换');
-    return '<div style="font-size:12px;color:var(--dim);display:flex;gap:14px;flex-wrap:wrap;padding:7px 0;border-top:1px solid var(--line)">'
-      + '<span style="color:var(--fg);font-weight:600">' + esc(k.name || '未命名') + '</span>'
-      + '<span>' + esc(realmLbl) + '</span>'
-      + (k.created_at ? '<span>创建 ' + esc(k.created_at) + '</span>' : '')
-      + (k.deleted_at ? '<span>删除 ' + esc(k.deleted_at) + '</span>' : '')
-      + '<span class="mono">' + esc(k.id) + '</span>'
-      + '</div>';
-  }).join('');
-  box.innerHTML = '<details style="margin-top:14px">'
-    + '<summary style="cursor:pointer;font-size:12px;color:var(--dim);font-weight:600">已删除的 API Key（'
-    + DELETED_KEY_ROWS.length + '）· 只读</summary>'
-    + '<div style="margin-top:4px">' + rows + '</div>'
-    + '<div style="font-size:11px;color:var(--dim);margin-top:8px">'
-    + '删除时密钥已被抹掉，无法恢复、也无法再用于请求。保留这条记录是为了让「按 API Key 的消耗归属」里这些 Key 的历史用量仍然显示名字。'
-    + '</div></details>';
-}
-
 /* 出口徽章的单一来源：Key 卡片与编辑态提示都走这里。 */
 function keyRealmBadge(realm, px){
   const size = 'font-size:' + (px || 11) + 'px';
@@ -18497,7 +18460,6 @@ function keyRealmBadge(realm, px){
 }
 
 function renderKeyRows(){
-  renderDeletedKeyRows();
   renderConnectPage();
   const box = document.getElementById('keyList');
   if(!box) return;
@@ -18585,7 +18547,7 @@ function renderKeyRows(){
       ? '<span class="badge ok" style="font-size:11px;font-weight:600;padding:2px 10px">已启用</span>'
       : '<span class="badge off" style="font-size:11px;font-weight:600;padding:2px 10px">已禁用</span>';
 
-    // 出口徽章统一走 keyRealmBadge()，与已删除 Key 列表的口径一致。
+    // 出口徽章统一走 keyRealmBadge()。
     const realmBadge = keyRealmBadge(row.realm);
 
     const concBadge = (row.concurrency_limit && row.concurrency_limit > 0)
