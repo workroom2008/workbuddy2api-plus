@@ -7167,6 +7167,7 @@ def credit_grants(now=None):
                 "expire_at": _parse_stamp_epoch(expire_iso),
                 "expire_iso": str(expire_iso),
                 "no_expiry": bool(pkg.get("no_expiry")),
+                "bucket": wb_accounts.classify_package_bucket(pkg, now=now),
                 "days_left": pkg.get("days_left"),
                 "status": _grant_status(pkg, now),
                 "action": _grant_action(actions, account.uid, create_at),

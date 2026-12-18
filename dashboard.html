@@ -12294,14 +12294,14 @@ function accountRow(a){
         + '<span class="err-info" aria-hidden="true">ⓘ</span></div>';
   }
   const cred = a.credits;
-  // 临期徽标按包现算（不用冻结的 earliest_expiring）：只认有抵扣截止
-  // 的包，标题里写清是哪个包、剩多少，避免看着像整账号都要到期。
+  // 临期徽标按包现算（不用冻结的 earliest_expiring）：到期时刻在
+  // 未来 7 天内就算（与总览四卡同一分桶），标题里写清是哪个包、
+  // 剩多少，避免看着像整账号都要到期。
   let expBadge = '';
   if(cred && Array.isArray(cred.packages)){
     let soon = null;
     cred.packages.forEach(pkg => {
-      if(!pkg || pkg.no_expiry || pkg.package_code === 'enterprise') return;
-      if(pkg.expire_source === 'cycle') return;
+      if(!pkg || pkgBucket(pkg) !== 'expiring') return;
       const r = Number(pkg.remain) || 0;
       if(r <= 0) return;
       const d = pkgDaysLeft(pkg);
@@ -12908,16 +12908,22 @@ function acctPagerHtml(total){
 // 第一个参数严格等于 true（只有轮询这么传）——数据与视图都没变就不重画表格。
 // 用户操作（启停、排序、翻页、切区域）一律无参调用，照常重画；只认 === true，
 // 免得被当回调时传进来的事件/数据对象误触发跳过。
-// ---- 积分总览四卡（账号列表上方，v2.1.6；口径 v2.1.7 校正）--------
+// ---- 积分总览四卡（账号列表上方，v2.1.6；口径 v2.1.8 按窗口重定）----
 // 积分只有两类（老板确认的规则）：永久分（12 月前发放）与 7 天过期分
-// （12 月新规则，发放后 7 天作废）。没有「到期未知」：
-//   临期 = 有抵扣截止时间（expire_source=deduction）的包，即 7 天过期分，
-//     按 expire_time 现算剩余天数（不用抓取时冻结的 days_left）；
-//   永久 = 其余全部：无抵扣截止的包（只有计费周期边界）、到期哨兵
-//     （no_expiry）、企业周期额度，以及包明细与总剩余的差额。
-//   已过期包不进总积分（单独记 expired 交代）。
-// 恒等式：总积分 = 永久积分 + 临期积分。
-// 范围 = 当前版本视图全部账号（含停用），不受列表筛选影响。
+// （12 月新规则，发放后 7 天作废；实测 12 月成长/活动包寿命恰 7 天，
+// 签到包仍 31 天、体验版抵扣截止是 2034/35 哨兵）。分桶按到期时刻
+// 距今窗口判（与后端 wb_accounts.classify_package_bucket 同一套）：
+//   临期 = 到期时刻（抵扣截止优先、周期边界回退并标注推算）在未来
+//     7 天内；带抵扣截止但 14/30 天后到期的不算临期；
+//   永久 = 其余：7 天后到期、无到期信息、哨兵不过期（no_expiry）；
+//   企业周期额度单列（不计永久；个人体验版包码不是 enterprise，
+//     哨兵归永久，不误判）；point 资源点包过滤不计；
+//   已过期包不进总积分。后端 tot_remain 已剔除 is_expired 包，前端
+//     只剔「抓取后才过期」的包，绝不双重扣除；
+//   明细与总剩余的差额显式记对账差额，不塞进永久、不丢弃。
+// 恒等式：总积分 = 永久 + 临期 + 企业额度 + 对账差额。
+// 范围 = 当前版本视图全部账号（含停用，卡片注明），不受列表筛选影响；
+// 停用账号日常不自动刷（升级首次打开全量刷一次，含停用）。
 function pkgDaysLeft(pkg){
   const exp = pkg && pkg.expire_time ? String(pkg.expire_time) : '';
   if(exp){
@@ -12927,9 +12933,25 @@ function pkgDaysLeft(pkg){
   const d = pkg ? pkg.days_left : null;
   return (d === null || d === undefined) ? null : Number(d);
 }
+function pkgBucket(pkg){
+  if(String((pkg && pkg.unit) || '').trim().toLowerCase() === 'point')
+    return 'excluded';
+  if(pkg.package_code === 'enterprise'
+      || pkg.expire_source === 'cycle-reset') return 'enterprise';
+  const days = pkgDaysLeft(pkg);
+  if(pkg.is_expired) return 'expired';
+  if(pkg.no_expiry) return 'permanent';
+  if(days !== null && isFinite(days)){
+    if(days > 730) return 'permanent';
+    if(days < 0) return 'expired';
+    if(days <= 7) return 'expiring';
+  }
+  return 'permanent';
+}
 function acctOverviewStats(list){
   const st = {total: 0, expiring: 0, nearestDays: null, permanent: 0,
-              expired: 0, known: 0, missing: 0,
+              enterprise: 0, unreconciled: 0, estimated: 0, reconcileDiff: 0,
+              expired: 0, known: 0, missing: 0, staleSchema: 0,
               usable: 0, count: list.length, checkinDone: 0, checkinTotal: 0};
   list.forEach(a => {
     if(accountIsHealthy(a)) st.usable += 1;
@@ -12941,31 +12963,37 @@ function acctOverviewStats(list){
     const cred = a.credits;
     if(!cred || typeof cred !== 'object'){ st.missing += 1; return; }
     st.known += 1;
+    if(!(Number(cred.schema) >= 2)) st.staleSchema += 1;
+    if(cred.reconcile_diff !== null && cred.reconcile_diff !== undefined)
+      st.reconcileDiff += Number(cred.reconcile_diff) || 0;
     const pkgs = Array.isArray(cred.packages) ? cred.packages : [];
-    let bucketed = 0, expiredHere = 0;
+    let bucketed = 0, expiredSinceFetch = 0;
     pkgs.forEach(pkg => {
       if(!pkg || typeof pkg !== 'object') return;
       const r = Number(pkg.remain) || 0;
       if(r <= 0) return;
-      const days = pkgDaysLeft(pkg);
-      if(pkg.is_expired || (days !== null && isFinite(days) && days < 0
-          && pkg.expire_source === 'deduction')){
-        expiredHere += r; return;
+      const bucket = pkgBucket(pkg);
+      if(bucket === 'expired'){
+        st.expired += r;
+        // 后端抓取时已剔除 is_expired 包；只有抓取后才过期的包
+        // 还在 cred.remain 里，需要在这里剔。两者都减 = 双重扣除。
+        if(!pkg.is_expired) expiredSinceFetch += r;
+        return;
       }
+      if(bucket === 'excluded') return;
       bucketed += r;
-      if(pkg.expire_source === 'deduction' && !pkg.no_expiry
-          && days !== null && isFinite(days)){
-        st.expiring += r;
-        if(st.nearestDays === null || days < st.nearestDays) st.nearestDays = days;
-      } else {
-        st.permanent += r;
+      st[bucket] += r;
+      if(bucket === 'expiring'){
+        if(pkg.expire_source === 'cycle') st.estimated += r;
+        const days = pkgDaysLeft(pkg);
+        if(days !== null && isFinite(days)
+            && (st.nearestDays === null || days < st.nearestDays))
+          st.nearestDays = days;
       }
     });
-    st.expired += expiredHere;
-    const remain = Math.max(0, (Number(cred.remain) || 0) - expiredHere);
+    const remain = Math.max(0, (Number(cred.remain) || 0) - expiredSinceFetch);
     st.total += remain;
-    const diff = remain - bucketed;
-    if(diff > 0.005) st.permanent += diff;
+    st.unreconciled += remain - bucketed;
   });
   return st;
 }
@@ -12975,13 +13003,24 @@ function renderAcctOverview(){
   const viewName = (window.VIEW_REALM || 'intl') === 'cn' ? '国内版' : '国际版';
   const st = acctOverviewStats(accountsInView());
   const round2 = n => Math.round(n * 100) / 100;
-  const totalSub = (st.missing
-    ? (viewName + ' · ' + st.missing + ' 个账号未查询积分')
-    : (viewName + '全部账号合计'))
-    + (st.expired > 0 ? (' · 已剔除过期 ' + fmt(round2(st.expired))) : '');
+  const notes = [];
+  if(st.missing) notes.push(st.missing + ' 个账号未查询积分');
+  if(st.expired > 0) notes.push('已剔除过期 ' + fmt(round2(st.expired)));
+  if(Math.abs(st.unreconciled) > 0.005)
+    notes.push('对账差额 ' + fmt(round2(st.unreconciled)));
+  else if(Math.abs(st.reconcileDiff) > 0.005)
+    notes.push('与上游汇总差 ' + fmt(round2(st.reconcileDiff)));
+  if(st.enterprise > 0.005)
+    notes.push('含企业额度 ' + fmt(round2(st.enterprise)));
+  if(st.staleSchema) notes.push(st.staleSchema + ' 个账号旧口径缓存，自动刷新中');
+  const totalSub = viewName + '全部账号合计（含停用）'
+    + (notes.length ? ' · ' + notes.join(' · ') : '');
   const expSub = st.expiring > 0
-    ? ('最近 ' + (st.nearestDays < 1 ? '不足 1' : Math.ceil(st.nearestDays)) + ' 天到期')
-    : '无 7 天过期积分';
+    ? ('最近 ' + (st.nearestDays < 1 ? '不足 1' : Math.ceil(st.nearestDays)) + ' 天到期'
+       + (st.estimated > 0.005 ? ' · 含推算 ' + fmt(round2(st.estimated)) : ''))
+    : '无 7 天内到期积分';
+  const permSub = '7 天后到期或不过期'
+    + (st.enterprise > 0.005 ? ' · 企业额度单列' : '');
   const stateSub = st.checkinTotal
     ? ('今日签到完成 ' + st.checkinDone + '/' + st.checkinTotal)
     : '无参与签到的账号';
@@ -12990,12 +13029,12 @@ function renderAcctOverview(){
     +   '<div class="v">' + fmt(round2(st.total)) + '</div>'
     +   '<div class="s" title="' + esc(totalSub) + '">' + esc(totalSub) + '</div></div>'
     + '<div class="acct-ov-card' + (st.expiring > 0 ? ' danger' : '') + '">'
-    +   '<div class="k">临期积分（7 天过期）</div>'
+    +   '<div class="k">临期积分（7 天内到期）</div>'
     +   '<div class="v">' + fmt(round2(st.expiring)) + '</div>'
-    +   '<div class="s">' + esc(expSub) + '</div></div>'
+    +   '<div class="s" title="' + esc(expSub) + '">' + esc(expSub) + '</div></div>'
     + '<div class="acct-ov-card"><div class="k">永久积分</div>'
     +   '<div class="v">' + fmt(round2(st.permanent)) + '</div>'
-    +   '<div class="s">不过期，12 月前发放</div></div>'
+    +   '<div class="s" title="' + esc(permSub) + '">' + esc(permSub) + '</div></div>'
     + '<div class="acct-ov-card"><div class="k">账号状态</div>'
     +   '<div class="v">' + st.usable + '<small> / ' + st.count + ' 可用</small></div>'
     +   '<div class="s">' + esc(stateSub) + '</div></div>';
@@ -13104,7 +13143,8 @@ function renderAccounts(){
   applyTableSort('accounts');
 }
 
-// 自动补积分快照：每个账号每次页面加载最多补一次，只补缺积分的那几个号。原来
+// 自动补积分快照：每个账号每次页面加载最多补一次，只补缺积分或旧口径
+// 缓存（schema<2，升级后首次打开自动刷一次清旧缓存，含停用账号）的号。原来
 // 只要有一个号缺积分就 POST 不带参数的 /accounts/credits——服务端把整池逐个
 // 刷一遍（上百个号要几分钟），刷不到的号（失效 / API Key）每 15 秒再触发一轮。
 // 手动「一键刷新积分」不走这里，行为不变。
@@ -13113,7 +13153,8 @@ let CREDITS_AUTO_BUSY = false;
 function autoFetchMissingCredits(){
   if(CREDITS_AUTO_BUSY) return;
   const uids = (window.ACCOUNTS || [])
-    .filter(a => a && a.uid && !a.credits && !CREDITS_AUTO_TRIED.has(a.uid))
+    .filter(a => a && a.uid && !CREDITS_AUTO_TRIED.has(a.uid)
+      && (!a.credits || !(Number(a.credits.schema) >= 2)))
     .map(a => a.uid);
   if(!uids.length) return;
   uids.forEach(u => CREDITS_AUTO_TRIED.add(u));
@@ -14041,9 +14082,10 @@ function renderCreditsDetail(credits, acct){
     if(!ep && Array.isArray(credits.packages)){
       const candidates = [];
       credits.packages.forEach(p => {
-        if(p.no_expiry) return;
+        if(p.no_expiry || pkgBucket(p) === 'excluded'
+            || pkgBucket(p) === 'enterprise') return;
         const rem = Number(p.remain ?? p.CycleCapacityRemain) || 0;
-        const eStr = p.cycle_end_time || p.cycleEndTime || p.CycleEndTime || p.expired_time || p.ExpiredTime || '';
+        const eStr = p.expire_time || p.cycle_end_time || p.cycleEndTime || p.CycleEndTime || p.expired_time || p.ExpiredTime || '';
         if(rem > 0 && eStr && eStr !== '-'){
           try {
             const clean = eStr.replace(/-/g, '/').replace('T', ' ');
@@ -14148,7 +14190,7 @@ function renderCreditsPackagesTable(){
     // 计费边界。这种包不能拿周期结束算倒计时，否则表格会显示「剩 12 天」
     // 而最近到期卡片又正确地不认它（#474）。
     const noExpiry = !!p.no_expiry;
-    let days = (p.days_left !== undefined && p.days_left !== null) ? Number(p.days_left) : null;
+    let days = noExpiry ? null : pkgDaysLeft(p);
     if(days === null && !noExpiry && endTime && endTime !== '-'){
       try {
         const cleanStr = endTime.replace(/-/g, '/').replace('T', ' ');
@@ -24507,7 +24549,9 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
         + '</div>';
     });
     var expiring = ((grants && grants.rows) || []).filter(function(r){
-      return Number(r.remain) > 0 && !r.no_expiry && r.days_left != null && Number(r.days_left) <= 7;
+      return Number(r.remain) > 0 && !r.no_expiry && r.bucket !== 'excluded'
+        && r.bucket !== 'enterprise' && r.bucket !== 'expired'
+        && r.days_left != null && Number(r.days_left) >= 0 && Number(r.days_left) <= 7;
     }).sort(function(a, b){ return Number(a.days_left) - Number(b.days_left); }).slice(0, 4);
     expiring.forEach(function(r){
       cards.push('<div class="quota-card"><div class="q-realm">临期积分包</div>'

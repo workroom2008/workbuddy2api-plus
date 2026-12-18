@@ -89,7 +89,7 @@ function makeAccounts(n, withCredits){
     const uid = 'uid-p-' + String(i).padStart(3, '0');
     const a = {uid: uid, nickname: 'n' + i, realm: 'intl', enabled: true,
                source: 'oauth', product: 'workbuddy', weight: 1};
-    if(withCredits) a.credits = {remain: 1, updated_at: 1};
+    if(withCredits) a.credits = {remain: 1, updated_at: 1, schema: 2};
     out.push(a);
   }
   return out;
@@ -173,7 +173,7 @@ const tick = () => new Promise(r => setImmediate(r));
   api.changeAcctPage(1);
   assert.notStrictEqual(box().innerHTML, 'SENTINEL', '翻页必须重画');
 
-  /* ---- 3. 自动补积分：只补缺的、只补一次、点名 uids -------------------- */
+  /* ---- 3. 自动补积分：只补缺的/旧口径、只补一次、点名 uids ---------- */
   const accts = makeAccounts(10, true);
   delete accts[2].credits;
   delete accts[7].credits;

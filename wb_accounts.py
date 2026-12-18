@@ -621,6 +621,132 @@ def deduction_end_text(acc):
         return ""
 
 
+#: 临期窗口：到期时刻距今 7 天内（老板规则：12 月新规则发放后 7 天作废；
+#: 各家实现也都是按到期时刻距今窗口判临期，没有一家按「有没有抵扣截止」
+#: 分类——带抵扣截止但 14/30 天后才到期的包不算临期，只有周期边界但
+#: 7 天内到期的包要算）。
+EXPIRING_WINDOW_DAYS = 7.0
+
+#: 积分快照口径版本。v2 = 7 天窗口分桶 + 企业单列 + point 过滤 + 对账差额；
+#: 旧缓存没有这个字段（甚至没有 expire_source），升级后首次打开面板自动
+#: 刷一次清掉（dashboard autoFetchMissingCredits + CreditsRefresher）。
+CREDITS_SCHEMA = 2
+
+
+def _parse_time_text(value):
+    """'YYYY-MM-DD HH:MM:SS' / ISO -> epoch 秒；解析不了返回 None。"""
+    if not value:
+        return None
+    try:
+        clean = str(value).replace("T", " ")[:19]
+        return time.mktime(time.strptime(clean, "%Y-%m-%d %H:%M:%S"))
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def package_days_left(pkg, now=None):
+    """包距到期还有几天（现算，不用抓取时冻结的 days_left）。
+
+    到期时刻认 expire_time（后端已按 DeductionEndTime 优先、
+    CycleEndTime 回退填好，来源在 expire_source）；没有 expire_time
+    的旧缓存才回退冻结的 days_left。算不出返回 None。
+    """
+    now = time.time() if now is None else now
+    end_ts = _parse_time_text(pkg.get("expire_time"))
+    if end_ts is not None:
+        return (end_ts - now) / 86400.0
+    days = pkg.get("days_left")
+    if isinstance(days, (int, float)):
+        return float(days)
+    return None
+
+
+def classify_package_bucket(pkg, now=None):
+    """一个积分包归哪一桶：permanent / expiring / enterprise /
+    expired / excluded。
+
+    口径（前后端同一套，dashboard.html 的 pkgBucket 镜像此函数）：
+      * CapacityUnit=point 的资源点包不是积分，过滤（excluded）；
+      * 企业周期额度（package_code=enterprise / cycle-reset）单列，
+        不计永久——它按周期重置回满，不是不过期。个人体验版这类
+        包码不是 enterprise、抵扣截止是远期哨兵，归永久，不误判；
+      * 已过期（is_expired 或到期时刻已过且非哨兵）单独记 expired，
+        不进总积分；
+      * no_expiry / 到期哨兵（>730 天）归永久，周期边界不算到期；
+      * 到期时刻在未来 7 天内归临期（只有周期边界时是推算，
+        expire_source=cycle，调用方标注）；
+      * 其余（7 天后到期 / 无到期信息）归永久。
+    """
+    if str(pkg.get("unit") or "").strip().lower() == "point":
+        return "excluded"
+    if pkg.get("package_code") == "enterprise" \
+            or pkg.get("expire_source") == "cycle-reset":
+        return "enterprise"
+    days = package_days_left(pkg, now=now)
+    if pkg.get("is_expired"):
+        return "expired"
+    if pkg.get("no_expiry"):
+        return "permanent"
+    if days is not None:
+        if days > EXPIRY_SENTINEL_DAYS:
+            return "permanent"
+        if days < 0:
+            return "expired"
+        if days <= EXPIRING_WINDOW_DAYS:
+            return "expiring"
+    return "permanent"
+
+
+def credit_buckets(packages, total_remain=None, now=None):
+    """把包明细分桶并与总剩余对账。
+
+    恒等式严格成立：total = permanent + expiring + enterprise
+    + unreconciled。差额（明细与总剩余对不上：summary 兜底、明细
+    缺失等）显式记 unreconciled，不偷偷塞进永久也不丢弃；expired
+    与 excluded(point) 不进 total，单独交代。total_remain 缺省时
+    用明细非过期非 point 合计（后端抓取路径），前端传 cred.remain
+    时差额就是明细与快照总数的差。
+    """
+    now = time.time() if now is None else now
+    out = {"permanent": 0.0, "expiring": 0.0, "enterprise": 0.0,
+           "expired": 0.0, "excluded": 0.0, "estimated_expiring": 0.0,
+           "nearest_days": None}
+    bucketed = 0.0
+    for pkg in packages or []:
+        if not isinstance(pkg, dict):
+            continue
+        try:
+            remain = float(pkg.get("remain") or 0)
+        except (TypeError, ValueError):
+            remain = 0.0
+        if remain <= 0:
+            continue
+        bucket = classify_package_bucket(pkg, now=now)
+        out[bucket] += remain
+        if bucket in ("permanent", "expiring", "enterprise"):
+            bucketed += remain
+        if bucket == "expiring":
+            if pkg.get("expire_source") == "cycle":
+                out["estimated_expiring"] += remain
+            days = package_days_left(pkg, now=now)
+            if days is not None and (out["nearest_days"] is None
+                                     or days < out["nearest_days"]):
+                out["nearest_days"] = round(days, 1)
+    if total_remain is None:
+        total = bucketed
+    else:
+        try:
+            total = float(total_remain or 0)
+        except (TypeError, ValueError):
+            total = bucketed
+    out["unreconciled"] = round(total - bucketed, 2)
+    out["total"] = round(total, 2)
+    for key in ("permanent", "expiring", "enterprise", "expired",
+                "excluded", "estimated_expiring"):
+        out[key] = round(out[key], 2)
+    return out
+
+
 def realm_evidence(token, domain=None):
     """从 token / 域名里看区域，看不出返回 None（不要瞎猜成 intl）。
 
@@ -1507,11 +1633,10 @@ class Account(object):
             # existed, which are still on disk until the next refresh.
             if package.get("no_expiry"):
                 continue
-            if package.get("package_code") == "enterprise":
+            if classify_package_bucket(package) not in \
+                    ("permanent", "expiring"):
                 continue
-            if package.get("is_expired"):
-                continue
-            days = package.get("days_left")
+            days = package_days_left(package)
             remain = package.get("remain")
             if not isinstance(days, (int, float)) or days < 0:
                 continue
@@ -1543,11 +1668,10 @@ class Account(object):
                 continue
             if package.get("no_expiry"):
                 continue
-            if package.get("package_code") == "enterprise":
+            if classify_package_bucket(package) not in \
+                    ("permanent", "expiring"):
                 continue
-            if package.get("is_expired"):
-                continue
-            days = package.get("days_left")
+            days = package_days_left(package)
             remain = package.get("remain")
             if not isinstance(days, (int, float)) or days < 0:
                 continue
@@ -3073,6 +3197,7 @@ class Account(object):
             "used": round(used, 2),
             "size": round(size, 2),
             "unit": acc.get("CapacityUnit") or "credits",
+            "capacity_type": acc.get("CapacityType"),
             "in_usage": in_usage,
             "auto_renew": bool(acc.get("AutoRenewFlag") or acc.get("SupportAutoRenew")),
             "cycle_start_time": acc.get("CycleStartTime") or "",
@@ -3084,6 +3209,122 @@ class Account(object):
             "is_expired": is_expired,
             "status": acc.get("Status", 0),
         }
+
+    def _previous_snapshot(self):
+        credits = getattr(self, "credits", None)
+        return credits if isinstance(credits, dict) else None
+
+    def _keep_snapshot(self, error):
+        """抓取失败不覆盖旧快照：旧 credits 原样保留，只报失败。
+
+        以前明细请求失败被吞掉、拿空/残缺明细覆盖落盘，面板积分
+        会突然变少甚至清零，看着像积分丢了。失败就失败，旧数字
+        继续展示，等下一次刷新成功再换。
+        """
+        return {"ok": False, "error": error, "kept_snapshot": True,
+                "credits": self._previous_snapshot()}
+
+    def _fetch_package_pages(self, url, body, headers, page_size=200):
+        """分页拉包明细，返回 (accounts, error)。
+
+        PageSize=200 不翻页时，包多的账号（签到包一天一个）明细
+        会被截断、与 summary 对不上。拉到不足一页为止，上限 20 页
+        防上游异常时死循环。任一页失败整批算失败，调用方保留旧快照。
+        """
+        accounts = []
+        for page in range(1, 21):
+            page_body = dict(body, PageNumber=page, PageSize=page_size)
+            try:
+                res = http_json(url, data=json.dumps(page_body).encode(),
+                                method="POST", headers=headers,
+                                timeout=15, proxy=self.proxy)
+            except Exception as exc:
+                return None, str(exc)
+            if isinstance(res, dict) and res.get("code") not in (0, None):
+                return None, res.get("msg") or "code %s" % res.get("code")
+            batch = ((res or {}).get("data") or {}).get("Accounts") or []
+            accounts.extend(batch)
+            if len(batch) < page_size:
+                break
+        return accounts, None
+
+    def _finalize_credits(self, packages, summary_remain=None,
+                          summary_totals=None, partial=False):
+        """三条抓取路径共用的收尾：分桶、对账、落盘。
+
+        总剩余只认明细（非过期、非 point）；明细为空而 summary 有
+        汇总容量时用 summary 总数，差额进 unreconciled 显式交代。
+        summary_remain 给了就记 reconcile_diff = summary - 明细，
+        面板据此提示对账差额，不静默吞掉。
+        """
+        for pkg in packages:
+            pkg["bucket"] = classify_package_bucket(pkg)
+        counted = [p for p in packages if p["bucket"] != "excluded"]
+        tot_remain = round(sum(p["remain"] for p in counted
+                               if p["bucket"] != "expired"), 2)
+        tot_used = round(sum(p["used"] for p in counted), 2)
+        tot_size = round(sum(p["size"] for p in counted), 2)
+        if not packages and summary_totals:
+            tot_remain = round(summary_totals[0], 2)
+            tot_used = round(summary_totals[1], 2)
+            tot_size = round(summary_totals[2], 2)
+
+        def _pkg_sort_key(p):
+            in_use_score = 0 if p.get("in_usage") else 1
+            expired_score = 1 if p.get("bucket") == "expired" else 0
+            days = package_days_left(p)
+            days = 99999 if days is None else days
+            if days < 0:
+                days = 99999 + abs(days)
+            return (in_use_score, expired_score, days, -p.get("remain", 0))
+
+        packages.sort(key=_pkg_sort_key)
+        # 最早到期只认真正会作废的包：哨兵/企业/point/已过期都不算，
+        # 否则体验版每月周期边界会把账号误报成「即将到期」。
+        active = [p for p in packages
+                  if p.get("remain", 0) > 0
+                  and p["bucket"] in ("permanent", "expiring")
+                  and not p.get("no_expiry")
+                  and package_days_left(p) is not None
+                  and package_days_left(p) >= 0]
+        earliest_expiring = None
+        if active:
+            ep = min(active, key=lambda p: package_days_left(p))
+            earliest_expiring = {
+                "name": ep["name"],
+                "package_code": ep.get("package_code", ""),
+                "remain": ep["remain"],
+                "cycle_end_time": ep.get("expire_time")
+                or ep.get("cycle_end_time", ""),
+                "days_left": round(package_days_left(ep), 1),
+            }
+        buckets = credit_buckets(packages, total_remain=tot_remain)
+        reconcile_diff = None
+        if summary_remain is not None and packages:
+            reconcile_diff = round(summary_remain - tot_remain, 2)
+        return {
+            "schema": CREDITS_SCHEMA,
+            "remain": tot_remain,
+            "used": tot_used,
+            "size": tot_size,
+            "used_percent": f"{(tot_used / tot_size * 100):.1f}%" if tot_size > 0 else "0.0%",
+            "remain_percent": f"{(tot_remain / tot_size * 100):.1f}%" if tot_size > 0 else "100.0%",
+            "buckets": buckets,
+            "summary_remain": (round(summary_remain, 2)
+                               if summary_remain is not None else None),
+            "reconcile_diff": reconcile_diff,
+            "partial": bool(partial),
+            "earliest_expiring": earliest_expiring,
+            "packages": packages,
+            "updated_at": time.time(),
+            "updated_iso": time.strftime("%Y-%m-%d %H:%M:%S"),
+        }
+
+    def _publish_credits(self, credits):
+        self.credits = credits
+        if self.path and os.path.exists(os.path.dirname(self.path)):
+            self.save(os.path.dirname(self.path))
+        return {"ok": True, "credits": self.credits}
 
     def _fetch_credits_cn_detailed(self):
         cfg = get_realm_config(self.realm)
@@ -3131,29 +3372,25 @@ class Account(object):
         summary_pkgs = s_data.get("Packages") or []
         pkg_codes = [p.get("PackageCode") for p in summary_pkgs if p.get("PackageCode")]
 
-        # 2. 免费包
-        free_accs = []
+        # 2/3. 免费包 + 付费包明细（分页拉全）。任一明细请求失败都不
+        # 拿残缺结果覆盖旧快照：有旧快照就保留并报失败；没有旧快照
+        # 才退到 summary 汇总并标 partial，差额在分桶里显式交代。
+        free_accs, paid_accs, detail_error = [], [], None
         if pkg_codes:
-            free_url = base_billing + RESOURCE_FREE_PACKAGES_PATH
-            body = {"PackageCodes": pkg_codes, "PageNumber": 1, "PageSize": 200, "Status": [0]}
-            try:
-                f_res = http_json(free_url, data=json.dumps(body).encode(), method="POST",
-                                  headers=headers, timeout=15, proxy=self.proxy)
-                free_accs = (f_res.get("data") or {}).get("Accounts") or []
-            except Exception:
-                pass
-
-        # 3. 付费包
-        paid_accs = []
-        if pkg_codes:
-            paid_url = base_billing + RESOURCE_PAID_PACKAGES_PATH
-            body = {"PackageCodes": pkg_codes, "PageNumber": 1, "PageSize": 200, "Status": [0, 3], "NeedRenewInfo": True}
-            try:
-                p_res = http_json(paid_url, data=json.dumps(body).encode(), method="POST",
-                                  headers=headers, timeout=15, proxy=self.proxy)
-                paid_accs = (p_res.get("data") or {}).get("Accounts") or []
-            except Exception:
-                pass
+            free_accs, detail_error = self._fetch_package_pages(
+                base_billing + RESOURCE_FREE_PACKAGES_PATH,
+                {"PackageCodes": pkg_codes, "Status": [0]}, headers)
+            if detail_error is None:
+                paid_accs, detail_error = self._fetch_package_pages(
+                    base_billing + RESOURCE_PAID_PACKAGES_PATH,
+                    {"PackageCodes": pkg_codes, "Status": [0, 3],
+                     "NeedRenewInfo": True}, headers)
+        partial = False
+        if detail_error is not None:
+            if self._previous_snapshot():
+                return self._keep_snapshot(
+                    "积分明细抓取失败，已保留上次快照：%s" % detail_error)
+            free_accs, paid_accs, partial = [], [], True
 
         # 4. 每日签到状态
         checkin_info = None
@@ -3187,98 +3424,92 @@ class Account(object):
                 seen_account_ids.add(acc_id)
             packages.append(self._parse_package_account(raw_acc))
 
-        tot_remain = sum(p["remain"] for p in packages if not p.get("is_expired"))
-        tot_used = sum(p["used"] for p in packages)
-        tot_size = sum(p["size"] for p in packages)
-
-        # 若具体包为空且 summary 含有汇总容量，则使用 summaryPkgs
-        if not packages and summary_pkgs:
-            for sp in summary_pkgs:
-                tot_size += float(sp.get("CycleTotalCapacity") or 0)
-                tot_remain += float(sp.get("CycleRemainCapacity") or 0)
-                tot_used += float(sp.get("CycleUsedCapacity") or 0)
-
-        tot_remain = round(tot_remain, 2)
-        tot_used = round(tot_used, 2)
-        tot_size = round(tot_size, 2)
-
-        # 排序：使用中优先 -> 未过期中按到期时间升序 -> 已过期排最后
-        def _pkg_sort_key(p):
-            in_use_score = 0 if p.get("in_usage") else 1
-            expired_score = 1 if p.get("is_expired") else 0
-            days = p.get("days_left") if p.get("days_left") is not None else 99999
-            if days < 0:
-                days = 99999 + abs(days)
-            return (in_use_score, expired_score, days, -p.get("remain", 0))
-
-        packages.sort(key=_pkg_sort_key)
-
-        # 查找最早到期的有效包（有剩余积分且未过期）
-        active_pkgs = [p for p in packages if p.get("remain", 0) > 0 and not p.get("is_expired") and p.get("days_left") is not None]
-        active_pkgs.sort(key=lambda p: p["days_left"])
-        earliest_expiring = None
-        if active_pkgs:
-            ep = active_pkgs[0]
-            earliest_expiring = {
-                "name": ep["name"],
-                "package_code": ep.get("package_code", ""),
-                "remain": ep["remain"],
-                "cycle_end_time": ep["cycle_end_time"],
-                "days_left": ep["days_left"],
-            }
-
-        self.credits = {
-            "remain": tot_remain,
-            "used": tot_used,
-            "size": tot_size,
-            "used_percent": f"{(tot_used / tot_size * 100):.1f}%" if tot_size > 0 else "0.0%",
-            "remain_percent": f"{(tot_remain / tot_size * 100):.1f}%" if tot_size > 0 else "100.0%",
-            "is_paid_user": paid_flag,
-            "checkin": checkin_info,
-            "earliest_expiring": earliest_expiring,
-            "packages": packages,
-            "updated_at": time.time(),
-            "updated_iso": time.strftime("%Y-%m-%d %H:%M:%S"),
-        }
-        if self.path and os.path.exists(os.path.dirname(self.path)):
-            self.save(os.path.dirname(self.path))
-        return {"ok": True, "credits": self.credits}
+        summary_remain = sum(float(sp.get("CycleRemainCapacity") or 0)
+                             for sp in summary_pkgs) if summary_pkgs else None
+        summary_totals = None
+        if summary_pkgs:
+            summary_totals = (
+                sum(float(sp.get("CycleRemainCapacity") or 0)
+                    for sp in summary_pkgs),
+                sum(float(sp.get("CycleUsedCapacity") or 0)
+                    for sp in summary_pkgs),
+                sum(float(sp.get("CycleTotalCapacity") or 0)
+                    for sp in summary_pkgs))
+        # 明细与 summary 都空、旧快照却有积分：多半是上游临时抽风，
+        # 不清零覆盖（企业账号 size=0 的判定在 dispatch 里靠旧快照
+        # 本来就为 0，不受影响）。
+        prev = self._previous_snapshot()
+        if not packages and not (summary_totals and summary_totals[2] > 0) \
+                and prev and float(prev.get("remain") or 0) > 0:
+            return self._keep_snapshot("积分明细为空，已保留上次快照")
+        credits = self._finalize_credits(
+            packages, summary_remain=summary_remain,
+            summary_totals=summary_totals, partial=partial)
+        credits["is_paid_user"] = paid_flag
+        credits["checkin"] = checkin_info
+        return self._publish_credits(credits)
 
     def _fetch_credits_fallback(self):
         cfg = get_realm_config(self.realm)
         now = time.strftime("%Y-%m-%d %H:%M:%S")
-        body = {
-            "PageNumber": 1,
-            "PageSize": 100,
-            "ProductCode": "p_tcaca",
-            "Status": [0, 3],
-            "PackageEndTimeRangeBegin": now,
-            "PackageEndTimeRangeEnd": "2036-01-01 00:00:00",
-        }
         url = cfg["billing_upstream"] + GET_RESOURCE_PATH
         headers = self.headers(purpose="billing")
-        try:
-            res = http_json(url, data=json.dumps(body).encode(), method="POST", headers=headers,
-                            timeout=30, proxy=self.proxy)
-        except Exception as exc:
-            err_str = str(exc)
-            if "401" in err_str or "Authorization" in err_str or "Unauthorized" in err_str:
-                if self.refresh_token and self.refresh():
-                    try:
+
+        def fetch_page(page):
+            body = {
+                "PageNumber": page,
+                "PageSize": 100,
+                "ProductCode": "p_tcaca",
+                "Status": [0, 3],
+                "PackageEndTimeRangeBegin": now,
+                "PackageEndTimeRangeEnd": "2036-01-01 00:00:00",
+            }
+            return http_json(url, data=json.dumps(body).encode(),
+                             method="POST", headers=headers,
+                             timeout=30, proxy=self.proxy)
+
+        accounts = []
+        page = 1
+        while page <= 20:
+            try:
+                res = fetch_page(page)
+            except Exception as exc:
+                err_str = str(exc)
+                if page == 1 and ("401" in err_str
+                                  or "Authorization" in err_str
+                                  or "Unauthorized" in err_str):
+                    if self.refresh_token and self.refresh():
                         headers = self.headers(purpose="billing")
-                        res = http_json(url, data=json.dumps(body).encode(), method="POST", headers=headers,
-                                        timeout=30, proxy=self.proxy)
-                    except Exception:
+                        try:
+                            res = fetch_page(page)
+                        except Exception:
+                            self.token_expired = True
+                            self._set_last_error("登录已过期，请重新登录")
+                            return {"ok": False, "error": "登录已过期，请在账号管理页重新扫码登录", "need_relogin": True}
+                    else:
                         self.token_expired = True
                         self._set_last_error("登录已过期，请重新登录")
                         return {"ok": False, "error": "登录已过期，请在账号管理页重新扫码登录", "need_relogin": True}
+                elif accounts:
+                    # 翻页中途失败：残缺明细不覆盖旧快照。
+                    return self._keep_snapshot(
+                        "积分明细抓取失败，已保留上次快照：%s" % err_str)
                 else:
-                    self.token_expired = True
-                    self._set_last_error("登录已过期，请重新登录")
-                    return {"ok": False, "error": "登录已过期，请在账号管理页重新扫码登录", "need_relogin": True}
-            return {"ok": False, "error": err_str}
-        data = res.get("data", {}).get("Response", {}).get("Data", {})
-        accounts = data.get("Accounts") or []
+                    return {"ok": False, "error": err_str}
+            if isinstance(res, dict) and res.get("code") not in (0, None):
+                err = res.get("msg") or "code %s" % res.get("code")
+                if self._previous_snapshot():
+                    return self._keep_snapshot(
+                        "积分明细抓取失败，已保留上次快照：%s" % err)
+                return {"ok": False, "error": err}
+            data = ((res or {}).get("data") or {}).get("Response", {}) \
+                .get("Data", {})
+            batch = data.get("Accounts") or []
+            accounts.extend(batch)
+            if len(batch) < 100:
+                break
+            page += 1
+
         packages = []
         seen_ids = set()
         for a in accounts:
@@ -3291,51 +3522,15 @@ class Account(object):
                 seen_ids.add(acc_id)
             packages.append(self._parse_package_account(a))
 
-        tot_remain = round(sum(p["remain"] for p in packages if not p.get("is_expired")), 2)
-        tot_used = round(sum(p["used"] for p in packages), 2)
-        tot_size = round(sum(p["size"] for p in packages), 2)
-
-        def _pkg_sort_key(p):
-            in_use_score = 0 if p.get("in_usage") else 1
-            expired_score = 1 if p.get("is_expired") else 0
-            days = p.get("days_left") if p.get("days_left") is not None else 99999
-            if days < 0:
-                days = 99999 + abs(days)
-            return (in_use_score, expired_score, days, -p.get("remain", 0))
-
-        packages.sort(key=_pkg_sort_key)
-
-        active_pkgs = [p for p in packages if p.get("remain", 0) > 0 and not p.get("is_expired") and p.get("days_left") is not None]
-        active_pkgs.sort(key=lambda p: p["days_left"])
-        earliest_expiring = None
-        if active_pkgs:
-            ep = active_pkgs[0]
-            earliest_expiring = {
-                "name": ep["name"],
-                "package_code": ep.get("package_code", ""),
-                "remain": ep["remain"],
-                "cycle_end_time": ep["cycle_end_time"],
-                "days_left": ep["days_left"],
-            }
-
-        self.credits = {
-            "remain": tot_remain,
-            "used": tot_used,
-            "size": tot_size,
-            "used_percent": f"{(tot_used / tot_size * 100):.1f}%" if tot_size > 0 else "0.0%",
-            "remain_percent": f"{(tot_remain / tot_size * 100):.1f}%" if tot_size > 0 else "100.0%",
-            # 国际版的 `get-user-resource` 没有档位字段，这里用计费摘要的结论
-            # （#505）；摘要还没跑过时按免费处理，与旧行为一致。
-            "is_paid_user": bool(self.tier_paid()),
-            "checkin": getattr(self, "credits", {}).get("checkin") if isinstance(getattr(self, "credits", None), dict) else None,
-            "earliest_expiring": earliest_expiring,
-            "packages": packages,
-            "updated_at": time.time(),
-            "updated_iso": time.strftime("%Y-%m-%d %H:%M:%S"),
-        }
-        if self.path and os.path.exists(os.path.dirname(self.path)):
-            self.save(os.path.dirname(self.path))
-        return {"ok": True, "credits": self.credits}
+        prev = self._previous_snapshot()
+        if not packages and prev and float(prev.get("remain") or 0) > 0:
+            return self._keep_snapshot("积分明细为空，已保留上次快照")
+        credits = self._finalize_credits(packages)
+        # 国际版的 `get-user-resource` 没有档位字段，这里用计费摘要的结论
+        # （#505）；摘要还没跑过时按免费处理，与旧行为一致。
+        credits["is_paid_user"] = bool(self.tier_paid())
+        credits["checkin"] = prev.get("checkin") if prev else None
+        return self._publish_credits(credits)
 
     def jwt_enterprise_id(self, token=None):
         """企业空间 id，取自 token 自身（或已存的 accessToken）。
@@ -3382,6 +3577,12 @@ class Account(object):
                             timeout=15, proxy=self.proxy)
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
+        if isinstance(res, dict) and res.get("code") not in (0, None):
+            err = res.get("msg") or "code %s" % res.get("code")
+            if self._previous_snapshot():
+                return self._keep_snapshot(
+                    "企业额度抓取失败，已保留上次快照：%s" % err)
+            return {"ok": False, "error": err}
         data = res.get("data") or {}
         try:
             used = round(float(data.get("credit") or 0), 2)
@@ -3393,6 +3594,10 @@ class Account(object):
             size = 0.0
         # 上游只给额度与已用；已用超过额度（或额度缺失）时不要算出负余额。
         remain = round(max(0.0, size - used), 2) if size > 0 else 0.0
+        # limitNum 缺失（size=0）而旧快照有额度：上游抽风，不清零覆盖。
+        prev = self._previous_snapshot()
+        if size <= 0 and prev and float(prev.get("size") or 0) > 0:
+            return self._keep_snapshot("企业额度为空，已保留上次快照")
 
         cycle_start = str(data.get("cycleStartTime") or "")
         cycle_end = str(data.get("cycleEndTime") or data.get("cycleResetTime") or "")
@@ -3426,8 +3631,15 @@ class Account(object):
             "days_left": days_left,
             "is_expired": is_expired,
             "status": 0,
+            "bucket": "enterprise",
         }
         self.credits = {
+            "schema": CREDITS_SCHEMA,
+            "buckets": credit_buckets([package] if size > 0 else [],
+                                      total_remain=remain),
+            "summary_remain": None,
+            "reconcile_diff": None,
+            "partial": False,
             "remain": remain,
             "used": used,
             "size": size,
@@ -4154,7 +4366,13 @@ class CreditsRefresher(threading.Thread):
                 continue
             credits = account.credits
             updated = credits.get("updated_at") if isinstance(credits, dict) else None
-            if isinstance(updated, (int, float)):
+            # 旧口径缓存（schema 缺失/落后）不等 TTL：升级后尽快刷成
+            # 新口径，面板首次打开时也会全量触发一次（见 dashboard）。
+            outdated = isinstance(credits, dict) and \
+                credits.get("schema", 0) < CREDITS_SCHEMA
+            if outdated:
+                age = float("inf")
+            elif isinstance(updated, (int, float)):
                 age = now - updated
             else:
                 age = float("inf")
@@ -4199,11 +4417,16 @@ class CreditsRefresher(threading.Thread):
             return account.uid
 
     def run(self):
+        first = True
         while not self._stop_event.is_set():
-            self._wake.wait(timeout=self.interval_seconds)
-            if self._stop_event.is_set():
-                break
-            self._wake.clear()
+            if first:
+                # 启动先跑一轮：旧口径缓存不等第一个 tick 才开始清。
+                first = False
+            else:
+                self._wake.wait(timeout=self.interval_seconds)
+                if self._stop_event.is_set():
+                    break
+                self._wake.clear()
             try:
                 self.refresh_once()
             except Exception as exc:

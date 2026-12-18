@@ -378,6 +378,7 @@ class CreditsRefresherTests(unittest.TestCase):
             blob = None
         else:
             blob = {"remain": 1, "used": 0, "size": 1, "packages": [],
+                    "schema": wb_accounts.CREDITS_SCHEMA,
                     "updated_at": time.time() - age_seconds}
         account = make_account(uid, credits=blob)
         if fetch is not None:
@@ -450,6 +451,7 @@ class RefreshCadenceTests(unittest.TestCase):
         accounts = []
         for index in range(count):
             blob = {"remain": 1, "used": 0, "size": 1, "packages": [],
+                    "schema": wb_accounts.CREDITS_SCHEMA,
                     "updated_at": base - index * 60}
             accounts.append(make_account("acct-%02d" % index, credits=blob))
         pool.accounts = accounts

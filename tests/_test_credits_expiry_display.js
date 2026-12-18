@@ -23,7 +23,7 @@ check('no countdown is derived from CycleEndTime when no_expiry is set',
 check('no_expiry rows render a 长期有效 badge',
       /else if\(p\.no_expiry\)\{\s*expiryBadge = '<span class="badge mini">长期有效<\/span>';/.test(html));
 check('the earliest-expiring fallback skips no_expiry packages',
-      /forEach\(p => \{\s*if\(p\.no_expiry\) return;/.test(html));
+      /forEach\(p => \{\s*if\(p\.no_expiry \|\| pkgBucket\(p\) === 'excluded'/.test(html));
 check('the package table defaults to the 有剩余 filter',
       /let CURRENT_PKG_FILTER = 'active';/.test(html)
       && /class="active" data-filter="active"[^>]*>有剩余</.test(html)
