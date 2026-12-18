@@ -383,9 +383,10 @@ def evaluate_alerts(snapshot, now=None):
     for uid in snapshot.get("checkin_failures") or []:
         alerts.append({"rule": "checkin_failed", "uid": str(uid),
                        "title": "签到失败", "body": "账号 %s 签到/任务执行失败" % str(uid)[:8]})
+    expiry_days = float(snapshot.get("expiry_days") or 3)
     for row in snapshot.get("expiring") or []:
         days = row.get("days")
-        if days is not None and days <= 3:
+        if days is not None and days <= expiry_days:
             alerts.append({"rule": "credit_expiring", "uid": str(row.get("uid") or ""),
                            "title": "积分到期提醒",
                            "body": "账号 %s 有 %s 积分将在 %s 天内到期"
@@ -399,6 +400,47 @@ def evaluate_alerts(snapshot, now=None):
         alerts.append({"rule": "account_degraded", "uid": str(uid),
                        "title": "账号劣化",
                        "body": "账号 %s 处于劣化/熔断状态" % str(uid)[:8]})
+    # v2.4.0 告警细化：单账号每日预算 / 凭证失效与不可续期 / 任务池上新与活动到期
+    for row in snapshot.get("daily_budget") or []:
+        used, budget = row.get("used"), row.get("budget")
+        if budget and used is not None and float(used) >= float(budget):
+            alerts.append({"rule": "daily_budget_exceeded",
+                           "uid": str(row.get("uid") or ""),
+                           "title": "单账号每日预算已用满",
+                           "body": "账号 %s 今日已用 %s 积分，达到每日预算 %s"
+                                   % (str(row.get("uid") or "")[:8], used, budget)})
+        elif budget and used is not None and float(used) >= 0.8 * float(budget):
+            alerts.append({"rule": "daily_budget_near",
+                           "uid": str(row.get("uid") or ""),
+                           "title": "单账号每日预算接近上限",
+                           "body": "账号 %s 今日已用 %s/%s 积分（≥80%%）"
+                                   % (str(row.get("uid") or "")[:8], used, budget)})
+    for row in snapshot.get("credentials") or []:
+        state = row.get("state")
+        if state == "invalid":
+            alerts.append({"rule": "credential_invalid",
+                           "uid": str(row.get("uid") or ""),
+                           "title": "凭证已失效",
+                           "body": "账号 %s 凭证已失效并退出选号，请重新登录"
+                                   % str(row.get("uid") or "")[:8]})
+        elif state == "nonrenewable_usable":
+            alerts.append({"rule": "credential_nonrenewable",
+                           "uid": str(row.get("uid") or ""),
+                           "title": "凭证不可续期",
+                           "body": "账号 %s 无 refresh token，到期后将退出选号；当前仍可用"
+                                   % str(row.get("uid") or "")[:8]})
+    for row in snapshot.get("task_new") or []:
+        alerts.append({"rule": "task_new", "uid": str(row.get("uid") or ""),
+                       "title": "任务池上新",
+                       "body": "新任务「%s」（%s）已出现"
+                               % (row.get("name") or row.get("task_code"),
+                                  row.get("task_code"))})
+    for row in snapshot.get("task_expiring") or []:
+        alerts.append({"rule": "task_expiring", "uid": str(row.get("uid") or ""),
+                       "title": "活动任务将到期",
+                       "body": "任务「%s」（%s）将在 %s 天内到期"
+                               % (row.get("name") or row.get("task_code"),
+                                  row.get("task_code"), row.get("days"))})
     return alerts
 
 
@@ -766,3 +808,332 @@ def paginate(items, page=1, page_size=20, group=None, group_of=None):
     start = (page - 1) * page_size
     return {"items": rows[start:start + page_size], "total": total,
             "page": page, "pages": pages, "page_size": page_size}
+
+
+# ============================================================ v2.4.0 一批
+# 思路参考同类项目的公开说明（凭证预刷新/失效区分、Responses 有状态回放、
+# 伪流式零内容换号、模型路由表、任务自动全跑、Anthropic 兼容、告警细化），
+# 代码独立完成；出处只提原始项目 Sliverkiss/workbuddy2api。
+
+# ------------------------------------------------- 1. 凭证状态区分
+def credential_state(is_api_key=False, has_token=True, has_refresh=False,
+                     expires_at=0, token_expired=False, now=None,
+                     lead_s=6 * 3600):
+    """凭证四态（+静态 Key）：
+
+    - ``static_key``：静态 Key，永不过期、不刷新；
+    - ``ok``：可用且不在预刷新窗口；
+    - ``expiring_refreshable``：进入提前量窗口且有 refresh token，应主动续期；
+    - ``nonrenewable_usable``：不可续期（无 refresh token）但 access token
+      还没到期——继续留在选号池用到期为止，不提前踢出、不要求重登；
+    - ``invalid``：已失效（无 token / 已过期且不可续 / 上游明确判过期），
+      退出选号，需重新登录。
+    """
+    now = time.time() if now is None else now
+    if is_api_key:
+        return "static_key" if has_token else "invalid"
+    if not has_token:
+        return "invalid"
+    try:
+        exp = float(expires_at or 0)
+    except (TypeError, ValueError):
+        exp = 0.0
+    if token_expired and not (exp > now and not has_refresh):
+        # 上游已明确判过期；唯一例外是「不可续期但本地时钟还没到期」——
+        # 那种 token_expired 多半是旧逻辑在临期刷新失败时误标的，仍可用。
+        # 有 refresh token 时 token_expired 是刷新被拒的实证，按失效处理。
+        return "invalid"
+    if exp and exp <= now:
+        return "expiring_refreshable" if has_refresh else "invalid"
+    if exp and exp - now <= lead_s:
+        return "expiring_refreshable" if has_refresh else "nonrenewable_usable"
+    if not has_refresh and exp:
+        return "nonrenewable_usable"
+    return "ok"
+
+
+CREDENTIAL_STATE_LABELS = {
+    "static_key": "静态 Key",
+    "ok": "凭证正常",
+    "expiring_refreshable": "临期可续（预刷新）",
+    "nonrenewable_usable": "不可续期但可用",
+    "invalid": "凭证已失效",
+}
+
+
+# ------------------------------------------------- 2. Responses 有状态回放
+class ResponseStateStore:
+    """previous_response_id 回放仓：存每轮的 input+output，下一轮拼回。
+
+    内存仓（重启即失，失了走容错：客户端带了完整 input 就照常跑）。
+    TTL + 条数上限双封顶，单条序列化超限不存（防大上下文把内存撑爆）。
+    """
+
+    def __init__(self, ttl_s=24 * 3600, max_entries=200, max_bytes=2_000_000):
+        self.ttl_s = ttl_s
+        self.max_entries = max_entries
+        self.max_bytes = max_bytes
+        self._lock = threading.Lock()
+        self._rows = {}  # resp_id -> {at, input, output, model}
+
+    def put(self, resp_id, input_items, output_items, model="", now=None):
+        if not resp_id:
+            return False
+        now = time.time() if now is None else now
+        row = {"at": now, "input": input_items or [],
+               "output": output_items or [], "model": model or ""}
+        try:
+            if len(json.dumps(row, ensure_ascii=False).encode("utf-8")) > self.max_bytes:
+                return False
+        except (TypeError, ValueError):
+            return False
+        with self._lock:
+            self._prune(now)
+            self._rows[str(resp_id)] = row
+            while len(self._rows) > self.max_entries:
+                oldest = min(self._rows, key=lambda k: self._rows[k]["at"])
+                del self._rows[oldest]
+        return True
+
+    def get(self, resp_id, now=None):
+        now = time.time() if now is None else now
+        with self._lock:
+            self._prune(now)
+            row = self._rows.get(str(resp_id or ""))
+            return dict(row) if row else None
+
+    def _prune(self, now):
+        dead = [k for k, v in self._rows.items() if now - v["at"] > self.ttl_s]
+        for k in dead:
+            del self._rows[k]
+
+    def snapshot(self, now=None):
+        now = time.time() if now is None else now
+        with self._lock:
+            self._prune(now)
+            return {"entries": len(self._rows), "ttl_s": self.ttl_s,
+                    "max_entries": self.max_entries}
+
+    def clear(self):
+        with self._lock:
+            self._rows.clear()
+
+
+RESPONSES_STATE = ResponseStateStore()
+
+
+def responses_replay_input(stored, current_input):
+    """把存档的 input+output 拼到本轮 input 前面，得到完整历史。
+
+    current_input 可以是 str / list / None；存档 output 里的 reasoning
+    项保留（翻译层会折进 assistant 的 reasoning_content）。
+    """
+    history = []
+    if stored:
+        history.extend(stored.get("input") or [])
+        history.extend(stored.get("output") or [])
+    if isinstance(current_input, str):
+        cur = [{"type": "message", "role": "user", "content": current_input}] \
+            if current_input.strip() else []
+    elif isinstance(current_input, list):
+        cur = list(current_input)
+    else:
+        cur = []
+    return history + cur
+
+
+def responses_input_has_content(inp):
+    if isinstance(inp, str):
+        return bool(inp.strip())
+    if isinstance(inp, list):
+        return any(isinstance(i, (dict, str)) and i for i in inp)
+    return False
+
+
+# ------------------------------------------------- 3. 伪流式零内容判定
+def chunk_has_content(frame):
+    """一个 chat 流式帧是否带真实内容（文本/推理/工具调用）。
+
+    只有 role、空 delta、finish_reason、usage 的帧不算内容：伪流式阶段
+    这类帧先攒着不发，整流零内容结束/断流时才能丢弃并换号重试，
+    客户端一个字节都还没看到。
+    """
+    if not isinstance(frame, dict):
+        return False
+    for ch in frame.get("choices") or []:
+        if not isinstance(ch, dict):
+            continue
+        delta = ch.get("delta") or ch.get("message") or {}
+        if not isinstance(delta, dict):
+            continue
+        if delta.get("content") or delta.get("reasoning_content") \
+                or delta.get("reasoning") or delta.get("tool_calls") \
+                or delta.get("function_call") or delta.get("refusal"):
+            return True
+    return False
+
+
+# ------------------------------------------------- 4. 模型路由表
+def parse_model_routes(raw):
+    """解析模型路由表 -> {裸名小写: [{realm, model}, ...]}（候选有序）。
+
+    接受三种写法：
+    - 文本：每行 ``裸名 -> cn:model-a, intl:model-b``（-> / = / : 分隔，
+      候选逗号分隔，可带 cn:/intl: 钉域前缀，不带则跟随请求出口）；
+    - dict：``{裸名: "cn:model-a,model-b"}`` 或 ``{裸名: [候选...]}``；
+    - list：``[{"from": 裸名, "to": [候选...]}]``。
+    坏行跳过不报错（手编配置不该把请求打成 500）。
+    """
+    pairs = []
+    if isinstance(raw, str):
+        for line in raw.splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            for sep in ("->", "=>", "="):
+                if sep in line:
+                    name, _, rest = line.partition(sep)
+                    pairs.append((name, rest))
+                    break
+            else:
+                # 「裸名: 候选」但候选本身带 cn: 前缀，只认第一个冒号后有空格
+                m = re.match(r"^([^:\s]+)\s*:\s+(.+)$", line)
+                if m:
+                    pairs.append((m.group(1), m.group(2)))
+    elif isinstance(raw, dict):
+        pairs = list(raw.items())
+    elif isinstance(raw, list):
+        for item in raw:
+            if isinstance(item, dict):
+                pairs.append((item.get("from") or item.get("name") or "",
+                              item.get("to") or item.get("targets") or ""))
+    out = {}
+    for name, targets in pairs:
+        bare = str(name or "").strip().lower()
+        if not bare:
+            continue
+        if isinstance(targets, (list, tuple)):
+            cands = [str(t).strip() for t in targets]
+        else:
+            cands = [t.strip() for t in str(targets or "").replace(";", ",").split(",")]
+        rows = []
+        for cand in cands:
+            if not cand:
+                continue
+            realm = ""
+            model = cand
+            head, sep, tail = cand.partition(":")
+            if sep and head.strip().lower() in ("cn", "intl") and tail.strip():
+                realm = head.strip().lower()
+                model = tail.strip()
+            if model and not any(r["model"] == model and r["realm"] == realm
+                                 for r in rows):
+                rows.append({"realm": realm, "model": model})
+        if rows:
+            out[bare] = rows
+    return out
+
+
+def model_route_candidates(model, routes):
+    """裸名命中的候选清单；未命中返回 []（走原有单模型路径）。"""
+    if not model or not routes:
+        return []
+    return list(routes.get(str(model).strip().lower()) or [])
+
+
+# ------------------------------------------------- 5. 任务池上新/活动到期
+def _task_end_epoch(task):
+    for key in ("end_time", "endTime", "expire_time", "expireTime",
+                "deadline", "activity_end", "valid_until", "validUntil"):
+        raw = task.get(key)
+        if raw in (None, ""):
+            continue
+        try:
+            val = float(raw)
+        except (TypeError, ValueError):
+            try:
+                val = time.mktime(time.strptime(str(raw)[:19], "%Y-%m-%d %H:%M:%S"))
+            except (TypeError, ValueError, OverflowError):
+                continue
+        if val > 1e11:  # 毫秒
+            val /= 1000.0
+        if val > 0:
+            return val
+    return 0.0
+
+
+def task_pool_changes(prev_codes, tasks, now=None, expiry_days=3):
+    """对比已知任务码集合：新出现的任务 + 将在 expiry_days 内到期的活动。
+
+    prev_codes 为 None 表示首次观察（只建基线，不报上新，免得首跑刷屏）。
+    返回 {new:[{task_code,name}], expiring:[{task_code,name,days}],
+          codes:[当前全部任务码]}。
+    """
+    now = time.time() if now is None else now
+    rows = [t for t in (tasks or []) if isinstance(t, dict) and t.get("task_code")]
+    codes = sorted({str(t["task_code"]) for t in rows})
+    new = []
+    if prev_codes is not None:
+        known = {str(c) for c in prev_codes}
+        for t in rows:
+            if str(t["task_code"]) not in known:
+                new.append({"task_code": str(t["task_code"]),
+                            "name": str(t.get("name") or t.get("title")
+                                        or t["task_code"])})
+    expiring = []
+    for t in rows:
+        if str(t.get("status") or "") == "claimed":
+            continue
+        end = _task_end_epoch(t)
+        if end and now < end <= now + expiry_days * 86400:
+            expiring.append({"task_code": str(t["task_code"]),
+                             "name": str(t.get("name") or t.get("title")
+                                         or t["task_code"]),
+                             "days": round((end - now) / 86400.0, 1)})
+    return {"new": new, "expiring": expiring, "codes": codes}
+
+
+# ------------------------------------------------- 6. Anthropic models.list 形状
+def anthropic_models_list(entries, limit=None, after_id=None, before_id=None):
+    """Anthropic GET /v1/models 形状：{data:[{type,id,display_name,
+    created_at}], has_more, first_id, last_id}，支持 limit/after_id/before_id
+    分页。entries: [(model_id, meta_dict)] 或 [model_id]。"""
+    rows = []
+    for entry in entries or []:
+        if isinstance(entry, (list, tuple)):
+            mid, meta = entry[0], (entry[1] if len(entry) > 1 else {}) or {}
+        elif isinstance(entry, dict):
+            mid, meta = entry.get("id") or "", entry
+        else:
+            mid, meta = entry, {}
+        mid = str(mid or "").strip()
+        if not mid:
+            continue
+        created = meta.get("created_at") or meta.get("createdAt") or ""
+        if isinstance(created, (int, float)) and created:
+            created = time.strftime("%Y-%m-%dT%H:%M:%SZ",
+                                    time.gmtime(created / 1000.0
+                                                if created > 1e11 else created))
+        rows.append({"type": "model", "id": mid,
+                     "display_name": str(meta.get("display_name")
+                                         or meta.get("name") or mid),
+                     "created_at": str(created or "2025-01-01T00:00:00Z")})
+    if after_id:
+        idx = next((i for i, r in enumerate(rows) if r["id"] == after_id), None)
+        if idx is not None:
+            rows = rows[idx + 1:]
+    if before_id:
+        idx = next((i for i, r in enumerate(rows) if r["id"] == before_id), None)
+        if idx is not None:
+            rows = rows[:idx]
+    has_more = False
+    try:
+        lim = int(limit) if limit else 0
+    except (TypeError, ValueError):
+        lim = 0
+    if lim > 0 and len(rows) > lim:
+        rows = rows[:lim]
+        has_more = True
+    return {"data": rows, "has_more": has_more,
+            "first_id": rows[0]["id"] if rows else None,
+            "last_id": rows[-1]["id"] if rows else None}

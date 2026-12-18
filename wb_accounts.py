@@ -1200,6 +1200,8 @@ class Account(object):
         # 国内版每天一次的「对话活跃上报」（点亮官方 growth 连登/热力墙）上次
         # 成功的时刻；与 lastCheckin 同款：只按「今天成功过没有」做闸门。
         self.last_activity_report = data.get("lastActivityReport") or None
+        # v2.4.0 任务自动全跑：成长/小程序每日自动执行的成功时刻（按天闸门）。
+        self.last_growth_tasks = data.get("lastGrowthTasks") or None
         # 上游「窗口额度用满」的记录（429 / code 6004）：model -> {"at": 撞线时刻,
         # "reset": 上游给的恢复时刻}。**持久化**（与其它节流窗口不同）：重启后
         # 仍然知道这个组合在恢复时间内，不用等下一次撞线才重新发现。
@@ -1327,6 +1329,7 @@ class Account(object):
             "lastCheckin": self.last_checkin,
             "lastDailyChat": self.last_daily_chat,
             "lastActivityReport": self.last_activity_report,
+            "lastGrowthTasks": self.last_growth_tasks,
             # 持久化：6004 的恢复时间是上游给的事实，重启后仍然成立（见 __init__）。
             "modelCaps": {mid: dict(entry) for mid, entry in self.model_caps.items()},
         }
@@ -1449,6 +1452,10 @@ class Account(object):
             "lastCheckin": self.last_checkin,
             "lastDailyChat": self.last_daily_chat,
             "lastActivityReport": self.last_activity_report,
+            "lastGrowthTasks": self.last_growth_tasks,
+            "credentialState": self.credential_state(),
+            "credentialStateLabel": wb_plus.CREDENTIAL_STATE_LABELS.get(
+                self.credential_state(), ""),
             "canCheckin": self.realm == "cn" and not self.uses_enterprise_billing(),
             "canDailyChat": self.realm == "intl",
             "canReportActivity": (self.realm in ("cn", "intl")
@@ -1914,6 +1921,27 @@ class Account(object):
             return False
         return True
 
+    def credential_state(self, now=None):
+        """v2.4.0 凭证四态：ok / expiring_refreshable（预刷新）/
+        nonrenewable_usable（不可续期但可用，留在选号池）/ invalid
+        （已失效退出选号）/ static_key。判定见 wb_plus.credential_state。"""
+        exp = self.expires_at or jwt_exp(self.access_token)
+        return wb_plus.credential_state(
+            is_api_key=bool(getattr(self, "is_api_key", False)),
+            has_token=bool(self.access_token),
+            has_refresh=bool(getattr(self, "refresh_token", "")),
+            expires_at=exp,
+            token_expired=bool(getattr(self, "token_expired", False)),
+            now=now)
+
+    def can_growth_tasks(self):
+        """今天还没自动跑过成长/小程序任务（v2.4.0 每日自动全跑闸门）。"""
+        if self.realm != "cn" or self.is_api_key or self.uses_enterprise_billing():
+            return False
+        if not self.last_growth_tasks:
+            return True
+        return not str(self.last_growth_tasks).startswith(time.strftime("%Y-%m-%d"))
+
     def unavailable_reason(self, model=None):
         """这个账号此刻为什么接不了单；可用时返回空字符串。
 
@@ -1927,7 +1955,8 @@ class Account(object):
             return "已停用"
         if not self.access_token:
             return "无凭证"
-        if getattr(self, "token_expired", False):
+        if getattr(self, "token_expired", False) \
+                and self.credential_state() != "nonrenewable_usable":
             return "凭证已过期"
         # 与 ready() 同序：人工黑名单排在所有「暂时不可用」之前，所以
         # 「所有账号都禁用了这个模型」时，池子抽干的报错里会逐个号写明原因。
@@ -1965,7 +1994,7 @@ class Account(object):
         if self.model_token_limit_blocked(model):
             return "该模型今日额度用尽"
         exp = self.expires_at or jwt_exp(self.access_token)
-        if exp and exp - now <= 120:
+        if exp and exp <= now and not self.refresh_token and not self.is_api_key:
             return "凭证已过期"
         return ""
 
@@ -1981,7 +2010,12 @@ class Account(object):
         return str(model).strip().lower() in self.disabled_models
 
     def ready(self, model=None, refresh=True):
-        if not self.enabled or not self.access_token or getattr(self, "token_expired", False):
+        if not self.enabled or not self.access_token:
+            return False
+        # 已失效退出选号；不可续期但还没到期（nonrenewable_usable）继续接单，
+        # 哪怕 token_expired 被旧逻辑误标过。
+        if getattr(self, "token_expired", False) \
+                and self.credential_state() != "nonrenewable_usable":
             return False
         # 人工黑名单排在最前：它是静态配置（最便宜），而且在语义上优先于所有
         # 「暂时不可用」的判断 —— 被禁用的模型不该因为账号恰好恢复了就漏进来。
@@ -2018,6 +2052,9 @@ class Account(object):
         remaining = exp - time.time()
         if remaining > 120:
             return True
+        if remaining > 0 and not self.refresh_token and not self.is_api_key:
+            # 不可续期但能用：用到期为止，不提前踢出选号池。
+            return True
         if remaining > 0:
             # Refresh is a last resort and its result decides availability.
             # Returning True unconditionally here kept handing out an account
@@ -2031,6 +2068,9 @@ class Account(object):
             return self.refresh()
         if not refresh:
             return True
+        if not self.refresh_token and not self.is_api_key:
+            self.token_expired = True
+            return False
         return self.refresh()
 
     def is_cli_identity(self):
@@ -2269,8 +2309,13 @@ class Account(object):
             # 有效，标成「过期」会把一个健康的号踢出池子并要求重新登录。
             return False
         if not self.refresh_token:
-            self.token_expired = True
-            self._set_last_error("no refresh token; sign in again")
+            exp = self.expires_at or jwt_exp(self.access_token)
+            if not exp or exp <= time.time():
+                self.token_expired = True
+                self._set_last_error("no refresh token; sign in again")
+            else:
+                # 不可续期但能用：不标失效，继续留在选号池用到期。
+                self._set_last_error("no refresh token; usable until expiry")
             return False
         cfg = get_realm_config(self.realm)
         url = cfg["chat_upstream"] + REFRESH_PATH
@@ -3038,6 +3083,22 @@ class Account(object):
         if self.is_enterprise():
             return {"ok": False, "error": "enterprise accounts do not support checkin"}
         res = self._checkin_upstream()
+        # v2.4.0 签到 401 自愈：access token 提前失效时先刷新再重试一次，
+        # 而不是直接记签到失败等人工重登。刷新失败则保持原结果。
+        if (not res.get("ok") and self.refresh_token
+                and ("401" in str(res.get("error") or "")
+                     or "401" in str(res.get("msg") or "")
+                     or res.get("code") in (401, "401"))):
+            try:
+                healed = self.refresh()
+            except Exception:
+                healed = False
+            if healed:
+                retry = self._checkin_upstream()
+                retry = dict(retry, healed_401=True)
+                wb_activity.record_attempt(self, wb_activity.TASK_CHECKIN,
+                                           trigger, retry)
+                return retry
         wb_activity.record_attempt(self, wb_activity.TASK_CHECKIN, trigger, res)
         return res
 

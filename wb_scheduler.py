@@ -397,6 +397,8 @@ class Scheduler:
         travel_count = 0
         daily_chat_count = 0
         daily_chat_targets = []
+        growth_count = 0
+        task_new_alerts, task_expiring_alerts = [], []
         cycle_hour = time.localtime().tm_hour
         run_checkin = (not daily_chat_only
                        and (force or cycle_hour in self.checkin_hours))
@@ -495,6 +497,49 @@ class Scheduler:
                             self.log(f"! 账号 [{uid8}] 对话活跃上报失败: {res.get('error') or res.get('msg')}")
                         time.sleep(1.0)
 
+                    # v2.4.0 任务自动全跑：成长 + 小程序每日自动（Plus 中心
+                    # tasks_auto_daily 开关，默认开；按天闸门，一天一次）。
+                    try:
+                        _plus_cfg = wb_settings.plus_config(
+                            getattr(self.pool, "dir", "") or "")
+                    except Exception:
+                        _plus_cfg = {}
+                    if (_plus_cfg.get("tasks_auto_daily") is not False
+                            and getattr(acc, "can_growth_tasks", lambda: False)()):
+                        self.log(f"账号 [{uid8}] 执行成长/小程序任务自动全跑...")
+                        try:
+                            gres = wb_tasks.run_growth_tasks(acc, gap=1.0)
+                        except Exception as exc:
+                            gres = {"ok": False, "logs": [str(exc)]}
+                        for _line in (gres.get("logs") or [])[-6:]:
+                            self.log(f"★ 账号 [{uid8}] {_line}")
+                        if gres.get("ok"):
+                            growth_count += 1
+                            acc.last_growth_tasks = time.strftime(
+                                "%Y-%m-%d %H:%M:%S")
+                            try:
+                                if acc.path:
+                                    import os as _os
+                                    acc.save(_os.path.dirname(acc.path))
+                            except Exception:
+                                pass
+                        _chg = gres.get("task_changes") or {}
+                        for _row in _chg.get("new") or []:
+                            task_new_alerts.append(dict(_row, uid=acc.uid))
+                        for _row in _chg.get("expiring") or []:
+                            task_expiring_alerts.append(dict(_row, uid=acc.uid))
+                        try:
+                            _dir = getattr(self.pool, "dir", "") or ""
+                            if _dir:
+                                wb_plus.record_receipt(
+                                    _dir, "growth_auto", uid=acc.uid,
+                                    ok=bool(gres.get("ok")),
+                                    detail="成长/小程序自动全跑",
+                                    credit=gres.get("earned_credit") or 0)
+                        except Exception:
+                            pass
+                        time.sleep(1.0)
+
                 if run_travel:
                     # 检查猫猫旅行与 Buddy 盲盒
                     tr = do_cat_travel(acc)
@@ -542,28 +587,60 @@ class Scheduler:
         if daily_chat_targets:
             daily_chat_count = self._run_daily_chat_batch(daily_chat_targets)
 
-        self.log(f"巡检完成：Token保活 {refreshed_count} 个，国内签到 {checkin_count} 个，活跃上报 {report_count} 个，猫猫日常 {travel_count} 个，国际活跃 {daily_chat_count} 个")
+        self.log(f"巡检完成：Token保活 {refreshed_count} 个，国内签到 {checkin_count} 个，活跃上报 {report_count} 个，成长任务 {growth_count} 个，猫猫日常 {travel_count} 个，国际活跃 {daily_chat_count} 个")
         # 第2批 执行回执 + 告警评估（签到失败/到期/劣化，webhook+PushPlus 去重）
         try:
             directory = getattr(self.pool, "dir", "") or ""
             if directory:
                 wb_plus.record_receipt(directory, "scheduler_cycle", ok=True,
-                    detail="保活%d 签到%d 活跃%d 猫猫%d 国际活跃%d" % (refreshed_count, checkin_count, report_count, travel_count, daily_chat_count))
+                    detail="保活%d 签到%d 活跃%d 成长%d 猫猫%d 国际活跃%d" % (refreshed_count, checkin_count, report_count, growth_count, travel_count, daily_chat_count))
                 cfg = wb_settings.plus_config(directory)
                 if (cfg.get("alert_webhook_url") or cfg.get("alert_pushplus_token")
                         or (cfg.get("alert_telegram_bot_token")
                             and cfg.get("alert_telegram_chat_id"))):
                     expiring, degraded = [], []
+                    daily_budget, credentials = [], []
+                    pool_used = pool_remain = 0.0
+                    expiry_days = cfg.get("alert_expiry_days") or 3
+                    budget = cfg.get("alert_daily_budget_credit") or 0
                     for acc in accounts:
                         days = acc.soonest_expiring_days() if hasattr(acc, "soonest_expiring_days") else None
-                        if days is not None and days <= 3:
+                        if days is not None and days <= expiry_days:
                             expiring.append({"uid": acc.uid, "days": round(days, 1),
                                              "credit": acc.soonest_expiring_remain()})
                         if getattr(acc, "degrade_count", 0):
                             degraded.append(acc.uid)
+                        credits = acc.credits if isinstance(
+                            getattr(acc, "credits", None), dict) else {}
+                        if isinstance(credits.get("used"), (int, float)):
+                            pool_used += credits["used"]
+                        if isinstance(credits.get("remain"), (int, float)):
+                            pool_remain += credits["remain"]
+                        if budget:
+                            used_today = getattr(acc, "daily_credits_today", None)
+                            if isinstance(used_today, (int, float)):
+                                daily_budget.append(
+                                    {"uid": acc.uid, "used": round(used_today, 2),
+                                     "budget": budget})
+                        state = acc.credential_state() \
+                            if hasattr(acc, "credential_state") else ""
+                        if state == "invalid":
+                            credentials.append({"uid": acc.uid, "state": state})
+                        elif state == "nonrenewable_usable":
+                            exp = acc.expires_at or 0
+                            if exp and exp - time.time() <= expiry_days * 86400:
+                                credentials.append({"uid": acc.uid, "state": state})
+                    pool_pct = (100.0 * pool_used / (pool_used + pool_remain)
+                                if (pool_used + pool_remain) > 0 else None)
                     alerts = wb_plus.evaluate_alerts({
                         "expiring": expiring, "degraded": degraded,
-                        "pool_usage_threshold": cfg.get("alert_pool_usage_threshold")})
+                        "expiry_days": expiry_days,
+                        "pool_usage_pct": pool_pct,
+                        "pool_usage_threshold": cfg.get("alert_pool_usage_threshold"),
+                        "daily_budget": daily_budget,
+                        "credentials": credentials,
+                        "task_new": task_new_alerts,
+                        "task_expiring": task_expiring_alerts})
                     if alerts:
                         wb_plus.send_alerts(
                             alerts, cfg.get("alert_webhook_url"),

@@ -13,6 +13,7 @@
 4. 严格遵守 >= 1.0s 防风控间隔，并使用 wb_fingerprint 的稳定设备指纹。
 """
 import json
+import os
 import re
 import time
 import urllib.error
@@ -1040,6 +1041,33 @@ def rerun_failed(account, receipt, accounts_dir=None):
                                credit=total, items=items)
     return {"ok": True, "items": items, "total_credit": total}
 
+def task_pool_changes(account, tasks, expiry_days=3):
+    """v2.4.0 任务池上新/活动到期检测：与上次观察到的任务码集合对比。
+
+    基线落在账号目录 plus_task_pool.json；首次观察只建基线不报上新。
+    返回 wb_plus.task_pool_changes 的结果（含 new/expiring/codes）。
+    """
+    directory = getattr(account, "accounts_dir", "") or ""
+    prev = None
+    path = os.path.join(directory, "plus_task_pool.json") if directory else ""
+    if path and os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                prev = (json.load(fh) or {}).get("codes")
+        except Exception:
+            prev = None
+    changes = wb_plus.task_pool_changes(prev, tasks, expiry_days=expiry_days)
+    if path:
+        try:
+            tmp = path + ".wb-tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump({"codes": changes["codes"], "at": time.time()}, fh)
+            os.replace(tmp, path)
+        except Exception:
+            pass
+    return changes
+
+
 def run_growth_tasks(account, gap=1.0, claim=True):
     """完整执行批量成长任务点亮与领奖。
 
@@ -1053,6 +1081,12 @@ def run_growth_tasks(account, gap=1.0, claim=True):
     logs = []
     logs.append(f"开始为账号 {account.nickname or account.uid[:8]} 运行成长任务自动化...")
     tasks = fetch_growth_tasks(account)
+    _changes = task_pool_changes(account, tasks)
+    for _row in _changes.get("new") or []:
+        logs.append("🆕 任务池上新: %s（%s）" % (_row["name"], _row["task_code"]))
+    for _row in _changes.get("expiring") or []:
+        logs.append("⏰ 活动任务将到期: %s（%s，%s 天内）"
+                    % (_row["name"], _row["task_code"], _row["days"]))
     _new_codes = register_discovered_task_codes(tasks)
     if _new_codes:
         logs.append("登记新任务码: %s（已达标可补领，点亮方式待确认）" % ", ".join(_new_codes))
@@ -1142,7 +1176,8 @@ def run_growth_tasks(account, gap=1.0, claim=True):
     # 4. 刷新积分余额
     account.fetch_credits()
     logs.append(f"🎉 全部完成！本次累计新增到账: +{total_earned} 积分，当前总剩余: {account.credits.get('remain', 0)} 积分")
-    return {"ok": True, "logs": logs, "earned_credit": total_earned, "credits": account.credits}
+    return {"ok": True, "logs": logs, "earned_credit": total_earned,
+            "credits": account.credits, "task_changes": _changes}
 
 
 def run_night_growth(account):

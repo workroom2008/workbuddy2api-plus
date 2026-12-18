@@ -3574,6 +3574,15 @@ PLUS_DEFAULTS = {
     "outbound_pace_s": 0, "latency_ewma_enabled": True,
     "window_avoidance_enabled": True, "reserve_soft_enabled": True,
     "search_enabled": True,
+    # v2.4.0：模型路由表（文本，每行「裸名 -> cn:model, intl:model」）、
+    # 任务每日自动全跑、告警细化（到期天数/单账号每日预算）、
+    # Responses 有状态回放、伪流式零内容换号重试。
+    "model_routes": "",
+    "tasks_auto_daily": True,
+    "alert_expiry_days": 3,
+    "alert_daily_budget_credit": 0,
+    "responses_state_enabled": True,
+    "pseudo_stream_retry": True,
 }
 def plus_config(accounts_dir):
     raw = load(accounts_dir).get("plus") or {}
@@ -3593,6 +3602,14 @@ def plus_config(accounts_dir):
     out["alert_telegram_bot_token"] = str(out["alert_telegram_bot_token"] or "").strip()[:200]
     out["alert_telegram_chat_id"] = str(out["alert_telegram_chat_id"] or "").strip()[:64]
     out["alert_telegram_proxy"] = str(out["alert_telegram_proxy"] or "").strip()[:300]
+    if not isinstance(out.get("model_routes"), (list, dict)):
+        out["model_routes"] = str(out.get("model_routes") or "")[:8000]
+    for _k in ("tasks_auto_daily", "responses_state_enabled", "pseudo_stream_retry"):
+        out[_k] = out.get(_k) is not False
+    try: out["alert_expiry_days"] = max(0.0, min(30.0, float(out.get("alert_expiry_days") or 3)))
+    except (TypeError, ValueError): out["alert_expiry_days"] = 3
+    try: out["alert_daily_budget_credit"] = max(0.0, float(out.get("alert_daily_budget_credit") or 0))
+    except (TypeError, ValueError): out["alert_daily_budget_credit"] = 0
     return out
 
 def set_plus_config(accounts_dir, patch):

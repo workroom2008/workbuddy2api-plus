@@ -9257,7 +9257,7 @@ html[data-ui="next"] main button.sec.mini{
   </div>
 
   <div id="pagePlus" class="main-page">
-    <h1 class="pagetitle">Plus 中心 <span class="pagesub">v2.3.1 · 稳定性 / 任务积分 / 接入 / 调度 / 运维安全</span></h1>
+    <h1 class="pagetitle">Plus 中心 <span class="pagesub">v2.4.0 · 凭证 / 路由 / 任务 / 告警</span></h1>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
       <section class="card" style="padding:16px">
         <h3>告警与黑名单</h3>
@@ -9267,6 +9267,8 @@ html[data-ui="next"] main button.sec.mini{
         <label>Telegram Chat ID<input id="plusTgChat" style="width:100%" placeholder="如 -1001234567890"></label>
         <label>Telegram 代理（仅 TG 通知用，留空直连）<input id="plusTgProxy" style="width:100%" placeholder="http://192.168.1.250:20171 或 socks5://host:port"></label>
         <label>额度使用率阈值 %<input id="plusPoolPct" type="number" style="width:100%"></label>
+        <label>积分到期提醒（提前天数）<input id="plusExpiryDays" type="number" style="width:100%"></label>
+        <label>单账号每日预算 积分（0=关，≥80% 预警）<input id="plusDailyBudget" type="number" style="width:100%"></label>
         <label>IP 黑名单（每行一个，支持 CIDR）<textarea id="plusIpBlacklist" rows="3" style="width:100%"></textarea></label>
         <label>模型黑名单（每行一个，支持 * 通配）<textarea id="plusModelBlacklist" rows="3" style="width:100%"></textarea></label>
         <label>出站节拍 秒/账号<input id="plusPace" type="number" step="0.1" style="width:100%"></label>
@@ -9276,6 +9278,16 @@ html[data-ui="next"] main button.sec.mini{
           <button class="btn sec" onclick="plusPost('/plus/alerts/evaluate')">立即评估告警</button>
         </div>
         <pre id="plusAlertOut" style="white-space:pre-wrap;word-break:break-word"></pre>
+      </section>
+      <section class="card" style="padding:16px">
+        <h3>v2.4.0 路由与自动任务</h3>
+        <label>模型路由表（每行：裸名 -&gt; cn:model-a, intl:model-b，候选失败顺延）
+          <textarea id="plusModelRoutes" rows="4" style="width:100%" placeholder="fast -> cn:deepseek-v4.1-flash, intl:deepseek-v4.1-flash"></textarea></label>
+        <label style="display:block;margin:6px 0"><input type="checkbox" id="plusTasksAuto"> 成长/小程序任务每日自动全跑</label>
+        <label style="display:block;margin:6px 0"><input type="checkbox" id="plusRespState"> Responses 有状态回放（previous_response_id）</label>
+        <label style="display:block;margin:6px 0"><input type="checkbox" id="plusPseudoRetry"> 伪流式零内容换号重试</label>
+        <button class="btn" onclick="plusSaveConfig()">保存配置</button>
+        <div id="plusV240Summary" style="margin-top:10px;font-size:13px;line-height:1.7">加载中…</div>
       </section>
       <section class="card" style="padding:16px">
         <h3>对话测试</h3>
@@ -24761,6 +24773,18 @@ async function loadPlus(){
     set('plusPoolPct',c.alert_pool_usage_threshold); set('plusPace',c.outbound_pace_s);
     set('plusIpBlacklist',(c.ip_blacklist||[]).join('\n'));
     set('plusModelBlacklist',(c.model_blacklist||[]).join('\n'));
+    set('plusExpiryDays',c.alert_expiry_days); set('plusDailyBudget',c.alert_daily_budget_credit);
+    set('plusModelRoutes',typeof c.model_routes==='string'?c.model_routes:JSON.stringify(c.model_routes||''));
+    const chk=(id,v)=>{const e=document.getElementById(id); if(e) e.checked=v!==false;};
+    chk('plusTasksAuto',c.tasks_auto_daily); chk('plusRespState',c.responses_state_enabled);
+    chk('plusPseudoRetry',c.pseudo_stream_retry);
+    const credLabels={ok:'凭证正常',expiring_refreshable:'临期可续（预刷新）',nonrenewable_usable:'不可续期但可用',invalid:'已失效退出选号',static_key:'静态 Key'};
+    const credCount={}; (d.accounts||[]).forEach(a=>{const s=a.credential_state||'ok'; credCount[s]=(credCount[s]||0)+1;});
+    const rs=d.responses_state||{};
+    const v240=document.getElementById('plusV240Summary');
+    if(v240) v240.textContent='凭证状态：'+Object.keys(credCount).map(k=>(credLabels[k]||k)+' '+credCount[k]).join(' · ')
+      +'｜Responses 存档 '+ (rs.entries||0) +' 条｜模型路由 '+Object.keys(d.model_routes||{}).length+' 条'
+      +'｜任务自动全跑 '+(c.tasks_auto_daily!==false?'开':'关');
     const bt=d.balance_trend||{};
     document.getElementById('plusSummary').textContent =
       '版本 '+d.version+' · 账号 '+(d.accounts||[]).length+' · 总剩余积分 '+d.total_remain+
@@ -24781,7 +24805,13 @@ async function plusSaveConfig(){
     alert_telegram_bot_token:v('plusTgToken'),alert_telegram_chat_id:v('plusTgChat'),
     alert_telegram_proxy:v('plusTgProxy'),
     alert_pool_usage_threshold:Number(v('plusPoolPct')||85),outbound_pace_s:Number(v('plusPace')||0),
-    ip_blacklist:v('plusIpBlacklist'),model_blacklist:v('plusModelBlacklist')});
+    ip_blacklist:v('plusIpBlacklist'),model_blacklist:v('plusModelBlacklist'),
+    alert_expiry_days:Number(v('plusExpiryDays')||3),
+    alert_daily_budget_credit:Number(v('plusDailyBudget')||0),
+    model_routes:v('plusModelRoutes'),
+    tasks_auto_daily:document.getElementById('plusTasksAuto').checked,
+    responses_state_enabled:document.getElementById('plusRespState').checked,
+    pseudo_stream_retry:document.getElementById('plusPseudoRetry').checked});
   toast('Plus 配置已保存','ok'); loadPlus();
 }
 async function plusAlertTest(){

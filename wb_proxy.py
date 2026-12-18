@@ -16338,7 +16338,7 @@ def schedule_window_probe(account, model, reset_at, cap=False, cap_at=0.0):
 def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=None,
                   allow_product_switch=True,
                   pin_account=None, defer_egress_success=False,
-                  allowed_accounts=None):
+                  allowed_accounts=None, exclude_accounts=None):
     # Refresh the daily guards before picking. The scan underneath is
     # incremental and TTL-cached, so this is a stat() plus a cached dict on
     # the hot path, and an account parked by any of the guards is skipped
@@ -16433,7 +16433,7 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
     else:
         ready_total = POOL.count_ready(realm, model=model)
     total = 1 if pinned is not None else max(1, ready_total)
-    tried = set()
+    tried = set(exclude_accounts or ())  # v2.4.0 伪流式换号：排除已失败账号
     # 这一轮请求已经记过账的账号：重试轮（transient_hits 后 tried.clear() 整池
     # 重轮）会把同一个账号再挑一遍，若每次都记，一次请求就能给同一个账号记上
     # 好几笔 fails/degrade——池子越空、重轮越频繁，越容易把一个刚抖了一下的
@@ -16591,6 +16591,7 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
             # in this iteration so a two-account pool keeps its third request.
             # Local DNS/route failures need the same bounded retry path.
             tried.clear()
+            tried.update(exclude_accounts or ())
             time.sleep(min(1.5 * (transient_hits or local_net_hits), 3.0))
             account = pick_account()
         if account is None:
@@ -17215,6 +17216,36 @@ def open_upstream_with_fallback(payload, session_key=None, target_realm=None,
     越过它。
     """
     realm = target_realm or detect_model_realm(payload.get("model")) or CURRENT_REALM
+    # v2.4.0 模型路由表：裸名 -> 有序候选（可钉域 cn:/intl:、可改名）。
+    # 候选逐个尝试，失败顺延下一个；全部失败抛最后一个的错误。
+    # 路由是运营者写下的意图，钉域候选不受 allow_realm_fallback 限制。
+    try:
+        _routes = wb_plus.parse_model_routes(
+            wb_settings.plus_config(ACCOUNTS_DIR).get("model_routes"))
+    except Exception:
+        _routes = {}
+    _candidates = wb_plus.model_route_candidates(payload.get("model"), _routes)
+    if _candidates and kwargs.get("pin_account") is None:
+        _last_exc = None
+        for _cand in _candidates:
+            _payload = dict(payload)
+            _payload["model"] = _cand["model"]
+            _kwargs = dict(kwargs)
+            _kwargs.pop("prebuilt_body", None)  # body 按候选模型重建
+            try:
+                return open_upstream(
+                    _payload, session_key=session_key,
+                    target_realm=_cand["realm"] or target_realm, **_kwargs)
+            except (RateLimited, RuntimeError, urllib.error.HTTPError) as exc:
+                if isinstance(exc, RuntimeError) and not str(exc).startswith(
+                        "no usable account"):
+                    raise
+                _last_exc = exc
+                log("model route: '%s' candidate %s:%s failed (%s), next"
+                    % (payload.get("model"), _cand["realm"] or realm,
+                       _cand["model"], str(exc)[:120]))
+        if _last_exc is not None:
+            raise _last_exc
 
     def _backup_or_raise(exc):
         if not allow_realm_fallback or not realm_fallback_enabled():
@@ -18474,9 +18505,15 @@ def _responses_input_to_messages(payload):
     """Turn the Responses input items into chat messages."""
     messages = []
     instructions = payload.get("instructions")
+    if isinstance(instructions, list):  # 容错：部分客户端把 instructions 发成 parts
+        instructions = chr(10).join(
+            str(p.get("text") or "") if isinstance(p, dict) else str(p)
+            for p in instructions)
     if isinstance(instructions, str) and instructions.strip():
         messages.append({"role": "system", "content": instructions})
     inp = payload.get("input")
+    if isinstance(inp, dict):  # 容错：单个 item 没包 list
+        inp = [inp]
     pending_reasoning = ""
     if isinstance(inp, str):
         messages.append({"role": "user", "content": inp})
@@ -18494,6 +18531,8 @@ def _responses_input_to_messages(payload):
                 role = item.get("role") or "user"
                 if role == "developer":
                     role = "system"
+                elif role not in ("system", "user", "assistant", "tool"):
+                    role = "user"  # 容错：未知 role 不让整轮 400
                 inline_reasoning = ""
                 inline_tool_calls = []
                 if role == "assistant":
@@ -18633,7 +18672,10 @@ def _responses_input_to_messages(payload):
                     "type": "function",
                     "function": {
                         "name": item.get("name") or "",
-                        "arguments": item.get("arguments") or "{}",
+                        "arguments": (item.get("arguments")
+                                      if isinstance(item.get("arguments"), str)
+                                      else json.dumps(item.get("arguments") or {},
+                                                      ensure_ascii=False)),
                     },
                 }
                 # Merge into previous assistant message if adjacent
@@ -18743,8 +18785,25 @@ def _responses_input_to_messages(payload):
                 # 由 responses_to_chat() 统一提取合并进 chat["tools"]，此处无需生成 message
                 pass
             else:
-                log("responses: WARNING unhandled input item type=%r keys=%s"
-                    % (itype, sorted(item.keys())[:8]))
+                # 容错：Codex 新版本的新 item 类型不整轮 400/丢弃——能抽出
+                # 文本就按 user 消息保留，抽不出才跳过并记日志。
+                _txt = ""
+                for _k in ("text", "content", "output", "summary"):
+                    _v = item.get(_k)
+                    if isinstance(_v, str) and _v.strip():
+                        _txt = _v
+                        break
+                    if isinstance(_v, list):
+                        _flat = _flatten_content(_v)
+                        if isinstance(_flat, str) and _flat.strip():
+                            _txt = _flat
+                            break
+                if _txt:
+                    messages.append({"role": "user", "content": _txt})
+                    pending_reasoning = ""
+                else:
+                    log("responses: WARNING unhandled input item type=%r keys=%s"
+                        % (itype, sorted(item.keys())[:8]))
     return messages
 
 
@@ -18957,6 +19016,13 @@ def _anthropic_block_text(block):
         return _anthropic_text(block.get("text"))
     if "content" in block:
         return _anthropic_content_to_text(block.get("content"))
+    # v2.4.0 失败 tool result 保全：未知形状的块（尤其 is_error 的错误
+    # 详情 dict）不再丢成空串，序列化保留，模型才看得到失败原因。
+    if block:
+        try:
+            return json.dumps(block, ensure_ascii=False)
+        except (TypeError, ValueError):
+            return str(block)
     return ""
 
 
@@ -19156,11 +19222,25 @@ def _anthropic_blocks_to_messages(role, blocks):
             })
             continue
         if typ == "tool_result":
+            _tid = _anthropic_text(block.get("tool_use_id"))
+            _content = _anthropic_tool_result_content(block.get("content"),
+                                                      block.get("is_error"))
+            if not _tid:
+                # 无 tool_use_id 的 tool_result（失败结果常见）不能发成
+                # tool 消息（上游 400），降级为 user 文本保全内容。
+                _txt = _content if isinstance(_content, str) else \
+                    _anthropic_content_to_text(block.get("content"),
+                                               block.get("is_error"))
+                if _txt:
+                    texts.append(_txt)
+                    content_parts.append({"type": "text", "text": _txt})
+                continue
+            if _content == "" and block.get("is_error") is True:
+                _content = "error: tool failed (no detail)"
             tool_messages.append({
                 "role": "tool",
-                "tool_call_id": _anthropic_text(block.get("tool_use_id")),
-                "content": _anthropic_tool_result_content(block.get("content"),
-                                                          block.get("is_error")),
+                "tool_call_id": _tid,
+                "content": _content,
             })
             continue
         if typ == "image":
@@ -20011,6 +20091,8 @@ def stream_responses_events(upstream, model, holder):
             status = "failed"
             holder["empty_reasoning"] = True
         final = resp_obj(status)
+        holder["response_id"] = resp_id
+        holder["response_output"] = final.get("output") or []
         if finish == "length":
             final["incomplete_details"] = {"reason": "max_output_tokens"}
         if empty_reasoning_only:
@@ -20929,13 +21011,43 @@ class Handler(BaseHTTPRequestHandler):
             return ""
         except Exception:
             return ""
+    def _supplied_keys(self):
+        """All credentials presented (v2.4.0 双鉴权容错）。
+
+        Anthropic 客户端带 x-api-key、OpenAI 客户端带 Authorization，
+        有些代理/客户端两个都带且其中一个是占位值。逐个试，任一命中即可，
+        不再被排在前面的无效值挡住后面的有效值。
+        """
+        out = []
+        first = self._supplied_key()
+        if first:
+            out.append(first)
+        for name in ("x-api-key", "api-key", "x-auth-token"):
+            value = (self.headers.get(name) or "").strip()
+            if value and value not in out:
+                out.append(value)
+        header = (self.headers.get("Authorization") or "").strip()
+        if header:
+            scheme, _, value = header.partition(" ")
+            cand = value.strip() if scheme.lower() == "bearer" else header
+            if cand and cand not in out:
+                out.append(cand)
+        return out
+
     def _key_ok(self):
         """True when the request carries a right key (or no key is needed)."""
         # An authenticated panel session also unlocks the management APIs,
         # so the browser never has to keep the API key in localStorage.
         if self._panel_ok():
             return True
-        self.key_entry = identify_key(self._supplied_key())
+        self.key_entry = None
+        _cands = (self._supplied_keys()
+                  if hasattr(self, "_supplied_keys")
+                  else [self._supplied_key()])
+        for _cand in _cands:
+            self.key_entry = identify_key(_cand)
+            if self.key_entry:
+                break
         if self.key_entry:
             if wb_plus.key_expired(self.key_entry):
                 return False
@@ -21199,6 +21311,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._get_v1_balance_summary()
         if path in ("/v1/models", "/models"):
             return self._get_v1_models()
+        if path.startswith("/v1/models/") and len(path) > len("/v1/models/"):
+            return self._get_v1_model_one(
+                urllib.parse.unquote(path[len("/v1/models/"):]))
         if path == "/v1/media/tasks":
             return self._get_media_tasks(query)
         if path.startswith("/v1/videos/"):
@@ -21439,6 +21554,18 @@ class Handler(BaseHTTPRequestHandler):
             _rem = wb_plus.MODEL_UNAVAILABLE.remaining(label_realm, m.get("id"))
             if _rem > 0:
                 m["unavailable"] = {"retry_after_s": int(_rem) + 1, "reason": "upstream provider unavailable"}
+        # v2.4.0 Anthropic models.list 形状：带 anthropic-version 头（或
+        # ?format=anthropic）的客户端按 Anthropic 形状回（含分页游标），
+        # OpenAI 客户端保持原形状不变。
+        _qs = parse_qs(urlparse(getattr(self, "path", "") or "").query)
+        _hdrs = getattr(self, "headers", None) or {}
+        if (_hdrs.get("anthropic-version")
+                or (_qs.get("format") or [""])[0] == "anthropic"):
+            return self._json(200, wb_plus.anthropic_models_list(
+                [(m.get("id"), m) for m in data],
+                limit=(_qs.get("limit") or [None])[0],
+                after_id=(_qs.get("after_id") or [None])[0],
+                before_id=(_qs.get("before_id") or [None])[0]))
         payload = {"object": "list", "data": data,
                    "realm": req_realm or CURRENT_REALM}
         # 来源说明（面板展示用）：这批清单是上游 API 实时取的，还是读的
@@ -21447,6 +21574,28 @@ class Handler(BaseHTTPRequestHandler):
         if meta:
             payload["catalog"] = meta
         return self._json(200, payload)
+
+    def _get_v1_model_one(self, model_id):
+        """GET /v1/models/{id}：Anthropic models.retrieve / OpenAI retrieve
+        双形状（按 anthropic-version 头区分）。"""
+        if not self._authorized():
+            return
+        req_realm = self._request_realm() or CURRENT_REALM
+        try:
+            entries = fetch_models(realm=req_realm)
+        except Exception as exc:
+            return self._error(502, str(exc))
+        for mid, meta in entries:
+            if mid == model_id:
+                if self.headers.get("anthropic-version"):
+                    row = wb_plus.anthropic_models_list([(mid, meta)])["data"][0]
+                    return self._json(200, row)
+                return self._json(200, model_entry(mid, meta, req_realm))
+        if self.headers.get("anthropic-version"):
+            return self._anthropic_error(404, "model not found: %s" % model_id,
+                                         "not_found_error")
+        return self._error(404, "model not found: %s" % model_id,
+                           "invalid_request_error")
 
     def _get_v1_balance_summary(self):
         if not self._authorized():
@@ -25245,13 +25394,43 @@ class Handler(BaseHTTPRequestHandler):
         # gets a normal-looking reply with the context missing. Say so instead.
         # 拒绝 namespace 工具，逼 Codex fallback 成 flat 工具清单。
         # 不这样做的话，MCP／外挂工具全部会被 app 判定为不可执行。
-        if payload.get("previous_response_id") and not compaction:
-            return self._error(
-                400,
-                "previous_response_id is not supported: this gateway does not "
-                "store response state. Send the full conversation in 'input' "
-                "instead, or use a stateless client.",
-                "invalid_request_error")
+        # v2.4.0 有状态：previous_response_id 命中存档就回放历史
+        # （input+output 拼到本轮前面）；未命中（重启/TTL 过期/别的网关的 id）
+        # 时若客户端本轮带了完整 input 就容错照常跑——Codex 多轮因此不再
+        # 整轮 400；本轮 input 也空才报错说清。
+        _state_input = None
+        try:
+            _state_on = wb_settings.plus_config(ACCOUNTS_DIR).get(
+                "responses_state_enabled") is not False
+        except Exception:
+            _state_on = True
+        if payload.get("previous_response_id") and not compaction and _state_on:
+            _stored = wb_plus.RESPONSES_STATE.get(
+                payload.get("previous_response_id"))
+            if _stored:
+                payload = dict(payload)
+                payload["input"] = wb_plus.responses_replay_input(
+                    _stored, payload.get("input"))
+                log("responses: replayed previous_response_id=%s (%d items)"
+                    % (str(payload.get("previous_response_id"))[:24],
+                       len(payload["input"])))
+            elif not wb_plus.responses_input_has_content(payload.get("input")):
+                return self._error(
+                    400,
+                    "previous_response_id not found (expired or from another "
+                    "gateway) and 'input' is empty: send the full conversation "
+                    "in 'input'.",
+                    "invalid_request_error")
+            else:
+                log("responses: unknown previous_response_id=%s, "
+                    "tolerating with client-supplied input"
+                    % str(payload.get("previous_response_id"))[:24])
+        if _state_on and not compaction:
+            _inp = payload.get("input")
+            _state_input = (_inp if isinstance(_inp, list)
+                            else [{"type": "message", "role": "user",
+                                   "content": _inp}] if isinstance(_inp, str)
+                            and _inp.strip() else [])
         session_key = extract_session_key(self.headers, payload)
         # 工具可能在顶层，也可能整份在 input 的 additional_tools 条目里。回程
         # 的两处取值（custom_names 判定条目类型、request_meta 回显工具清单）
@@ -25356,11 +25535,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._responses_stream_response(
                     upstream, model, custom_names, request_meta, fp, account, t_start, ns_map,
                     base_body=chat_req, session_key=session_key, realm=req_realm,
-                    effort=effort)
+                    effort=effort, state_input=_state_input)
             return self._responses_nonstream_response(
                 upstream, model, custom_names, request_meta, fp, account, t_start, ns_map,
                 base_body=chat_req, session_key=session_key, realm=req_realm,
-                effort=effort)
+                effort=effort, state_input=_state_input)
 
     def _responses_compaction_response(self, upstream, model, fp, account, t_start,
                                        want_stream, session_key=None, realm=None):
@@ -25456,7 +25635,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             self.close_connection = True
 
-    def _responses_stream_response(self, upstream, model, custom_names, request_meta, fp, account, t_start, namespace_map=None, base_body=None, session_key=None, realm=None, effort=None):
+    def _responses_stream_response(self, upstream, model, custom_names, request_meta, fp, account, t_start, namespace_map=None, base_body=None, session_key=None, realm=None, effort=None, state_input=None):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-cache")
@@ -25539,6 +25718,11 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
         wall = int((time.time() - t_start) * 1000)
+        if state_input is not None and holder.get("response_id") \
+                and not holder.get("empty_reasoning"):
+            wb_plus.RESPONSES_STATE.put(
+                holder["response_id"], state_input,
+                holder.get("response_output") or [], model=model)
         record_upstream_usage(upstream, model, holder.get("usage"), stream=True, elapsed_ms=wall,
                      ttft_ms=first_ms,
                      gen_ms=(wall - first_ms) if first_ms is not None else None,
@@ -25547,7 +25731,7 @@ class Handler(BaseHTTPRequestHandler):
                      outcome=("failed" if holder.get("empty_reasoning") else "completed"))
         return
 
-    def _responses_nonstream_response(self, upstream, model, custom_names, request_meta, fp, account, t_start, namespace_map=None, base_body=None, session_key=None, realm=None, effort=None, allow_web_tools=True):
+    def _responses_nonstream_response(self, upstream, model, custom_names, request_meta, fp, account, t_start, namespace_map=None, base_body=None, session_key=None, realm=None, effort=None, allow_web_tools=True, state_input=None):
         # 跟串流那条一样：客户端宣告 web_search / web_fetch 时由反代代跑。
         # 中间那几轮对客户端不可见，最后才组成一个 Responses 物件回传；不这样
         # 做的话 web_search 的 function_call 会直接漏给客户端，客户端只会回
@@ -25600,6 +25784,10 @@ class Handler(BaseHTTPRequestHandler):
                          key=self._key_id())
             return self._error(
                 502, "upstream returned reasoning without output text; retry")
+        if state_input is not None and result.get("id"):
+            wb_plus.RESPONSES_STATE.put(
+                result["id"], state_input, result.get("output") or [],
+                model=model)
         record_upstream_usage(upstream, model, chat_obj.get("usage"), stream=False, elapsed_ms=wall, fp=fp,
                      account=account.uid, realm=realm, key=self._key_id(),
                      effort=effort)
@@ -25819,7 +26007,16 @@ class Handler(BaseHTTPRequestHandler):
                     total_remain += remain
                 accounts.append({"uid": a.uid, "nickname": a.nickname, "realm": a.realm,
                                  "group": getattr(a, "group", ""), "enabled": a.enabled,
-                                 "remain": remain, "degraded": bool(getattr(a, "degrade_count", 0))})
+                                 "remain": remain, "degraded": bool(getattr(a, "degrade_count", 0)),
+                                 "credential_state": a.credential_state()
+                                 if hasattr(a, "credential_state") else "",
+                                 "daily_credits_today": getattr(a, "daily_credits_today", None),
+                                 "used": (a.credits or {}).get("used")
+                                 if isinstance(a.credits, dict) else None,
+                                 "expiring_days": a.soonest_expiring_days()
+                                 if hasattr(a, "soonest_expiring_days") else None,
+                                 "expiring_remain": a.soonest_expiring_remain()
+                                 if hasattr(a, "soonest_expiring_remain") else None})
         try:
             import wb_tasks as _wt
             discovered = _wt.DISCOVERED_TASK_CODES
@@ -25839,6 +26036,8 @@ class Handler(BaseHTTPRequestHandler):
                 "error_policy": {str(k): v for k, v in wb_plus.UPSTREAM_ERROR_POLICY.items()},
                 "discovered_task_codes": discovered,
                 "accounts": accounts, "total_remain": total_remain,
+                "model_routes": wb_plus.parse_model_routes(cfg.get("model_routes")),
+                "responses_state": wb_plus.RESPONSES_STATE.snapshot(),
                 "balance_trend": wb_plus.balance_trend(balance_points)}
 
     def _route_plus(self, path, payload):
@@ -25869,12 +26068,38 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 snap = self._plus_snapshot()
                 degraded = [a["uid"] for a in snap["accounts"] if a["degraded"]]
-                # 额度使用率：已用/(已用+剩余) 无已用数据时以剩余低于阈值近似不报
+                # v2.4.0 告警细化：额度池使用率（已用/(已用+剩余)）、
+                # 到期前 N 天、单账号每日预算、凭证状态一并评估。
+                _used = sum(a["used"] for a in snap["accounts"]
+                            if isinstance(a.get("used"), (int, float)))
+                _remain = sum(a["remain"] for a in snap["accounts"]
+                              if isinstance(a.get("remain"), (int, float)))
+                _pct = payload.get("pool_usage_pct")
+                if _pct is None and (_used + _remain) > 0:
+                    _pct = 100.0 * _used / (_used + _remain)
+                _expiry_days = cfg.get("alert_expiry_days") or 3
+                _expiring = payload.get("expiring") or [
+                    {"uid": a["uid"], "days": round(a["expiring_days"], 1),
+                     "credit": a.get("expiring_remain")}
+                    for a in snap["accounts"]
+                    if a.get("expiring_days") is not None
+                    and a["expiring_days"] <= _expiry_days]
+                _budget = cfg.get("alert_daily_budget_credit") or 0
                 alerts = wb_plus.evaluate_alerts({
                     "checkin_failures": payload.get("checkin_failures") or [],
-                    "expiring": payload.get("expiring") or [],
-                    "pool_usage_pct": payload.get("pool_usage_pct"),
+                    "expiring": _expiring,
+                    "expiry_days": _expiry_days,
+                    "pool_usage_pct": _pct,
                     "pool_usage_threshold": cfg.get("alert_pool_usage_threshold"),
+                    "daily_budget": [
+                        {"uid": a["uid"], "used": a["daily_credits_today"],
+                         "budget": _budget}
+                        for a in snap["accounts"] if _budget
+                        and isinstance(a.get("daily_credits_today"), (int, float))],
+                    "credentials": [
+                        {"uid": a["uid"], "state": a["credential_state"]}
+                        for a in snap["accounts"]
+                        if a.get("credential_state") in ("invalid",)],
                     "degraded": degraded})
                 result = wb_plus.send_alerts(
                     alerts, cfg.get("alert_webhook_url"),
@@ -26416,7 +26641,23 @@ class Handler(BaseHTTPRequestHandler):
                                              self._key_id())
         with upstream:
             def reopen_stream():
-                # Same account, same egress: only the TCP connection is new.
+                # v2.4.0 伪流式换号：零内容阶段失败先排除原账号换号重试；
+                # 池里没有别的号时回落同号重连（只换 TCP 连接）。
+                try:
+                    _pseudo = wb_settings.plus_config(ACCOUNTS_DIR).get(
+                        "pseudo_stream_retry") is not False
+                except Exception:
+                    _pseudo = True
+                if _pseudo and pinned_account() is None:
+                    try:
+                        return open_upstream(
+                            payload, session_key=session_key,
+                            target_realm=req_realm, prebuilt_body=forwarded,
+                            exclude_accounts={account.uid},
+                            defer_egress_success=True,
+                            **key_open_kwargs(getattr(self, "key_entry", None)))
+                    except Exception:
+                        pass
                 return open_upstream(
                     payload, session_key=session_key, target_realm=req_realm,
                     prebuilt_body=forwarded, pin_account=account,
@@ -26445,6 +26686,15 @@ class Handler(BaseHTTPRequestHandler):
             # seen a single byte, so a fresh chunk id is safe.
             stream_chunk_id = f"chatcmpl-wb-{uuid.uuid4().hex[:16]}"
             emitted = False
+            # v2.4.0 伪流式：首个真实内容帧出现前，帧只攒在 out_buf 不发；
+            # 整流零内容结束/断流时丢弃缓冲并换号重试，客户端没看到内容。
+            content_seen = False
+            try:
+                _pseudo_hold = (wb_settings.plus_config(ACCOUNTS_DIR).get(
+                    "pseudo_stream_retry") is not False
+                    and reopen is not None and not retried)
+            except Exception:
+                _pseudo_hold = reopen is not None and not retried
             last_usage = None
             first_ms = None
             streamed_text = []
@@ -26471,8 +26721,8 @@ class Handler(BaseHTTPRequestHandler):
                     account.chat_base_url() + getattr(account, "chat_path", CHAT_PATH),
                 account.proxy)
 
-            def flush_out():
-                if out_buf:
+            def flush_out(force=False):
+                if out_buf and (force or content_seen or not _pseudo_hold):
                     heartbeat.write(b"".join(out_buf))
                     del out_buf[:]
 
@@ -26513,6 +26763,8 @@ class Handler(BaseHTTPRequestHandler):
                         except Exception:
                             maybe = None
                         if isinstance(maybe, dict):
+                            if not content_seen and wb_plus.chunk_has_content(maybe):
+                                content_seen = True
                             u = maybe.get("usage")
                             if u:
                                 if last_usage is None or (u.get("total_tokens") or 0) >= (last_usage.get("total_tokens") or 0):
@@ -26565,16 +26817,19 @@ class Handler(BaseHTTPRequestHandler):
                             continue
                         write_chunk(cleaned)
                     release(leak_filter.flush())
+                    if synthesized_calls:
+                        content_seen = True
                     if synthesized_calls or pending_finish is not None:
                         write_chunk(chat_finish_chunk(
                             model, "tool_calls" if synthesized_calls else pending_finish, chunk_id=stream_chunk_id))
                     if last_usage is not None:
                         write_chunk(chat_usage_chunk(
                             model, last_usage, chunk_id=stream_chunk_id))
-                    flush_out()
-                    _zero = not streamed_text and not synthesized_calls
-                    if _zero and not emitted and reopen is not None and not retried:
-                        # 零输出/首包卡死守卫：一个字节都没到客户端，同号重开一次
+                    _zero = not streamed_text and not synthesized_calls \
+                        and not content_seen
+                    if _zero and reopen is not None and not retried:
+                        # 零内容空完成：缓冲帧还没发（伪流式攒帧），丢弃后换号重试
+                        del out_buf[:]
                         try:
                             upstream.close()
                         except Exception:
@@ -26591,6 +26846,7 @@ class Handler(BaseHTTPRequestHandler):
                             finally:
                                 try: _nu.close()
                                 except Exception: pass
+                    flush_out(force=True)
                     if _zero:
                         err = json.dumps({"error": {
                             "message": "empty upstream stream (zero output guard)",
@@ -26598,6 +26854,29 @@ class Handler(BaseHTTPRequestHandler):
                         heartbeat.write(f"data: {err}\n\n".encode("utf-8"))
                     heartbeat.write(b"data: [DONE]\n\n")
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                # v2.4.0 伪流式：零内容阶段的断流多半是上游掐断（客户端
+                # 还没看到内容）——先丢弃缓冲换号重试，失败才按断开记账。
+                if not content_seen and reopen is not None and not retried:
+                    del out_buf[:]
+                    try:
+                        upstream.close()
+                    except Exception:
+                        pass
+                    try:
+                        _nu, _na, _ne = reopen()
+                    except Exception:
+                        _nu = None
+                    if _nu is not None:
+                        try:
+                            return self._chat_stream_response(
+                                _nu, model, fp, _na, t_start, effort=_ne,
+                                reopen=None, headers_sent=True, retried=True,
+                                realm=realm)
+                        finally:
+                            try:
+                                _nu.close()
+                            except Exception:
+                                pass
                 # Client hung up; still account for what upstream produced.
                 wall = int((time.time() - t_start) * 1000)
                 record_upstream_usage(upstream, model, last_usage, stream=True,
@@ -26614,10 +26893,10 @@ class Handler(BaseHTTPRequestHandler):
                     # The egress did not finish the read; record it here instead
                     # of at header time so the streak can actually grow.
                     wb_egress.note_transient(egress_key)
-                if not emitted and reopen is not None:
-                    # Nothing reached the client yet, so a transparent retry on
-                    # the same account/egress looks like a TCP reconnect. One
-                    # retry only; the recursive call reuses the sent headers.
+                if not content_seen and reopen is not None and not retried:
+                    # 零内容阶段断流：内容帧一帧没发（伪流式攒帧），丢弃缓冲
+                    # 换号重试一次；递归调用复用已发出的响应头。
+                    del out_buf[:]
                     try:
                         upstream.close()
                     except Exception:

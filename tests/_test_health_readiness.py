@@ -145,6 +145,7 @@ class NoRefreshTests(unittest.TestCase):
     def test_refresh_false_does_not_refresh(self):
         acc = account()
         acc.expires_at = time.time() + 30       # about to expire
+        acc.refresh_token = "r"  # v2.4.0: 可续期临期才刷新；不可续期留池
         calls = []
         acc.refresh = lambda: calls.append(1) or True
         self.assertTrue(acc.ready(refresh=False))

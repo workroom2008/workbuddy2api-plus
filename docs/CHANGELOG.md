@@ -1,3 +1,33 @@
+## v2.4.0
+
+- **凭证预刷新+失效状态区分**：到期前主动刷新（既有 CredentialRefresher
+  提前量窗口）+ 签到 401 自愈（刷新后重试一次）；凭证四态
+  ok/临期可续/不可续期但可用/已失效——不可续期但没到期继续留在选号池
+  用到期为止不提前踢出，已失效退出选号，面板与 Plus 中心可见状态。
+- **Responses 协议容错+有状态**：previous_response_id 存档回放
+  （input+output 拼回，TTL/条数/体积封顶）；未知 id 且客户端带完整
+  input 时容错照常跑，Codex 多轮不再整轮 400；未知 item 类型保留文本、
+  未知 role 降级、arguments dict、input 单 item、instructions parts。
+- **伪流式**：首个真实内容帧前只攒帧不发；断流/空完成零内容阶段丢弃
+  缓冲换号重试（排除原账号，无别的号回落同号），Plus 中心可关。
+- **模型路由表**：Plus 中心配置「裸名 -> cn:model-a, intl:model-b」，
+  裸名钉域/改名/多目标候选失败顺延；也接受 dict/list 写法。
+- **任务自动全跑**：成长+小程序每日自动（按天闸门，Plus 中心开关，
+  默认开）；任务池上新/活动到期（3 天内）检测，日志+回执+告警提醒，
+  首次观察只建基线不刷屏。
+- **Anthropic 兼容补齐**：models.list Anthropic 形状（含分页游标，
+  按 anthropic-version 头区分，OpenAI 形状不变）+ models.retrieve；
+  双鉴权逐个试（Authorization 占位不再挡住 x-api-key）；失败
+  tool result 保全（未知形状序列化、无 tool_use_id 降级文本不丢）。
+- **告警细化**：额度池使用率（已用/(已用+剩余)）、积分到期提前天数
+  可调（默认 3 天）、单账号每日预算（≥80% 预警/用满告警）、凭证
+  失效/不可续期、任务上新/到期，调度巡检与 Plus 立即评估同口径。
+- 参考同类项目近期实现思路（misakano/niyouqianma/jin66god/wdw6733/
+  baiyea/yreidev 的公开说明），代码自写；出处只提原始项目
+  Sliverkiss/workbuddy2api。
+- 全量测试：**284 个套件：216 个 Python + 68 个 JS**（基线 283 +
+  v2.4.0 专项 22 测）。
+
 ## v2.3.1
 
 - **Telegram 告警通道**：Plus 中心告警三通道并列——Webhook URL（通用
