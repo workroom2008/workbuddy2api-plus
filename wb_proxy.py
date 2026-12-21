@@ -1327,6 +1327,21 @@ USAGE_DIR = os.environ.get("WB_PROXY_USAGE_DIR") \
     or os.path.join(os.path.dirname(os.path.abspath(__file__)), "usage")
 USAGE_LOG = os.path.join(USAGE_DIR, "usage.jsonl")
 DASHBOARD_HTML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboard.html")
+# Browser-side hardening for the panel document. The dashboard is one inline
+# file (no external script/style, no eval), so the CSP keeps the inline
+# exception it needs and still refuses any injected third-party script.
+# Frame-ancestors replaces the old X-Frame-Options header (same intent, and
+# understood by every current browser).
+PANEL_SECURITY_HEADERS = (
+    ("X-Frame-Options", "DENY"),
+    ("X-Content-Type-Options", "nosniff"),
+    ("Referrer-Policy", "no-referrer"),
+    ("Content-Security-Policy",
+     "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+     "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+     "connect-src 'self'; object-src 'none'; base-uri 'self'; "
+     "form-action 'self'; frame-ancestors 'none'"),
+)
 USAGE_FIELDS = ("prompt_tokens", "completion_tokens", "reasoning_tokens",
                 "cached_tokens", "total_tokens", "credit")
 # Web-panel access control. The panel is gated by its own password (default
@@ -22300,6 +22315,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(304)
                 self.send_header("Cache-Control", "no-cache")
                 self.send_header("ETag", etag)
+                for _k, _v in PANEL_SECURITY_HEADERS:
+                    self.send_header(_k, _v)
                 self.end_headers()
                 return
         _gz = False
@@ -22321,6 +22338,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache")
         if etag is not None:
             self.send_header("ETag", etag)
+        for _k, _v in PANEL_SECURITY_HEADERS:
+            self.send_header(_k, _v)
         self.end_headers()
         self.wfile.write(body)
     def _read_chunked_body(self, max_bytes=MAX_PAYLOAD_BYTES):

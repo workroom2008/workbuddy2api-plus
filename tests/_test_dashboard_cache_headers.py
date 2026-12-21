@@ -155,6 +155,23 @@ try:
           etag)
     check("不发布 Last-Modified（日期无法表达语言变化）",
           headers.get("Last-Modified") is None, headers.get("Last-Modified"))
+    check("X-Frame-Options: DENY（面板不许被嵌进 iframe）",
+          headers.get("X-Frame-Options") == "DENY", headers.get("X-Frame-Options"))
+    check("X-Content-Type-Options: nosniff",
+          headers.get("X-Content-Type-Options") == "nosniff",
+          headers.get("X-Content-Type-Options"))
+    check("Referrer-Policy: no-referrer",
+          headers.get("Referrer-Policy") == "no-referrer",
+          headers.get("Referrer-Policy"))
+    csp = headers.get("Content-Security-Policy") or ""
+    check("CSP 禁止第三方脚本（script-src 只有 self + inline）",
+          "script-src 'self' 'unsafe-inline'" in csp
+          and "http:" not in csp.split("script-src", 1)[1].split(";", 1)[0],
+          csp)
+    check("CSP 禁止被嵌入（frame-ancestors 'none'）",
+          "frame-ancestors 'none'" in csp, csp)
+    check("CSP 禁止 object / 其他源的连接",
+          "object-src 'none'" in csp and "connect-src 'self'" in csp, csp)
 
     print("[2] If-None-Match 命中当前 ETag：304，无 body，校验头原样重发")
     status, headers, body = get("/", {"If-None-Match": etag})
@@ -169,6 +186,10 @@ try:
     check("Cache-Control 在 304 上重发",
           (headers.get("Cache-Control") or "").strip() == "no-cache",
           headers.get("Cache-Control"))
+    check("安全头在 304 上重发",
+          headers.get("X-Frame-Options") == "DENY"
+          and headers.get("Content-Security-Policy") == csp,
+          headers.get("Content-Security-Policy"))
 
     print("[3] 弱比较：W/<etag> 同样命中（RFC 7232 §3.2）")
     status, _, _ = get("/", {"If-None-Match": "W/" + etag})
