@@ -93,6 +93,7 @@ import wb_updates
 import wb_update_request
 import wb_version
 import wb_plus
+import wb_welfare
 IS_WINDOWS = os.name == "nt"
 
 # ---- 一键配置客户端（wb_agents）的可用性判定（issue #246）----
@@ -6968,7 +6969,14 @@ def run_tasks_batch(targets, claim=True, emit=None):
 
     total_credit = 0
     results = []
+    reconcile_warnings = []
     for i, acc in enumerate(targets):
+        _baseline_remain = None
+        try:
+            if isinstance(getattr(acc, "credits", None), dict):
+                _baseline_remain = float(acc.credits.get("remain"))
+        except (TypeError, ValueError):
+            _baseline_remain = None
         uid_str = acc.uid[:8] if acc.uid else "?"
         nick = acc.nickname or uid_str
         _emit(f"====== 正在为账号 [{nick} ({acc.uid})] 执行全自动成长任务 "
@@ -7021,8 +7029,47 @@ def run_tasks_batch(targets, claim=True, emit=None):
         _emit(f"------ 账号 [{nick}] {'✓ 完成' if ok else '✗ 失败'}"
               f"，本次 +{earned} 积分"
               + (f"，原因: {reason}" if reason else "") + " ------")
+        # 余额增量对账：自报领取 vs 刷新后实际增量，差额超阈值显式报
+        reconcile = None
+        try:
+            _after_remain = float(acc.credits.get("remain")) \
+                if isinstance(getattr(acc, "credits", None), dict) else None
+        except (TypeError, ValueError):
+            _after_remain = None
+        if _baseline_remain is not None and _after_remain is not None:
+            _delta = round(_after_remain - _baseline_remain, 2)
+            _diff = round(_delta - float(earned or 0), 2)
+            _threshold = max(5.0, abs(float(earned or 0)) * 0.1)
+            reconcile = {"baseline_remain": _baseline_remain,
+                         "after_remain": _after_remain, "delta": _delta,
+                         "reported": earned, "diff": _diff,
+                         "ok": abs(_diff) <= _threshold}
+            if not reconcile["ok"]:
+                _warn = ("对账差额: 账号 %s 自报领取 +%s，余额实际增量 %s，"
+                         "差额 %s（基线 %s → %s）"
+                         % (nick, earned, _delta, _diff,
+                            _baseline_remain, _after_remain))
+                reconcile_warnings.append(_warn)
+                _emit("  ⚠ " + _warn)
+                log("tasks/run reconcile: " + _warn, level="WARN")
+                try:
+                    wb_plus.record_receipt(
+                        ACCOUNTS_DIR, "task_reconcile", uid=acc.uid,
+                        ok=False, detail=_warn, credit=earned)
+                    _cfg = wb_settings.plus_config(ACCOUNTS_DIR)
+                    wb_plus.send_alerts(
+                        [{"rule": "task_reconcile_diff", "uid": acc.uid,
+                          "title": "一键任务积分对账差额", "body": _warn}],
+                        _cfg.get("alert_webhook_url"),
+                        _cfg.get("alert_pushplus_token"),
+                        telegram_bot_token=_cfg.get("alert_telegram_bot_token"),
+                        telegram_chat_id=_cfg.get("alert_telegram_chat_id"),
+                        telegram_proxy=_cfg.get("alert_telegram_proxy"))
+                except Exception:
+                    pass
         results.append({"uid": acc.uid, "nickname": nick, "ok": ok,
-                        "earned_credit": earned, "error": reason})
+                        "earned_credit": earned, "error": reason,
+                        "reconcile": reconcile})
         if i < len(targets) - 1:
             time.sleep(1.5)
     ok_count = sum(1 for r in results if r["ok"])
@@ -7038,7 +7085,13 @@ def run_tasks_batch(targets, claim=True, emit=None):
         f"[任务福利] 批量成长任务执行完成，共 {len(targets)} 个账号"
         f"（成功 {ok_count}，失败 {fail_count}），新增积分 +{total_credit}",
         tag="tasks")
+    try:
+        _welfare_today = wb_welfare.peek(ACCOUNTS_DIR).get("today")
+    except Exception:
+        _welfare_today = None
     return {
+        "reconcile_warnings": reconcile_warnings,
+        "welfare_today": _welfare_today,
         "ok": fail_count == 0,
         "partial": 0 < fail_count < len(results),
         "credit_added": total_credit,
@@ -7359,6 +7412,7 @@ def credit_grants(now=None):
                 "name": str(pkg.get("name") or pkg.get("package_code") or "Package"),
                 "product": str(pkg.get("sub_product_name") or pkg.get("product_name") or ""),
                 "grant_reason": str(pkg.get("grant_reason") or ""),
+                "resource_id": str(pkg.get("resource_id") or ""),
                 "size": _num("size"),
                 "remain": _num("remain"),
                 "used": _num("used"),
@@ -7375,8 +7429,13 @@ def credit_grants(now=None):
             })
     # 新的在前；同一秒按账号、包名稳定排序，免得每次刷新顺序都在跳。
     rows.sort(key=lambda r: (-(r["create_at"] or 0), r["nickname"], r["name"]))
+    try:
+        welfare = wb_welfare.update_ledger(ACCOUNTS_DIR, rows, now=now)
+    except Exception:
+        welfare = None
     return {
         "ok": True,
+        "welfare": welfare,
         "generated_at": now,
         "generated_iso": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(now)),
         "fetched_at": fetched or None,
@@ -23271,7 +23330,7 @@ class Handler(BaseHTTPRequestHandler):
                 # One pass refreshes all three: a limit edit is rare, and the
                 # guards publish from the same fold anyway.
                 apply_daily_guards(refresh=True)
-            if "expiring_window_days" in touched and POOL:
+            if ("expiring_window_days" in touched or "expiry_hard_drain" in touched) and POOL:
                 POOL.apply_expiring_window()
 
         if "pricing_enabled" in payload:
@@ -26221,7 +26280,7 @@ class Handler(BaseHTTPRequestHandler):
         balance_points = []
         try:
             for row in wb_plus._read_jsonl(os.path.join(ACCOUNTS_DIR, "plus_balance.jsonl"), 200):
-                balance_points.append((row.get("at"), row.get("total_remain")))
+                balance_points.append((row.get("at"), row.get("total_remain"), row.get("expiring_remain")))
         except Exception:
             pass
         return {"ok": True, "version": running_version(), "config": masked,
@@ -26249,6 +26308,16 @@ class Handler(BaseHTTPRequestHandler):
                     patch[key] = [x.strip() for x in patch[key].replace(",", "\n").splitlines() if x.strip()]
             cfg = wb_settings.set_plus_config(ACCOUNTS_DIR, patch)
             wb_plus.PACER.min_interval_s = cfg.get("outbound_pace_s") or 0
+            if "alert_daily_budget_credit" in patch:
+                # 每日预算与 daily_credit_limit 收口：填预算即拦截，
+                # 不再只是告警。0 = 关闭拦截（与限额口径一致）。
+                try:
+                    wb_settings.set_limit(
+                        ACCOUNTS_DIR, "daily_credit_limit", "global",
+                        int(float(patch.get("alert_daily_budget_credit") or 0)))
+                    apply_daily_credit_limit(refresh=True)
+                except Exception:
+                    pass
             return self._json_panel(200, {"ok": True, "config": self._plus_snapshot()["config"]})
         if path in ("/plus/alerts/test", "/plus/alerts/evaluate"):
             cfg = wb_settings.plus_config(ACCOUNTS_DIR)
@@ -26274,12 +26343,30 @@ class Handler(BaseHTTPRequestHandler):
                 if _pct is None and (_used + _remain) > 0:
                     _pct = 100.0 * _used / (_used + _remain)
                 _expiry_days = cfg.get("alert_expiry_days") or 3
-                _expiring = payload.get("expiring") or [
-                    {"uid": a["uid"], "days": round(a["expiring_days"], 1),
-                     "credit": a.get("expiring_remain")}
-                    for a in snap["accounts"]
-                    if a.get("expiring_days") is not None
-                    and a["expiring_days"] <= _expiry_days]
+                if payload.get("expiring"):
+                    _expiring = payload["expiring"]
+                else:
+                    # 窗口内全包按 账号|到期日 批次汇总（不再只报最近一个包）
+                    _pkg_rows = []
+                    if POOL:
+                        for _acc in POOL.accounts:
+                            for _pkg in ((_acc.credits or {}).get("packages") or []):
+                                if not isinstance(_pkg, dict):
+                                    continue
+                                if wb_accounts.classify_package_bucket(_pkg) != "expiring":
+                                    continue
+                                _days = wb_accounts.package_days_left(_pkg)
+                                if _days is None:
+                                    continue
+                                _pkg_rows.append({
+                                    "uid": _acc.uid, "days": _days,
+                                    "credit": _pkg.get("remain") or 0,
+                                    "expire_date": str(_pkg.get("expire_time") or "")[:10]})
+                    _expiring = wb_plus.expiry_batches(_pkg_rows, _expiry_days)
+                _trend = snap.get("balance_trend") or {}
+                _expiring_total = sum(b.get("credit") or 0 for b in _expiring)
+                _expiring_ratio = (100.0 * _expiring_total / _remain
+                                   if _remain > 0 else None)
                 _budget = cfg.get("alert_daily_budget_credit") or 0
                 alerts = wb_plus.evaluate_alerts({
                     "checkin_failures": payload.get("checkin_failures") or [],
@@ -26287,6 +26374,8 @@ class Handler(BaseHTTPRequestHandler):
                     "expiry_days": _expiry_days,
                     "pool_usage_pct": _pct,
                     "pool_usage_threshold": cfg.get("alert_pool_usage_threshold"),
+                    "days_to_empty": _trend.get("days_to_empty"),
+                    "expiring_ratio_pct": _expiring_ratio,
                     "daily_budget": [
                         {"uid": a["uid"], "used": a["daily_credits_today"],
                          "budget": _budget}
@@ -26297,15 +26386,21 @@ class Handler(BaseHTTPRequestHandler):
                         for a in snap["accounts"]
                         if a.get("credential_state") in ("invalid",)],
                     "degraded": degraded})
+                alerts, _suppressed = wb_plus.filter_expiry_alerts(
+                    ACCOUNTS_DIR, alerts)
                 result = wb_plus.send_alerts(
                     alerts, cfg.get("alert_webhook_url"),
                     cfg.get("alert_pushplus_token"),
                     telegram_bot_token=cfg.get("alert_telegram_bot_token"),
                     telegram_chat_id=cfg.get("alert_telegram_chat_id"),
                     telegram_proxy=cfg.get("alert_telegram_proxy"))
+                if result.get("sent"):
+                    wb_plus.mark_expiry_alerts_sent(ACCOUNTS_DIR, alerts)
                 try:
                     wb_plus._append_jsonl(os.path.join(ACCOUNTS_DIR, "plus_balance.jsonl"),
-                                          {"at": time.time(), "total_remain": snap["total_remain"]})
+                                          {"at": time.time(),
+                                           "total_remain": snap["total_remain"],
+                                           "expiring_remain": _expiring_total})
                 except Exception:
                     pass
             wb_plus.record_receipt(ACCOUNTS_DIR, "alert", ok=bool(result["sent"]),

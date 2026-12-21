@@ -7675,6 +7675,7 @@ html[data-ui="next"] main button.sec.mini{
       <div class="card accent">
         <div class="k">已获取福利总积分</div>
         <div class="v" id="cnTotalGranted" style="color:var(--accent)">-</div>
+        <div id="cnTotalGrantedToday" style="font-size:11px;color:var(--dim);margin-top:4px">累计台账，只增不减</div>
       </div>
     </div>
 
@@ -8347,6 +8348,11 @@ html[data-ui="next"] main button.sec.mini{
                   <input id="setExpiringWindowToggle" type="checkbox" onchange="toggleExpiringWindow(this)">
                   <span class="switch-track"></span>
                   <span style="font-size:12px">启用临期优先</span>
+                </label>
+                <label class="switch" style="margin-top:8px">
+                  <input id="setExpiryHardDrainToggle" type="checkbox" onchange="toggleExpiryHardDrain(this)">
+                  <span class="switch-track"></span>
+                  <span style="font-size:12px">今日到期硬排空（24 小时内到期的账号优先排空，默认关）</span>
                 </label>
                 <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
                   <span style="font-size:12px;color:var(--dim)">积分数据刷新间隔（小时）</span>
@@ -9268,7 +9274,7 @@ html[data-ui="next"] main button.sec.mini{
         <label>Telegram 代理（仅 TG 通知用，留空直连）<input id="plusTgProxy" style="width:100%" placeholder="http://192.168.1.250:20171 或 socks5://host:port"></label>
         <label>额度使用率阈值 %<input id="plusPoolPct" type="number" style="width:100%"></label>
         <label>积分到期提醒（提前天数）<input id="plusExpiryDays" type="number" style="width:100%"></label>
-        <label>单账号每日预算 积分（0=关，≥80% 预警）<input id="plusDailyBudget" type="number" style="width:100%"></label>
+        <label>单账号每日预算 积分（0=关；填了即拦截：达预算停付费模型，≥80% 预警）<input id="plusDailyBudget" type="number" style="width:100%"></label>
         <label>IP 黑名单（每行一个，支持 CIDR）<textarea id="plusIpBlacklist" rows="3" style="width:100%"></textarea></label>
         <label>模型黑名单（每行一个，支持 * 通配）<textarea id="plusModelBlacklist" rows="3" style="width:100%"></textarea></label>
         <label>出站节拍 秒/账号<input id="plusPace" type="number" step="0.1" style="width:100%"></label>
@@ -10684,18 +10690,30 @@ async function loadGrowthTasks(){
     if(cnTotalEl){
       try{
         const g = await getJSON('/accounts/credits/grants');
-        let gRows = (g.rows || []).filter(x => x.realm === 'cn');
-        if(CURRENT_GROWTH_UID && CURRENT_GROWTH_UID !== 'all'){
-          gRows = gRows.filter(x => x.uid === CURRENT_GROWTH_UID);
+        const todayEl = document.getElementById("cnTotalGrantedToday");
+        if(g.welfare){
+          // 累计台账口径：新福利包只记一次，包消失不扣减
+          let w = g.welfare;
+          if(CURRENT_GROWTH_UID && CURRENT_GROWTH_UID !== 'all'){
+            w = (g.welfare.by_uid || {})[CURRENT_GROWTH_UID] || {total:0, today:0};
+          }
+          cnTotalEl.textContent = '+' + fmt(w.total || 0) + ' 积分';
+          if(todayEl) todayEl.textContent = '今日 +' + fmt(w.today || 0) + ' · 累计台账，只增不减';
+        } else {
+          // 后端未返回台账时回退旧现算口径
+          let gRows = (g.rows || []).filter(x => x.realm === 'cn');
+          if(CURRENT_GROWTH_UID && CURRENT_GROWTH_UID !== 'all'){
+            gRows = gRows.filter(x => x.uid === CURRENT_GROWTH_UID);
+          }
+          const perksRows = gRows.filter(x => {
+            const r = String(x.grant_reason || '');
+            const n = String(x.name || '');
+            return r.includes('签到') || r.includes('成长') || r.includes('活动') || r.includes('裂变') || n.includes('裂变');
+          });
+          const totalAmt = perksRows.reduce((acc, x) => acc + (Number(x.size || x.amount) || 0), 0);
+          cnTotalEl.textContent = '+' + fmt(totalAmt) + ' 积分';
+          if(todayEl) todayEl.textContent = '累计台账，只增不减';
         }
-        // 排除掉不带任务/活动属性的纯体验包，统计签到、成长、活动等福利
-        const perksRows = gRows.filter(x => {
-          const r = String(x.grant_reason || '');
-          const n = String(x.name || '');
-          return r.includes('签到') || r.includes('成长') || r.includes('活动') || r.includes('裂变') || n.includes('裂变');
-        });
-        const totalAmt = perksRows.reduce((acc, x) => acc + (Number(x.size || x.amount) || 0), 0);
-        cnTotalEl.textContent = '+' + fmt(totalAmt) + ' 积分';
       }catch(e){
         cnTotalEl.textContent = '-';
       }
@@ -13035,6 +13053,13 @@ function acctPagerHtml(total){
 // 恒等式：总积分 = 永久 + 临期 + 企业额度 + 对账差额。
 // 范围 = 当前版本视图全部账号（含停用，卡片注明），不受列表筛选影响；
 // 停用账号日常不自动刷（升级首次打开全量刷一次，含停用）。
+function fmtAgo(epochSec){
+  const diff = Math.max(0, Date.now() / 1000 - epochSec);
+  if(diff < 120) return '刚刚';
+  if(diff < 3600) return Math.round(diff / 60) + ' 分钟前';
+  if(diff < 86400) return (Math.round(diff / 360) / 10) + ' 小时前';
+  return Math.round(diff / 86400) + ' 天前';
+}
 function pkgDaysLeft(pkg){
   const exp = pkg && pkg.expire_time ? String(pkg.expire_time) : '';
   if(exp){
@@ -13063,6 +13088,7 @@ function acctOverviewStats(list){
   const st = {total: 0, expiring: 0, nearestDays: null, permanent: 0,
               enterprise: 0, unreconciled: 0, estimated: 0, reconcileDiff: 0,
               expired: 0, known: 0, missing: 0, staleSchema: 0,
+              perm8_30: 0, freshestAt: 0, stale12h: 0,
               usable: 0, count: list.length, checkinDone: 0, checkinTotal: 0};
   list.forEach(a => {
     if(accountIsHealthy(a)) st.usable += 1;
@@ -13074,6 +13100,9 @@ function acctOverviewStats(list){
     const cred = a.credits;
     if(!cred || typeof cred !== 'object'){ st.missing += 1; return; }
     st.known += 1;
+    const updAt = Number(cred.updated_at) || 0;
+    if(updAt > st.freshestAt) st.freshestAt = updAt;
+    if(!updAt || Date.now() / 1000 - updAt > 12 * 3600) st.stale12h += 1;
     if(!(Number(cred.schema) >= 2)) st.staleSchema += 1;
     if(cred.reconcile_diff !== null && cred.reconcile_diff !== undefined)
       st.reconcileDiff += Number(cred.reconcile_diff) || 0;
@@ -13094,6 +13123,10 @@ function acctOverviewStats(list){
       if(bucket === 'excluded') return;
       bucketed += r;
       st[bucket] += r;
+      if(bucket === 'permanent'){
+        const d = pkgDaysLeft(pkg);
+        if(d !== null && isFinite(d) && d > 7 && d <= 30) st.perm8_30 += r;
+      }
       if(bucket === 'expiring'){
         if(pkg.expire_source === 'cycle') st.estimated += r;
         const days = pkgDaysLeft(pkg);
@@ -13124,13 +13157,18 @@ function renderAcctOverview(){
   if(st.enterprise > 0.005)
     notes.push('含企业额度 ' + fmt(round2(st.enterprise)));
   if(st.staleSchema) notes.push(st.staleSchema + ' 个账号旧口径缓存，自动刷新中');
-  const totalSub = viewName + '全部账号合计（含停用）'
+  const freshSub = st.freshestAt
+    ? ('更新于 ' + fmtAgo(st.freshestAt)
+       + (st.stale12h ? ' · ' + st.stale12h + ' 个账号超 12 小时未刷' : ''))
+    : '尚未刷新积分';
+  const totalSub = viewName + '全部账号合计（含停用） · ' + freshSub
     + (notes.length ? ' · ' + notes.join(' · ') : '');
   const expSub = st.expiring > 0
     ? ('最近 ' + (st.nearestDays < 1 ? '不足 1' : Math.ceil(st.nearestDays)) + ' 天到期'
        + (st.estimated > 0.005 ? ' · 含推算 ' + fmt(round2(st.estimated)) : ''))
     : '无 7 天内到期积分';
   const permSub = '7 天后到期或不过期'
+    + (st.perm8_30 > 0.005 ? ' · 其中 8–30 天内到期 ' + fmt(round2(st.perm8_30)) : '')
     + (st.enterprise > 0.005 ? ' · 企业额度单列' : '');
   const stateSub = st.checkinTotal
     ? ('今日签到完成 ' + st.checkinDone + '/' + st.checkinTotal)
@@ -17286,6 +17324,11 @@ function applyLimits(data){
     expiringToggle.checked =
       Number((limits.expiring_window_days || {}).global || 0) > 0;
   }
+  const drainToggle = document.getElementById('setExpiryHardDrainToggle');
+  if(drainToggle){
+    drainToggle.checked =
+      Number((limits.expiry_hard_drain || {}).global || 0) > 0;
+  }
   const toggle = document.getElementById('setLimitsPerRealm');
   if(toggle) toggle.checked = anyOverride;
   toggleLimitRealms(anyOverride);
@@ -17347,6 +17390,21 @@ async function toggleExpiringWindow(el){
   try {
     await postJSON('/settings/save', {limits:{expiring_window_days:{global:value}}});
     toast(enabled ? '已开启临期积分优先' : '已关闭临期积分优先', 'ok');
+    loadSettings();
+  } catch(e) {
+    toast('保存失败: ' + e.message, 'bad');
+    el.checked = !enabled;
+  } finally {
+    el.disabled = false;
+  }
+}
+
+async function toggleExpiryHardDrain(el){
+  const enabled = !!(el && el.checked);
+  el.disabled = true;
+  try {
+    await postJSON('/settings/save', {limits:{expiry_hard_drain:{global: enabled ? 1 : 0}}});
+    toast(enabled ? '已开启今日到期硬排空' : '已关闭今日到期硬排空', 'ok');
     loadSettings();
   } catch(e) {
     toast('保存失败: ' + e.message, 'bad');

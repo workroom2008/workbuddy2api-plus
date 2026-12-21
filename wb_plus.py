@@ -260,20 +260,128 @@ class OutboundPacer:
 PACER = OutboundPacer(float(os.environ.get("WB_OUTBOUND_PACE_S", "0") or 0))
 
 
-def balance_trend(points):
-    """余额趋势：points=[(epoch, balance)] -> 斜率/日、预计耗尽天数、方向。"""
-    pts = sorted((float(t), float(b)) for t, b in (points or []) if b is not None)
-    if len(pts) < 2:
-        return {"points": len(pts), "slope_per_day": None,
-                "days_to_empty": None, "direction": "unknown"}
-    (t0, b0), (t1, b1) = pts[0], pts[-1]
-    days = max((t1 - t0) / 86400.0, 1e-9)
-    slope = (b1 - b0) / days
-    days_to_empty = (b1 / -slope) if slope < 0 and b1 > 0 else None
-    return {"points": len(pts), "slope_per_day": round(slope, 2),
+def balance_trend(points, now=None):
+    """余额趋势：近 7 天点线性回归斜率/日、预计耗尽天数、方向。
+
+    points=[(epoch, balance)] 或 [(epoch, balance, expiring)]。
+    只用近 7 天的点回归（旧点不拖斜率）；点不足 2 个或跨度太短
+    时方向 unknown。latest_expiring 带出最近一点的临期量。
+    """
+    now = time.time() if now is None else now
+    pts = []
+    for row in points or []:
+        try:
+            t, b = float(row[0]), float(row[1])
+        except (TypeError, ValueError, IndexError):
+            continue
+        exp = None
+        if len(row) > 2 and row[2] is not None:
+            try:
+                exp = float(row[2])
+            except (TypeError, ValueError):
+                exp = None
+        pts.append((t, b, exp))
+    pts.sort()
+    recent = [p for p in pts if p[0] >= now - 7 * 86400] or pts[-2:]
+    if len(recent) < 2:
+        return {"points": len(recent), "slope_per_day": None,
+                "days_to_empty": None, "direction": "unknown",
+                "latest": recent[-1][1] if recent else None,
+                "latest_expiring": recent[-1][2] if recent else None}
+    n = len(recent)
+    xs = [(t - recent[0][0]) / 86400.0 for t, _b, _e in recent]
+    ys = [b for _t, b, _e in recent]
+    mx, my = sum(xs) / n, sum(ys) / n
+    denom = sum((x - mx) ** 2 for x in xs)
+    slope = (sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / denom
+             if denom > 1e-12 else 0.0)
+    latest = ys[-1]
+    days_to_empty = (latest / -slope) if slope < 0 and latest > 0 else None
+    return {"points": n, "slope_per_day": round(slope, 2),
             "days_to_empty": round(days_to_empty, 1) if days_to_empty else None,
             "direction": "down" if slope < -0.01 else ("up" if slope > 0.01 else "flat"),
-            "latest": b1}
+            "latest": latest, "latest_expiring": recent[-1][2]}
+
+
+def expiry_batches(rows, window_days):
+    """到期提醒批次：窗口内全包按 账号|到期日 汇总一条。
+
+    rows: [{uid, days, credit, expire_date}]（每包一行）。
+    返回 [{uid, days(最近), credit(合计), expire_date, batch_key}]。
+    """
+    batches = {}
+    for row in rows or []:
+        days = row.get("days")
+        if days is None or float(days) > float(window_days) or float(days) < 0:
+            continue
+        date = str(row.get("expire_date") or "")
+        key = "%s|%s" % (row.get("uid") or "", date)
+        batch = batches.setdefault(key, {
+            "uid": str(row.get("uid") or ""), "expire_date": date,
+            "batch_key": key, "credit": 0.0, "days": float(days)})
+        batch["credit"] += float(row.get("credit") or 0)
+        batch["days"] = min(batch["days"], float(days))
+    out = list(batches.values())
+    for batch in out:
+        batch["credit"] = round(batch["credit"], 2)
+        batch["days"] = round(batch["days"], 1)
+    out.sort(key=lambda b: (b["days"], b["uid"]))
+    return out
+
+
+def _expiry_alert_state_path(accounts_dir):
+    return os.path.join(accounts_dir, "plus_expiry_alerts.json")
+
+
+def filter_expiry_alerts(accounts_dir, alerts, max_per_batch=3):
+    """到期提醒去重落盘：同一批次最多提醒 max_per_batch 次。
+
+    返回 (可发告警, 被抑制数)。只过滤不计数；发送后调
+    mark_expiry_alerts_sent 落盘计数，重启不重置。
+    """
+    try:
+        with open(_expiry_alert_state_path(accounts_dir), encoding="utf-8") as fh:
+            state = json.load(fh)
+        if not isinstance(state, dict):
+            state = {}
+    except Exception:
+        state = {}
+    kept, suppressed = [], 0
+    for alert in alerts or []:
+        key = alert.get("batch_key")
+        if alert.get("rule") == "credit_expiring" and key:
+            if int(state.get(key) or 0) >= max_per_batch:
+                suppressed += 1
+                continue
+        kept.append(alert)
+    return kept, suppressed
+
+
+def mark_expiry_alerts_sent(accounts_dir, alerts):
+    try:
+        with open(_expiry_alert_state_path(accounts_dir), encoding="utf-8") as fh:
+            state = json.load(fh)
+        if not isinstance(state, dict):
+            state = {}
+    except Exception:
+        state = {}
+    for alert in alerts or []:
+        key = alert.get("batch_key")
+        if alert.get("rule") == "credit_expiring" and key:
+            state[key] = int(state.get(key) or 0) + 1
+    # 清理过期批次键（到期日已过 7 天以上）
+    cutoff = time.strftime("%Y-%m-%d", time.localtime(time.time() - 7 * 86400))
+    state = {k: v for k, v in state.items()
+             if (k.rsplit("|", 1)[-1] or "9999") >= cutoff}
+    try:
+        os.makedirs(accounts_dir, exist_ok=True)
+        tmp = _expiry_alert_state_path(accounts_dir) + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(state, fh, ensure_ascii=False)
+        os.replace(tmp, _expiry_alert_state_path(accounts_dir))
+    except OSError:
+        pass
+    return state
 
 
 # ------------------------------------------------- 第2批 回执/流水/补领/重跑
@@ -399,11 +507,30 @@ def evaluate_alerts(snapshot, now=None):
         days = row.get("days")
         if days is not None and days <= expiry_days:
             alerts.append({"rule": "credit_expiring", "uid": str(row.get("uid") or ""),
+                           "batch_key": row.get("batch_key") or "",
                            "title": "积分到期提醒",
-                           "body": "账号 %s 有 %s 积分将在 %s 天内到期"
-                                   % (str(row.get("uid") or "")[:8], row.get("credit"), days)})
+                           "body": "账号 %s 有 %s 积分将在 %s 天内到期%s"
+                                   % (str(row.get("uid") or "")[:8], row.get("credit"), days,
+                                      ("（到期日 %s）" % row["expire_date"])
+                                      if row.get("expire_date") else "")})
+    # 池告警口径：预计耗尽天数 / 临期占比优先，旧使用率口径兜底
+    days_to_empty = snapshot.get("days_to_empty")
+    if days_to_empty is not None and float(days_to_empty) <= float(
+            snapshot.get("pool_days_threshold") or 7):
+        alerts.append({"rule": "pool_days_low", "uid": "",
+                       "title": "额度池预计耗尽告警",
+                       "body": "按近 7 天趋势，额度池预计 %.1f 天后耗尽"
+                               % float(days_to_empty)})
+    expiring_ratio = snapshot.get("expiring_ratio_pct")
+    if expiring_ratio is not None and float(expiring_ratio) >= float(
+            snapshot.get("expiring_ratio_threshold") or 30):
+        alerts.append({"rule": "pool_expiring_ratio_high", "uid": "",
+                       "title": "临期积分占比告警",
+                       "body": "临期积分占额度池 %.1f%%，注意优先消耗"
+                               % float(expiring_ratio)})
     pct = snapshot.get("pool_usage_pct")
-    if pct is not None and pct >= float(snapshot.get("pool_usage_threshold") or 85):
+    if days_to_empty is None and expiring_ratio is None \
+            and pct is not None and pct >= float(snapshot.get("pool_usage_threshold") or 85):
         alerts.append({"rule": "pool_pct_high", "uid": "",
                        "title": "额度池使用率告警",
                        "body": "额度池使用率已达 %.1f%%" % pct})

@@ -266,9 +266,10 @@ class PickPrefersExpiringTests(unittest.TestCase):
         self.assertEqual(picked, {"off-soon", "off-later"})
 
     def test_unavailable_window_account_falls_back_to_the_pool(self):
-        # 临期账号这一刻被保留积分挡住时，请求要落到普通账号上，而不是空转。
+        # 临期账号这一刻不可用时，请求要落到普通账号上，而不是空转。
+        # （v2.4.2 起保留线对临期包豁免，不再用 reserve 模拟不可用。）
         parked = make_account("parked", credits=credits(2))
-        parked.reserve_credits = 1000
+        parked.enabled = False
         later = make_account("spare", credits=credits(40))
         pool = self._pool([parked, later])
         self.assertEqual({pool.pick(realm="cn").uid for _ in range(4)}, {"spare"})
@@ -433,11 +434,18 @@ class CreditsRefresherTests(unittest.TestCase):
         self.assertIsNone(refresher.stalest_account(refresher.ttl_seconds()))
 
     def test_disabled_accounts_are_skipped(self):
+        # v2.4.2：停用账号低频纳入——48 小时内不刷，超 48 小时才轮到，
+        # 且不抢启用账号的轮次。
         account = self._account("off-account", None)
         account.enabled = False
+        account.credits = {"remain": 10, "schema": 2,
+                           "updated_at": time.time() - 24 * 3600}
         _, pool = self._pool_with([account])
         refresher = wb_accounts.CreditsRefresher(pool)
         self.assertIsNone(refresher.stalest_account(refresher.ttl_seconds()))
+        account.credits["updated_at"] = time.time() - 72 * 3600
+        chosen = refresher.stalest_account(refresher.ttl_seconds())
+        self.assertEqual(chosen.uid, "off-account")
 
 
 class RefreshCadenceTests(unittest.TestCase):

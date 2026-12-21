@@ -732,7 +732,7 @@ def credit_buckets(packages, total_remain=None, now=None):
     now = time.time() if now is None else now
     out = {"permanent": 0.0, "expiring": 0.0, "enterprise": 0.0,
            "expired": 0.0, "excluded": 0.0, "estimated_expiring": 0.0,
-           "nearest_days": None}
+           "permanent_8_30": 0.0, "nearest_days": None}
     bucketed = 0.0
     for pkg in packages or []:
         if not isinstance(pkg, dict):
@@ -747,6 +747,10 @@ def credit_buckets(packages, total_remain=None, now=None):
         out[bucket] += remain
         if bucket in ("permanent", "expiring", "enterprise"):
             bucketed += remain
+        if bucket == "permanent":
+            days = package_days_left(pkg, now=now)
+            if days is not None and EXPIRING_WINDOW_DAYS < days <= 30:
+                out["permanent_8_30"] += remain
         if bucket == "expiring":
             if pkg.get("expire_source") == "cycle":
                 out["estimated_expiring"] += remain
@@ -764,7 +768,7 @@ def credit_buckets(packages, total_remain=None, now=None):
     out["unreconciled"] = round(total - bucketed, 2)
     out["total"] = round(total, 2)
     for key in ("permanent", "expiring", "enterprise", "expired",
-                "excluded", "estimated_expiring"):
+                "excluded", "estimated_expiring", "permanent_8_30"):
         out[key] = round(out[key], 2)
     return out
 
@@ -1255,6 +1259,7 @@ class Account(object):
         # be written off get spent first. Resolved from the global setting by
         # AccountPool.apply_expiring_window(); 0 disables the preference.
         self.expiring_window_days = 0
+        self.expiry_hard_drain = 0
         # Daily token guard: an account that already burned this many tokens
         # today stops being handed out, so a client that would burn the rest
         # of the day's quota rotates to another account instead of hitting
@@ -1577,6 +1582,12 @@ class Account(object):
         reserve = int(self.reserve_credits or 0)
         if reserve <= 0:
             return False
+        # 临期包豁免保留线：临期积分不用就作废，保留线不该拦着它被烧掉
+        try:
+            if self.in_expiring_window() and (self.soonest_expiring_remain() or 0) > 0:
+                return False
+        except Exception:
+            pass
         if model and self.model_is_free(model):
             return False
         credits = self.credits
@@ -1632,6 +1643,40 @@ class Account(object):
             used += amount
             credits["remain"] = round(remain, 2)
             credits["used"] = round(used, 2)
+            # 同步扣 packages（按到期顺序，先到期先扣，与上游抵扣一致），
+            # 再重算 buckets。只扣总数不扣包明细会让四卡对账差额变负数、
+            # 临期权重按已花掉的包算（失真）。
+            packages = credits.get("packages")
+            if isinstance(packages, list) and packages:
+                left = amount
+                order = []
+                for pkg in packages:
+                    if not isinstance(pkg, dict):
+                        continue
+                    if classify_package_bucket(pkg) not in \
+                            ("expiring", "permanent", "enterprise"):
+                        continue
+                    days = package_days_left(pkg)
+                    order.append((float("inf") if days is None else days, pkg))
+                order.sort(key=lambda item: item[0])
+                for _days, pkg in order:
+                    if left <= 0:
+                        break
+                    try:
+                        pkg_remain = float(pkg.get("remain") or 0)
+                    except (TypeError, ValueError):
+                        continue
+                    if pkg_remain <= 0:
+                        continue
+                    take = min(pkg_remain, left)
+                    pkg["remain"] = round(pkg_remain - take, 2)
+                    try:
+                        pkg["used"] = round(float(pkg.get("used") or 0) + take, 2)
+                    except (TypeError, ValueError):
+                        pkg["used"] = round(take, 2)
+                    left -= take
+                credits["buckets"] = credit_buckets(
+                    packages, total_remain=credits["remain"])
             if size > 0:
                 credits["remain_percent"] = "%.1f%%" % (remain / size * 100.0)
                 credits["used_percent"] = "%.1f%%" % (min(used, size) / size * 100.0)
@@ -1726,6 +1771,50 @@ class Account(object):
             return False
         soonest = self.soonest_expiring_days()
         return soonest is not None and soonest <= window
+
+    def expiry_risk_score(self, window_days=None, now=None):
+        """全包临期风险分：Σ remain × sqrt(窗口秒 / 剩余秒)。
+
+        窗口内包按剩余时间加权（越临近到期权重越大、包越大分越高）；
+        窗口外渐隐带（窗口~2倍窗口）线性衰减到 0，避免包一进窗口
+        权重突变。无临期包返回 0。
+        """
+        try:
+            window = float(window_days if window_days is not None
+                           else (self.expiring_window_days or 0))
+        except (TypeError, ValueError):
+            window = 0.0
+        if window <= 0:
+            return 0.0
+        credits = self.credits
+        if not isinstance(credits, dict):
+            return 0.0
+        window_sec = window * 86400.0
+        score = 0.0
+        for package in (credits.get("packages") or []):
+            if not isinstance(package, dict) or package.get("no_expiry"):
+                continue
+            if classify_package_bucket(package, now=now) not in \
+                    ("permanent", "expiring"):
+                continue
+            days = package_days_left(package, now=now)
+            remain = package.get("remain")
+            if not isinstance(days, (int, float)) or days < 0:
+                continue
+            if not isinstance(remain, (int, float)) or remain <= 0:
+                continue
+            remain_sec = max(float(days) * 86400.0, 3600.0)
+            base = float(remain) * math.sqrt(window_sec / remain_sec)
+            if days <= window:
+                score += base
+            elif days <= window * 2:
+                score += base * 0.5 * (1.0 - (float(days) - window) / window)
+        return score
+
+    def expires_today(self, now=None):
+        """是否有包在 24 小时内到期（硬排空层判据）。"""
+        days = self.soonest_expiring_days()
+        return days is not None and days < 1.0
 
     def daily_limit_blocked(self):
         """True when today's counted usage has reached the configured limit.
@@ -4448,8 +4537,10 @@ class CreditsRefresher(threading.Thread):
             accounts = list(self.pool.accounts)
         chosen = None
         chosen_age = None
+        disabled_chosen = None
+        disabled_age = None
         for account in accounts:
-            if not account.enabled or not account.access_token:
+            if not account.access_token:
                 continue
             if self._parked.get(account.uid, 0) > now:
                 continue
@@ -4465,11 +4556,18 @@ class CreditsRefresher(threading.Thread):
                 age = now - updated
             else:
                 age = float("inf")
+            if not account.enabled:
+                # 停用账号低频纳入：至少 48 小时（且不抢启用账号的轮次）
+                if age < max(ttl_seconds * 4, 48 * 3600.0):
+                    continue
+                if disabled_age is None or age > disabled_age:
+                    disabled_chosen, disabled_age = account, age
+                continue
             if age < ttl_seconds:
                 continue
             if chosen_age is None or age > chosen_age:
                 chosen, chosen_age = account, age
-        return chosen
+        return chosen if chosen is not None else disabled_chosen
 
     def refresh_once(self, now=None):
         """Refresh one stale account; returns its uid, or None when none was due."""
@@ -5056,9 +5154,14 @@ class AccountPool(object):
 
         if values is None:
             values = wb_settings.limit_values(self.dir, "expiring_window_days")
+        try:
+            drain = wb_settings.limit_values(self.dir, "expiry_hard_drain")
+        except Exception:
+            drain = {}
         with self._lock:
             for account in self.accounts:
                 account.expiring_window_days = _realm_limit(values, account.realm)
+                account.expiry_hard_drain = _realm_limit(drain, account.realm)
         return values
 
     def apply_remaining_weights(self, weights):
@@ -5433,12 +5536,18 @@ class AccountPool(object):
         share. Accounts that lapse on the same day carry the same weight, so
         they keep taking turns.
         """
-        urgent = [a for a in snapshot if a.in_expiring_window()]
+        # 全包风险分 >0 即入层（含窗口外渐隐带）；今日到期硬排空开关
+        # 打开时，24 小时内到期的账号独占这一层先排空（默认关）。
+        urgent = [a for a in snapshot if a.expiry_risk_score() > 0 or a.in_expiring_window()]
         if not urgent:
             return None
         ready = [a for a in urgent if a.uid not in exclude and a.ready(model=model)]
         if not ready:
             return None
+        if any(getattr(a, "expiry_hard_drain", 0) for a in ready):
+            today = [a for a in ready if a.expires_today()]
+            if today:
+                ready = today
         return self._weighted_pick(ready)
 
     def _expiry_weight(self, account):
@@ -5466,25 +5575,19 @@ class AccountPool(object):
         soonest-expiring day yields weight 1, and equal weights degenerate to
         a plain rotation in `_smooth_weighted_pick`.
         """
+        score = account.expiry_risk_score()
+        if score <= 0:
+            return 1
+        # 风险分开方压缩 × 紧迫度因子 + 封顶：拉开份额，极端悬殊不独占
+        days = account.soonest_expiring_days()
         try:
             window = float(account.expiring_window_days or 0)
         except (TypeError, ValueError):
             window = 0.0
-        days = account.soonest_expiring_days()
-        if days is None:
-            return 1
-        # urgency: 1 at the far edge of the window, growing to ~1+1/scale at 0
-        if window <= 0:
-            return 1
-        remaining_fraction = max(0.0, min(1.0, 1.0 - (float(days) / window)))
-        urgency = 1.0 + remaining_fraction
-        # amount: log-scaled so 30 credits is not a 30x share of the traffic
-        amount = account.soonest_expiring_remain()
-        if amount is None or amount <= 0:
-            amount_weight = 1.0
-        else:
-            amount_weight = 1.0 + math.log10(1.0 + float(amount))
-        return max(1, int(round(urgency * amount_weight * EXPIRY_WEIGHT_SCALE)))
+        urgency = 1.0
+        if days is not None and window > 0:
+            urgency = 1.0 + max(0.0, min(1.0, 1.0 - float(days) / window))
+        return max(1, min(90, int(round(4.0 * math.sqrt(score) * urgency))))
 
     def _pick_remaining_first(self, snapshot, exclude, model):
         """剩余估算接近耗尽的 (账号, 模型) 优先接单，或 None（没有可交的）。
