@@ -17578,6 +17578,65 @@ def pool_unavailable_detail(realm, model=None, allowed_accounts=None):
     return "；各账号：%s" % "，".join(reasons)
 
 
+def pool_alerts(pool=None, now=None):
+    """Conditions the operator needs to see on every page, most severe first.
+
+    Each alert is {"level": "error"|"warn", "code": str, "message": str,
+    "tab": str}. `error` means requests are failing now: a realm is under the
+    account-restriction hold, or every account is unusable. `warn` means the
+    pool is serving but degraded. An empty list is the healthy state.
+    """
+    pool = POOL if pool is None else pool
+    out = []
+    now = time.time() if now is None else now
+    # Restriction hold: a realm stopped dispatching on purpose (one account
+    # was restricted upstream and the others on the same device must not be
+    # sent next). The most urgent state, so it goes first.
+    try:
+        holds = all_restriction_holds(now)
+    except Exception:
+        holds = {}
+    for realm in ("intl", "cn"):
+        left = int(holds.get(realm, 0))
+        if left > 0:
+            out.append({
+                "level": "error", "code": "restriction_hold", "tab": "accounts",
+                "message": "%s 区域因上游风控暂停派发，%d 分钟后恢复"
+                           % ("国际版" if realm == "intl" else "国内版",
+                              max(1, left // 60))})
+    if pool is None:
+        return out
+    try:
+        ready = pool_readiness(pool)
+    except Exception:
+        return out
+    for realm, total in sorted((ready.get("accounts_by_realm") or {}).items()):
+        usable = (ready.get("accounts_ready_by_realm") or {}).get(realm, 0)
+        name = "国际版" if realm == "intl" else ("国内版" if realm == "cn" else realm)
+        if total and not usable:
+            out.append({
+                "level": "error", "code": "realm_empty", "tab": "accounts",
+                "message": "%s %d 个账号全部不可用（熔断/冷却/余额耗尽）" % (name, total)})
+        elif total and usable * 4 <= total:
+            out.append({
+                "level": "warn", "code": "realm_degraded", "tab": "accounts",
+                "message": "%s 仅 %d/%d 个账号可用" % (name, usable, total)})
+    # Models that no account can serve right now, per realm. Skipped when a
+    # realm is already reported empty: every model is then unavailable and
+    # repeating it would only bury the one line that says why.
+    dead = []
+    if not any(a["code"] == "realm_empty" for a in out):
+        for model, by_realm in sorted((ready.get("models_ready") or {}).items()):
+            if by_realm and not any(by_realm.values()):
+                dead.append(model)
+    if dead:
+        out.append({
+            "level": "warn", "code": "models_unavailable", "tab": "accounts",
+            "message": "%d 个模型当前无账号可用：%s"
+                       % (len(dead), "、".join(dead[:5]) + ("等" if len(dead) > 5 else ""))})
+    return out
+
+
 def pool_readiness(pool=None, realm=None):
     """账号池的可用口径：总数、按区域、按模型。
 
@@ -24679,7 +24738,7 @@ class Handler(BaseHTTPRequestHandler):
             if new != wb_settings.DEFAULT_PANEL_PASSWORD:
                 # Rotating the password invalidates every other browser session.
                 PANEL.revoke_all()
-            token = PANEL.create()
+            token = PANEL.create(self._panel_bind())
             return self._json(200, {
                 "ok": True, "token": token,
                 "using_default_password":
@@ -26334,7 +26393,14 @@ class Handler(BaseHTTPRequestHandler):
                 "accounts": accounts, "total_remain": total_remain,
                 "model_routes": wb_plus.parse_model_routes(cfg.get("model_routes")),
                 "responses_state": wb_plus.RESPONSES_STATE.snapshot(),
-                "balance_trend": wb_plus.balance_trend(balance_points)}
+                "balance_trend": wb_plus.balance_trend(balance_points),
+                "alerts": pool_alerts()}
+
+    def _get_alerts(self):
+        """Pool state the operator must see without opening a page (panel only)."""
+        if not self._panel_ok():
+            return self._error(401, "panel password required", "invalid_request_error")
+        return self._json(200, {"ok": True, "alerts": pool_alerts()})
 
     def _route_plus(self, path, payload):
         if path == "/plus/config":

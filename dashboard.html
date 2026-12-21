@@ -6990,6 +6990,19 @@ textarea:focus-visible,[tabindex]:focus-visible,
 .cs-trigger:focus-visible,.switch input:focus-visible+.switch-track,
 th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
   outline:none}
+/* 账号池告警横幅：hidden 由属性控制（不用行内 display，否则 hidden 失效）；
+   显示时用 flex；颜色按最严重的一条分两级。 */
+#poolAlertBanner{flex-wrap:wrap}
+#poolAlertBanner[hidden]{display:none}
+#poolAlertBanner:not([hidden]){display:flex;align-items:center;gap:12px;
+  padding:8px 16px;font-size:13px;line-height:1.5;
+  border-bottom:1px solid transparent}
+#poolAlertBanner[data-level="error"]{background:var(--bad-soft);color:var(--bad);
+  border-bottom-color:color-mix(in srgb,var(--bad) 30%,transparent)}
+#poolAlertBanner[data-level="warn"]{background:var(--warn-soft);color:var(--warn);
+  border-bottom-color:color-mix(in srgb,var(--warn) 30%,transparent)}
+#poolAlertBanner .sec.mini{flex:0 0 auto}
+#poolAlertMore{color:var(--dim);font-size:12px}
 </style>
 </head>
 <body>
@@ -7128,6 +7141,21 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
      style="color:var(--accent2)">更新说明</a>
   <button type="button" class="sec mini" onclick="gotoUpdateSettings()">去更新</button>
   <button type="button" class="sec mini" onclick="dismissUpdateBanner()">稍后</button>
+</div>
+<!-- 账号池告警横幅：/plus/alerts 报出的严重状态（某区域因风控暂停派发、全部账号
+     不可用、仅少数可用、有模型无人能服务）。登录后 30 秒轮询一次；它是常驻条而不是
+     悬浮提示，因为这里列的都是「不处理就一直失败」的状态。最严重的一条决定颜色，
+     其余折叠成一句计数；点「查看」跳到账号页。 -->
+<div id="poolAlertBanner" hidden role="alert" aria-live="polite" data-level="warn"
+     style="align-items:center;gap:12px;flex-wrap:wrap;
+            padding:8px 16px;font-size:13px;line-height:1.5;
+            border-bottom:1px solid transparent">
+  <span id="poolAlertIcon" aria-hidden="true" style="font-size:15px;line-height:1">⚠</span>
+  <span id="poolAlertText" style="flex:1 1 240px;min-width:0"></span>
+  <span id="poolAlertMore" style="color:var(--dim);font-size:12px"></span>
+  <button type="button" class="sec mini" onclick="gotoPoolAlerts()">查看</button>
+  <button type="button" class="sec mini" onclick="dismissPoolAlertBanner()"
+          aria-label="收起告警">收起</button>
 </div>
 <div id="nextShell">
   <aside id="nextSidebar" aria-label="主导航">
@@ -15262,6 +15290,7 @@ function clearPanelData(){
   });
   const bar = document.getElementById('boardCacheBar');
   if(bar) bar.style.width = '0';
+  hidePoolAlertBanner();
   const banner = document.getElementById('updateBanner');
   if(banner){ banner.hidden = true; banner.style.display = 'none'; }
 }
@@ -15458,7 +15487,10 @@ async function startDashboard(){
     setInterval(() => { if(!document.hidden) loadSchedulerStatus(); }, 30000),
     // 账号轮询只在显示账号数据的页签上跑（见 accountsTabActive）。
     setInterval(() => { if(!document.hidden && accountsTabActive()) loadAccounts(true); }, 15000),
+    // 账号池告警横幅：30 秒看一次「全池暂停 / 全部不可用」这类状态。
+    setInterval(() => { if(!document.hidden) loadPoolAlerts(); }, 30000),
   ];
+  try { loadPoolAlerts(); } catch(e) { console.error('loadPoolAlerts failed:', e); }
   // 版本徽标 + 新版横幅：登录后立刻拉一次更新状态，不必等进设置页。
   // 只读上次检查结论，不触发新的 GitHub 请求。
   try { loadUpdateStatus(); } catch(e) { console.error(e); }
@@ -18624,6 +18656,65 @@ function applyUpdateStatus(data){
           : '发现新版本，点击“安装更新”开始安装。')
       : install.title;
   }
+}
+
+// ---- 账号池告警横幅 -----------------------------------------------------
+// 「收起」只对当前这组告警有效：内容一变（新的区域被暂停、又一个模型下线），
+// 横幅重新出现——收起的是这一条消息，不是这类消息。
+let POOL_ALERT_DISMISSED = '';
+let POOL_ALERT_BUSY = false;
+function poolAlertSignature(alerts){
+  return (alerts || []).map(a => a.level + ':' + a.code + ':' + a.message).join('|');
+}
+function hidePoolAlertBanner(){
+  const el = document.getElementById('poolAlertBanner');
+  if(el) el.hidden = true;
+}
+function renderPoolAlerts(alerts){
+  const el = document.getElementById('poolAlertBanner');
+  if(!el) return;
+  alerts = Array.isArray(alerts) ? alerts : [];
+  if(!alerts.length){
+    // 恢复健康：收起状态随之作废——同一个问题以后再出现，算新情况，要重新提示。
+    POOL_ALERT_DISMISSED = '';
+    hidePoolAlertBanner();
+    return;
+  }
+  const sig = poolAlertSignature(alerts);
+  // 记下当前这组告警的签名：收起时记的就是它，所以两处比对的是同一个串。
+  el.setAttribute('data-signature', sig);
+  if(sig === POOL_ALERT_DISMISSED){ el.hidden = true; return; }
+  const worst = alerts.some(a => a.level === 'error') ? 'error' : 'warn';
+  el.setAttribute('data-level', worst);
+  const icon = document.getElementById('poolAlertIcon');
+  if(icon) icon.textContent = worst === 'error' ? '⛔' : '⚠';
+  const text = document.getElementById('poolAlertText');
+  if(text) text.textContent = alerts[0].message;
+  const more = document.getElementById('poolAlertMore');
+  if(more) more.textContent = alerts.length > 1 ? ('另有 ' + (alerts.length - 1) + ' 条') : '';
+  el.hidden = false;
+}
+async function loadPoolAlerts(){
+  if(POOL_ALERT_BUSY) return;
+  POOL_ALERT_BUSY = true;
+  try{
+    const r = await fetch('/plus/alerts', {cache:'no-store', headers: authHeaders()});
+    if(!r.ok) return;
+    const data = await r.json();
+    renderPoolAlerts(data && data.alerts);
+  }catch(e){ /* 轮询失败不打扰使用者；下一轮再试 */ }
+  finally{ POOL_ALERT_BUSY = false; }
+}
+function dismissPoolAlertBanner(){
+  // 把当前显示的这组告警记为「已收起」；内容一变（签名不同）就重新显示。
+  const el = document.getElementById('poolAlertBanner');
+  if(el && !el.hidden) POOL_ALERT_DISMISSED = el.getAttribute('data-signature') || '';
+  hidePoolAlertBanner();
+}
+function gotoPoolAlerts(){
+  // 每条告警都带 tab（目前都是账号页）；按它跳，页签名以后变了也不用改这里。
+  POOL_ALERT_DISMISSED = '';
+  switchMainTab('accounts');
 }
 
 function dismissUpdateBanner(){
