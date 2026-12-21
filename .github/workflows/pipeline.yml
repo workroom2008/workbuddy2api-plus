@@ -54,7 +54,7 @@ jobs:
       release: ${{ steps.v.outputs.release }}
       rehearsal: ${{ steps.v.outputs.rehearsal }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.CHECKOUT_REF }}
       - name: Assert tag == source version
@@ -129,13 +129,13 @@ jobs:
           - os: windows-latest
             python: "3.12"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.CHECKOUT_REF }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "20"
       - name: Run every suite
@@ -162,7 +162,7 @@ jobs:
         # The console shows one line per suite plus its first error; this keeps
         # the whole output of every suite, which is what a red run needs.
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: suite-logs-${{ matrix.os }}-${{ matrix.python }}
           path: suite-logs
@@ -180,16 +180,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -201,14 +201,14 @@ jobs:
 
       - name: Docker metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
             type=raw,value=latest
 
       - name: Build and push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: true
@@ -230,10 +230,10 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.CHECKOUT_REF }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Read the pinned runtime
@@ -338,7 +338,7 @@ jobs:
           }
           Write-Host "portable package boots with its own runtime: $($zip.Name)"
       - name: Keep the archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: portable-zip
           path: dist/*.zip
@@ -355,14 +355,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.CHECKOUT_REF }}
       - name: Build .ipk (opkg path, no SDK needed)
         run: sh wrt/openwrt/build-ipk.sh --app-src "$GITHUB_WORKSPACE"
       - name: Cache the OpenWrt SDK tarball
         id: sdk-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .sdk-cache
           key: ${{ env.SDK_TARBALL }}
@@ -436,7 +436,7 @@ jobs:
           mkdir -p dist
           cp wrt/ipk/*.ipk wrt/apk/*.apk dist/
           ls -l dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: openwrt-packages
           path: dist/*
@@ -454,12 +454,12 @@ jobs:
       contents: read
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.CHECKOUT_REF }}
       # pattern 限定打包产物：不加会把 buildx 的 dockerbuild 记录
       # artifact 一起下载，解包失败（v2.1.5 实测两次）。
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: "{portable-zip,openwrt-packages}"
           path: dist
@@ -517,7 +517,7 @@ jobs:
           echo "  1) 校验 tag / 源码 / wrt Makefile 三处版本一致"
           echo "  2) 本 run 的 test 矩阵（Ubuntu 3.9 + Ubuntu 3.12 + Windows 3.12）全绿后才构建镜像"
           echo "  3) 创建或更新 Release、上传 dist/ 下的资产，正式标签随即 publish"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-bundle
           path: |
@@ -540,10 +540,10 @@ jobs:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.CHECKOUT_REF }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: "{portable-zip,openwrt-packages,release-bundle}"
           path: dist
