@@ -21435,7 +21435,20 @@ class Handler(BaseHTTPRequestHandler):
         token = (self.headers.get("X-Panel-Token") or "").strip()
         return token
     def _panel_ok(self):
-        return PANEL.valid(self._panel_token())
+        bind = self._panel_bind() if hasattr(self, "_panel_bind") else None
+        return PANEL.valid(self._panel_token(), bind)
+    def _panel_bind(self):
+        """Client fingerprint a panel session token is bound to.
+
+        Source address as the rate limiter resolves it (trusted proxy headers
+        honoured), plus a hash of the User-Agent. Neither is secret; the point
+        is only that a token copied out of one browser is of limited use
+        elsewhere.
+        """
+        peer = self.client_address[0] if getattr(self, "client_address", None) else ""
+        ip = login_rate_limit_key(peer, getattr(self, "headers", None))
+        ua = (self.headers.get("User-Agent") or "") if getattr(self, "headers", None) else ""
+        return "%s|%s" % (ip, hashlib.sha256(ua.encode("utf-8", "replace")).hexdigest()[:12])
     @staticmethod
     def _is_panel_route(path):
         """Management endpoints shown in the web panel.
@@ -21558,6 +21571,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._panel_ok():
                 return self._error(401, "panel password required", "invalid_request_error")
             return self._json_panel(200, self._plus_snapshot())
+        if path == "/plus/alerts":
+            # Polled on a timer while the panel is open (the banner); kept
+            # separate from the full snapshot so the poll stays cheap.
+            return self._get_alerts()
         if path == "/plus/accounts":
             if not self._panel_ok():
                 return self._error(401, "panel password required", "invalid_request_error")
@@ -24629,7 +24646,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(401, "invalid panel password", "invalid_request_error")
             with _login_lock:
                 _login_attempts.pop(client_ip, None)
-            token = PANEL.create()
+            token = PANEL.create(self._panel_bind())
             return self._json(200, {
                 "ok": True,
                 "token": token,

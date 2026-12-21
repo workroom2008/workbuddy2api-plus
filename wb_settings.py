@@ -21,6 +21,11 @@ import time
 DEFAULT_PANEL_PASSWORD = "admin"
 PBKDF2_ROUNDS = 120_000
 SESSION_TTL = 7 * 24 * 3600
+# A session token presented from a different client than the one it was
+# issued to (bound token, different source) keeps working for this long only.
+# Short enough that a copied token is of little use, long enough that a device
+# changing networks is not cut off in the middle of something.
+SESSION_MISMATCH_TTL = 5 * 60
 # How often the gateway pulls fresh prices, in minutes; keep in step with
 # wb_pricing.DEFAULT_REFRESH_MINUTES.
 DEFAULT_PRICING_REFRESH_MINUTES = 5.0
@@ -3535,19 +3540,36 @@ class PanelSessions(object):
         self._tokens = {}
         self._lock = threading.RLock()
 
-    def create(self):
+    def create(self, bind=None):
+        """Hand out a token. `bind` optionally ties it to a client fingerprint
+        (see bind_fingerprint); a bound token is only fully trusted from the
+        same client, so a copied token stops working once that client moves.
+        """
         token = secrets.token_urlsafe(24)
         with self._lock:
-            self._tokens[token] = time.time() + self.ttl
+            self._tokens[token] = [time.time() + self.ttl, bind]
         return token
 
-    def valid(self, token):
+    def valid(self, token, bind=None):
+        """True when the token is live. For a bound token the caller's bind
+        must match too; a mismatch only shortens the session (it is treated
+        as issued SESSION_MISMATCH_TTL ago), so a phone hopping between Wi-Fi
+        and mobile data is asked to log in again soon rather than cut off
+        mid-request.
+        """
         if not token:
             return False
         with self._lock:
-            expiry = self._tokens.get(token)
-            if not expiry:
+            entry = self._tokens.get(token)
+            if not entry:
                 return False
+            expiry, bound = entry
+            if bound is not None and bind is not None and bound != bind:
+                expiry = min(expiry, time.time() + SESSION_MISMATCH_TTL)
+                # Write the shortened expiry back: the session is now on a
+                # countdown that every later request must see, otherwise a
+                # copied token would get a fresh grace period on each call.
+                entry[0] = expiry
             if expiry < time.time():
                 self._tokens.pop(token, None)
                 return False

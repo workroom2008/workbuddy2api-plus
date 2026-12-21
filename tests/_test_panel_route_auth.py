@@ -35,6 +35,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -422,6 +423,72 @@ class BalanceSummaryTests(BoundaryCase):
         self.assertEqual(status, 200)
         self.assertIsNone(body["balance"])
         self.assertEqual(body["accounts_with_credit_data"], 0)
+
+
+class PanelSessionBindTests(unittest.TestCase):
+    """A login token is tied to the client it was issued to (issue: token
+    copied out of one browser should not be a week-long key elsewhere)."""
+
+    def _request(self, token, ip="10.0.0.2", agent="Mozilla/5.0 phone"):
+        # /proxy/slots is behind the panel session (unlike /panel/status,
+        # which the login page itself calls and which is therefore public).
+        return DispatchRequest("/proxy/slots", {
+            "X-Panel-Token": token, "User-Agent": agent,
+            "X-Real-IP": ip,
+        })
+
+    def _status(self, req):
+        return req.dispatch()[0]
+
+    def test_unbound_token_keeps_the_old_behaviour(self):
+        # Tokens minted without a bind (tests, internal callers) are not checked.
+        token = proxy.PANEL.create()
+        self.assertEqual(self._status(self._request(token, ip="10.0.0.9")), 200)
+        proxy.PANEL.revoke(token)
+
+    def test_bound_token_works_from_the_same_client(self):
+        token = proxy.PANEL.create(self._request("", )._panel_bind())
+        try:
+            self.assertEqual(self._status(self._request(token)), 200)
+        finally:
+            proxy.PANEL.revoke(token)
+
+    def test_bound_token_from_another_address_is_short_lived(self):
+        # Different source: still accepted right now (the device may have
+        # changed networks), but the session is nearly expired.
+        token = proxy.PANEL.create(self._request("", )._panel_bind())
+        try:
+            req = self._request(token, ip="10.0.0.77", agent="Mozilla/5.0 phone")
+            self.assertEqual(self._status(req), 200)
+            with proxy.PANEL._lock:
+                expiry, _bound = proxy.PANEL._tokens[token]
+            self.assertLessEqual(expiry - time.time(), wb_settings.SESSION_MISMATCH_TTL + 1)
+        finally:
+            proxy.PANEL.revoke(token)
+
+    def test_bound_token_from_another_ua_is_short_lived(self):
+        token = proxy.PANEL.create(self._request("", )._panel_bind())
+        try:
+            req = self._request(token, agent="curl/8.0")
+            self.assertEqual(self._status(req), 200)
+            with proxy.PANEL._lock:
+                expiry, _bound = proxy.PANEL._tokens[token]
+            self.assertLessEqual(expiry - time.time(), wb_settings.SESSION_MISMATCH_TTL + 1)
+        finally:
+            proxy.PANEL.revoke(token)
+
+    def test_bound_token_expires_after_mismatch(self):
+        # Once shortened, the countdown stands: when it runs out the token is
+        # refused even from the original client.
+        token = proxy.PANEL.create(self._request("")._panel_bind())
+        try:
+            self.assertEqual(
+                self._status(self._request(token, ip="10.0.0.77")), 200)
+            with proxy.PANEL._lock:
+                proxy.PANEL._tokens[token][0] = time.time() - 1
+            self.assertEqual(self._status(self._request(token, ip="10.0.0.77")), 401)
+        finally:
+            proxy.PANEL.revoke(token)
 
 
 if __name__ == "__main__":
