@@ -1,4 +1,4 @@
-## Unreleased
+## v2.4.3
 
 - **面板安全响应头**：面板文档响应带 `Content-Security-Policy`（脚本/
   样式只允许本页内联，禁止第三方脚本、`object`、跨源连接）、

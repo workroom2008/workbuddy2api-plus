@@ -365,8 +365,8 @@ curl http://<NAS地址>:8788/v1/models -H "Authorization: Bearer <API_KEY>"
 ### 版本号规则
 
 - 语义化版本 `vX.Y.Z`：不兼容变更升 X，新功能升 Y，修复升 Z。
-- 仓库根目录 `VERSION` 文件是**单一事实源**（当前 `2.4.2`）；发版先改它，
-  再打同名标签 `v2.4.2`，CI 校验标签、`VERSION`、OpenWrt `PKG_VERSION`
+- 仓库根目录 `VERSION` 文件是**单一事实源**（当前 `2.4.3`）；发版先改它，
+  再打同名标签 `v2.4.3`，CI 校验标签、`VERSION`、OpenWrt `PKG_VERSION`
   三者一致才出包。此前 `2.0.1` 是写死在代码里的内部版本号，`v2.1.0`
   是首个正式标签，保证旧部署的更新检查能看到新版。
 - 镜像标签只有一种：打 `vX.Y.Z` 标签时构建并推 `:latest`，不推版本 /
@@ -447,6 +447,14 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
   一提交扇出两条记录），直推 main 靠推送前的本地全量测试把关。
 
 ## 八、版本更新记录
+
+### v2.4.3
+
+面板安全响应头（CSP/X-Frame-Options/nosniff/no-referrer）、面板会话
+token 绑定签发客户端（异设备使用缩短为 5 分钟）、账号池告警横幅
+（风控暂停/区域全挂/模型无号可用，顶部常驻提示）、键盘与读屏
+可达性补全、Material/MiuiX 主题补齐 --warn-soft，修复上游 5xx
+无 body 时账号漏记账。详见 docs/CHANGELOG.md。
 
 ### v2.4.2
 
