@@ -6979,6 +6979,17 @@ html[data-ui="next"] main button.sec.mini{
   .wb-menu>summary{min-height:40px;padding:0 14px;font-size:13px;
     border-radius:10px!important}
 }
+/* 键盘焦点兜底：只给「没有任何可见焦点样式」的元素补一个焦点环。
+   规则里的选择器都带 :focus-visible，鼠标点击不会触发；页面上已经用
+   border-color / box-shadow 做焦点提示的控件（.cs-trigger、switch 等）
+   在下方 :not() 里排除，保留各自的样式。 */
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,
+textarea:focus-visible,[tabindex]:focus-visible,
+[role="button"]:focus-visible,[role="tab"]:focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px}
+.cs-trigger:focus-visible,.switch input:focus-visible+.switch-track,
+th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
+  outline:none}
 </style>
 </head>
 <body>
@@ -7085,7 +7096,7 @@ html[data-ui="next"] main button.sec.mini{
               border-radius:14px;padding:26px 24px;box-shadow:0 10px 30px rgba(15,23,42,.12)">
     <div style="font-size:16px;font-weight:700;margin-bottom:6px">WorkBuddy</div>
     <div style="font-size:12px;color:var(--dim);margin-bottom:18px">请输入面板访问密码</div>
-    <input id="panelPwdInput" type="password" placeholder="面板密码" autocomplete="current-password"
+    <input aria-label="请输入面板访问密码" id="panelPwdInput" type="password" placeholder="面板密码" autocomplete="current-password"
            onkeydown="if(event.key==='Enter') submitPanelLogin()"
            style="width:100%;background:var(--panel2);border:1px solid var(--line);
                   border-radius:8px;padding:9px 12px;color:var(--fg);font:inherit">
@@ -7262,7 +7273,10 @@ html[data-ui="next"] main button.sec.mini{
   <div class="realm-cards-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:18px">
     
     <!-- 卡片 1: 国际版 (Global) -->
-    <div id="tabIntl" class="realm-card active" onclick="switchViewRealm('intl')">
+    <div id="tabIntl" class="realm-card active" role="button" tabindex="0"
+         aria-pressed="true" aria-label="切换到国际版视图"
+         onclick="switchViewRealm('intl')"
+         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchViewRealm('intl')}">
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">
         <span class="realm-badge-intl">国际版 (Global)</span>
         <span class="mono" style="font-size:11px;color:var(--dim)">www.workbuddy.ai</span>
@@ -7279,7 +7293,10 @@ html[data-ui="next"] main button.sec.mini{
     </div>
 
     <!-- 卡片 2: 国内版 (China) -->
-    <div id="tabCn" class="realm-card" onclick="switchViewRealm('cn')">
+    <div id="tabCn" class="realm-card" role="button" tabindex="0"
+         aria-pressed="false" aria-label="切换到国内版视图"
+         onclick="switchViewRealm('cn')"
+         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();switchViewRealm('cn')}">
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px">
         <span class="realm-badge-cn">国内版 (China)</span>
         <span class="mono" style="font-size:11px;color:var(--dim)">copilot.tencent.com</span>
@@ -7741,7 +7758,7 @@ html[data-ui="next"] main button.sec.mini{
       </div>
       <div id="mediaSettingsRow" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">
         <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:58px">
-          <input id="setMediaEnabled" type="checkbox" style="width:16px;height:16px">
+          <input aria-label="根本不存在" id="setMediaEnabled" type="checkbox" style="width:16px;height:16px">
           开启生图 / 生视频路由
         </label>
         <div id="mediaEnableHint" style="flex-basis:100%;font-size:12px;color:var(--warn);display:none"></div>
@@ -7761,19 +7778,19 @@ html[data-ui="next"] main button.sec.mini{
         </div>
         <div style="min-width:130px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">每分钟生图上限</div>
-          <input id="setMediaImageRate" type="number" min="1" max="60" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          <input aria-label="每分钟生图上限" id="setMediaImageRate" type="number" min="1" max="60" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
         </div>
         <div style="min-width:130px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">视频时长上限（秒）</div>
-          <input id="setMediaVideoSeconds" type="number" min="1" max="60" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          <input aria-label="视频时长上限（秒）" id="setMediaVideoSeconds" type="number" min="1" max="60" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
         </div>
         <div style="min-width:130px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">生视频并发</div>
-          <input id="setMediaVideoConcurrency" type="number" min="1" max="8" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          <input aria-label="生视频并发" id="setMediaVideoConcurrency" type="number" min="1" max="8" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
         </div>
         <div style="min-width:150px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">每 Key 每日积分上限</div>
-          <input id="setMediaDailyCredits" type="number" min="0" max="100000" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          <input aria-label="每 Key 每日积分上限" id="setMediaDailyCredits" type="number" min="0" max="100000" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
         </div>
         <button onclick="saveMediaConfig(this)" style="height:38px;margin-top:20px">保存</button>
       </div>
@@ -8129,12 +8146,12 @@ html[data-ui="next"] main button.sec.mini{
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
         <div style="flex:1;min-width:180px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">当前密码</div>
-          <input id="setPwdCurrent" type="password" placeholder="当前密码"
+          <input aria-label="当前密码" id="setPwdCurrent" type="password" placeholder="当前密码"
                  style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
         </div>
         <div style="flex:1;min-width:180px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">新密码</div>
-          <input id="setPwdNew" type="password" placeholder="至少 4 位"
+          <input aria-label="新密码" id="setPwdNew" type="password" placeholder="至少 4 位"
                  style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
         </div>
         <button onclick="savePanelPassword(this)">修改密码</button>
@@ -8197,7 +8214,7 @@ html[data-ui="next"] main button.sec.mini{
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span style="font-size:12px;color:var(--dim)">窗口最高高度（像素，0 = 不限）</span>
-        <input id="setWinMaxHeight" type="number" min="0" max="4000" step="20" value="640"
+        <input aria-label="窗口最高高度（像素，0 = 不限）" id="setWinMaxHeight" type="number" min="0" max="4000" step="20" value="640"
                style="width:110px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);font:inherit">
         <button class="sec" onclick="saveWinMaxHeight(this)">保存</button>
       </div>
@@ -8275,7 +8292,7 @@ html[data-ui="next"] main button.sec.mini{
         </div>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-            <input id="setLimitsPerRealm" type="checkbox" style="width:16px;height:16px"
+            <input aria-label="继承全局" id="setLimitsPerRealm" type="checkbox" style="width:16px;height:16px"
                    onchange="toggleLimitRealms(this.checked)">
             分别设置国际版 / 国内版
           </label>
@@ -8301,9 +8318,9 @@ html[data-ui="next"] main button.sec.mini{
                   账号余额低于该值时不再接单，避免余额被用尽后触发上游的短信提醒。
                 </div>
               </td>
-              <td data-label="全局默认"><input id="limitGlobalReserve" class="limit-input" type="number" min="0" step="1" value="0"></td>
-              <td class="limit-realm-col" style="display:none" data-label="国际版"><input id="limitIntlReserve" class="limit-input" type="number" min="0" step="1" placeholder="继承全局"></td>
-              <td class="limit-realm-col" style="display:none" data-label="国内版"><input id="limitCnReserve" class="limit-input" type="number" min="0" step="1" placeholder="继承全局"></td>
+              <td data-label="全局默认"><input aria-label="保留积分 全局默认" id="limitGlobalReserve"</td>
+              <td class="limit-realm-col" style="display:none" data-label="国际版"><input aria-label="保留积分 国际版" id="limitIntlReserve"</td>
+              <td class="limit-realm-col" style="display:none" data-label="国内版"><input aria-label="保留积分 国内版" id="limitCnReserve"</td>
             </tr>
             <tr>
               <td class="limit-name">
@@ -8312,9 +8329,9 @@ html[data-ui="next"] main button.sec.mini{
                   账号当日消耗的 token 达到该值后暂停接单，请求自动切到其他账号；本地时间 0 点后自动恢复。与「保留积分」各自独立，任一命中都会暂停接单。
                 </div>
               </td>
-              <td data-label="全局默认"><input id="limitGlobalDailyToken" class="limit-input" type="number" min="0" step="1000000" value="0"></td>
-              <td class="limit-realm-col" style="display:none" data-label="国际版"><input id="limitIntlDailyToken" class="limit-input" type="number" min="0" step="1000000" placeholder="继承全局"></td>
-              <td class="limit-realm-col" style="display:none" data-label="国内版"><input id="limitCnDailyToken" class="limit-input" type="number" min="0" step="1000000" placeholder="继承全局"></td>
+              <td data-label="全局默认"><input aria-label="每日 Token 限额 全局默认" id="limitGlobalDailyToken"</td>
+              <td class="limit-realm-col" style="display:none" data-label="国际版"><input aria-label="每日 Token 限额 国际版" id="limitIntlDailyToken"</td>
+              <td class="limit-realm-col" style="display:none" data-label="国内版"><input aria-label="每日 Token 限额 国内版" id="limitCnDailyToken"</td>
             </tr>
             <tr>
               <td class="limit-name">
@@ -8323,9 +8340,9 @@ html[data-ui="next"] main button.sec.mini{
                   账号当日消费的积分达到该值后，只允许请求免费模型（目录中标记为 x0.00 的模型），需要花费积分的模型自动切到其他账号；本地时间 0 点后自动恢复。
                 </div>
               </td>
-              <td data-label="全局默认"><input id="limitGlobalDailyCredit" class="limit-input" type="number" min="0" step="1" value="0"></td>
-              <td class="limit-realm-col" style="display:none" data-label="国际版"><input id="limitIntlDailyCredit" class="limit-input" type="number" min="0" step="1" placeholder="继承全局"></td>
-              <td class="limit-realm-col" style="display:none" data-label="国内版"><input id="limitCnDailyCredit" class="limit-input" type="number" min="0" step="1" placeholder="继承全局"></td>
+              <td data-label="全局默认"><input aria-label="每日积分限额 全局默认" id="limitGlobalDailyCredit"</td>
+              <td class="limit-realm-col" style="display:none" data-label="国际版"><input aria-label="每日积分限额 国际版" id="limitIntlDailyCredit"</td>
+              <td class="limit-realm-col" style="display:none" data-label="国内版"><input aria-label="每日积分限额 国内版" id="limitCnDailyCredit"</td>
             </tr>
             <tr>
               <td class="limit-name">
@@ -8334,9 +8351,9 @@ html[data-ui="next"] main button.sec.mini{
                   账号在单个模型上当日消耗的 token 达到该值后，该模型自动切到其他账号（同一账号的其他模型不受影响）；本地时间 0 点后自动恢复。
                 </div>
               </td>
-              <td data-label="全局默认"><input id="limitGlobalModelDailyToken" class="limit-input" type="number" min="0" step="1000000" value="0"></td>
-              <td class="limit-realm-col" style="display:none" data-label="国际版"><input id="limitIntlModelDailyToken" class="limit-input" type="number" min="0" step="1000000" placeholder="继承全局"></td>
-              <td class="limit-realm-col" style="display:none" data-label="国内版"><input id="limitCnModelDailyToken" class="limit-input" type="number" min="0" step="1000000" placeholder="继承全局"></td>
+              <td data-label="全局默认"><input aria-label="按模型每日 Token 限额 全局默认" id="limitGlobalModelDailyToken"</td>
+              <td class="limit-realm-col" style="display:none" data-label="国际版"><input aria-label="按模型每日 Token 限额 国际版" id="limitIntlModelDailyToken"</td>
+              <td class="limit-realm-col" style="display:none" data-label="国内版"><input aria-label="按模型每日 Token 限额 国内版" id="limitCnModelDailyToken"</td>
             </tr>
             <tr>
               <td class="limit-name">
@@ -8350,31 +8367,31 @@ html[data-ui="next"] main button.sec.mini{
                   <span style="font-size:12px">启用临期优先</span>
                 </label>
                 <label class="switch" style="margin-top:8px">
-                  <input id="setExpiryHardDrainToggle" type="checkbox" onchange="toggleExpiryHardDrain(this)">
+                  <input aria-label="启用临期优先" id="setExpiryHardDrainToggle" type="checkbox" onchange="toggleExpiryHardDrain(this)">
                   <span class="switch-track"></span>
                   <span style="font-size:12px">今日到期硬排空（24 小时内到期的账号优先排空，默认关）</span>
                 </label>
                 <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
                   <span style="font-size:12px;color:var(--dim)">积分数据刷新间隔（小时）</span>
-                  <input id="setCreditsRefreshHours" type="number" min="0" step="1" value="12"
+                  <input aria-label="积分数据刷新间隔（小时）" id="setCreditsRefreshHours" type="number" min="0" step="1" value="12"
                          style="width:90px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);font:inherit">
                   <button class="sec" onclick="saveCreditsRefreshHours(this)">保存</button>
                 </div>
                 <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
                   <label style="font-size:12px;color:var(--dim)"><input id="setCredentialRefreshEnabled" type="checkbox" checked> 凭证到期前自动刷新</label>
                   <span style="font-size:12px;color:var(--dim)">提前（小时）</span>
-                  <input id="setCredentialRefreshLeadHours" type="number" min="0.1" step="0.5" value="6"
+                  <input aria-label="提前（小时）" id="setCredentialRefreshLeadHours" type="number" min="0.1" step="0.5" value="6"
                          style="width:80px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);font:inherit">
                   <span style="font-size:12px;color:var(--dim)">扫描间隔（分钟）</span>
-                  <input id="setCredentialRefreshIntervalMinutes" type="number" min="1" step="1" value="10"
+                  <input aria-label="扫描间隔（分钟）" id="setCredentialRefreshIntervalMinutes" type="number" min="1" step="1" value="10"
                          style="width:80px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);font:inherit">
                   <button class="sec" onclick="saveCredentialRefresh(this)">保存</button>
                 </div>
                 <div style="font-size:12px;color:var(--dim);margin-top:4px">后台提前刷新 OAuth 账号凭证，避免闲置账号过期后要重新登录；静态 API Key 账号不受影响。</div>
               </td>
-              <td data-label="全局默认"><input id="limitGlobalExpiringWindow" class="limit-input" type="number" min="0" step="1" value="7"></td>
-              <td class="limit-realm-col" style="display:none" data-label="国际版"><input id="limitIntlExpiringWindow" class="limit-input" type="number" min="0" step="1" placeholder="继承全局"></td>
-              <td class="limit-realm-col" style="display:none" data-label="国内版"><input id="limitCnExpiringWindow" class="limit-input" type="number" min="0" step="1" placeholder="继承全局"></td>
+              <td data-label="全局默认"><input aria-label="临期积分优先 全局默认" id="limitGlobalExpiringWindow"</td>
+              <td class="limit-realm-col" style="display:none" data-label="国际版"><input aria-label="临期积分优先 国际版" id="limitIntlExpiringWindow"</td>
+              <td class="limit-realm-col" style="display:none" data-label="国内版"><input aria-label="临期积分优先 国内版" id="limitCnExpiringWindow"</td>
             </tr>
           </tbody>
         </table>
@@ -8406,14 +8423,14 @@ html[data-ui="next"] main button.sec.mini{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label class="switch">
-              <input id="setPricingEnabled" type="checkbox" onchange="savePricingEnabled(this)">
+              <input aria-label="变体后缀继承" id="setPricingEnabled" type="checkbox" onchange="savePricingEnabled(this)">
               <span class="switch-track"></span>
               <span>启用价估算</span>
             </label>
             <div id="pricingControls" style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <div>
               <div style="font-size:12px;color:var(--dim);margin-bottom:4px">刷新间隔（分钟）</div>
-              <input id="setPricingMinutes" type="number" min="0" step="1" value="5"
+              <input aria-label="刷新间隔（分钟）" id="setPricingMinutes" type="number" min="0" step="1" value="5"
                      style="width:150px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
             </div>
             <button onclick="savePricingMinutes(this)">保存</button>
@@ -8522,13 +8539,13 @@ html[data-ui="next"] main button.sec.mini{
             <div style="display:flex;align-items:center;gap:10px;font-size:13px;min-height:40px;flex-wrap:wrap">
               允许切换的身份：
               <label style="display:flex;align-items:center;gap:4px">
-                <input id="setAutoSwitchWB" type="checkbox" style="width:16px;height:16px">WB
+                <input aria-label="启用自动切换" id="setAutoSwitchWB" type="checkbox" style="width:16px;height:16px">WB
               </label>
               <label style="display:flex;align-items:center;gap:4px">
-                <input id="setAutoSwitchVSC" type="checkbox" style="width:16px;height:16px">VSC
+                <input aria-label="WB" id="setAutoSwitchVSC" type="checkbox" style="width:16px;height:16px">VSC
               </label>
               <label style="display:flex;align-items:center;gap:4px">
-                <input id="setAutoSwitchCLI" type="checkbox" style="width:16px;height:16px">CLI
+                <input aria-label="VSC" id="setAutoSwitchCLI" type="checkbox" style="width:16px;height:16px">CLI
               </label>
             </div>
             <button onclick="saveAutoSwitchProduct(this)">保存</button>
@@ -8630,7 +8647,7 @@ html[data-ui="next"] main button.sec.mini{
               走网页通道
             </label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setDailyChatActivityFallback" type="checkbox" style="width:16px;height:16px">
+              <input aria-label="走网页通道" id="setDailyChatActivityFallback" type="checkbox" style="width:16px;height:16px">
               证书失败改走活跃上报
               <em id="setDailyChatActivityFallbackState" style="font-style:normal;font-size:12px;color:var(--dim)"></em>
             </label>
@@ -8641,7 +8658,7 @@ html[data-ui="next"] main button.sec.mini{
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <strong style="font-size:13px">① 时段</strong>
             <span id="setDailyChatTimesState" style="font-size:12px;color:var(--dim)"></span>
-            <input id="setDailyChatTimeInput" type="time" style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg)">
+            <input aria-label="① 时段" id="setDailyChatTimeInput" type="time" style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg)">
             <button class="sec mini" onclick="addDailyChatTime()">添加时间</button>
             <button class="sec mini" onclick="resetDailyChatTimes()">恢复随机</button>
           </div>
@@ -8662,7 +8679,7 @@ html[data-ui="next"] main button.sec.mini{
           <div id="setDailyChatModelList" style="display:flex;flex-direction:column;gap:4px;margin-top:8px"></div>
           <div id="setDailyChatModelPicker" style="display:none;border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:6px">
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
-              <input id="setDailyChatModelSearch" placeholder="搜索模型" oninput="filterDailyChatModelPicker()" style="flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+              <input id="setDailyChatModelSearch" aria-label="搜索模型" placeholder="搜索模型" oninput="filterDailyChatModelPicker()" style="flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
               <button class="sec mini" onclick="setDailyChatModelAll(true)">全选</button>
               <button class="sec mini" onclick="setDailyChatModelAll(false)">全不选</button>
             </div>
@@ -8679,22 +8696,22 @@ html[data-ui="next"] main button.sec.mini{
             <strong style="font-size:13px">③ 预算</strong>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
               单账号
-              <input id="setDailyChatBudget" type="number" min="0" step="30" style="width:90px">
+              <input aria-label="③ 预算" id="setDailyChatBudget" type="number" min="0" step="30" style="width:90px">
               秒
             </label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
               单轮最长
-              <input id="setDailyChatTurnTimeout" type="number" min="30" step="10" style="width:90px">
+              <input aria-label="秒" id="setDailyChatTurnTimeout" type="number" min="30" step="10" style="width:90px">
               秒
             </label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
               并发
-              <input id="setDailyChatWebConcurrency" type="number" min="1" step="1" style="width:70px">
+              <input aria-label="秒" id="setDailyChatWebConcurrency" type="number" min="1" step="1" style="width:70px">
               个账号
             </label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
               建会话退避
-              <input id="setDailyChatWebRetryBackoff" type="number" min="0" step="1" style="width:70px">
+              <input aria-label="个账号" id="setDailyChatWebRetryBackoff" type="number" min="0" step="1" style="width:70px">
               秒
             </label>
           </div>
@@ -8704,7 +8721,7 @@ html[data-ui="next"] main button.sec.mini{
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">
             <label class="switch">
-              <input id="setDailyChatStartupCatchup" type="checkbox">
+              <input aria-label="秒" id="setDailyChatStartupCatchup" type="checkbox">
               <span class="switch-track"></span>
               <span>启动补跑</span>
             </label>
@@ -8740,7 +8757,7 @@ html[data-ui="next"] main button.sec.mini{
                 勾选的提示词参与随机抽取；一条都不勾 = 使用全部内置 300 条。内置池只含不需要联网、不容易引出长答案的小问题。
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-                <input id="promptPickerSearch" placeholder="搜索提示词" oninput="filterPromptPicker()" style="flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+                <input aria-label="搜索提示词" id="promptPickerSearch" placeholder="搜索提示词" oninput="filterPromptPicker()" style="flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
                 <button class="sec mini" onclick="setPromptPickerAll(true)">全选</button>
                 <button class="sec mini" onclick="setPromptPickerAll(false)">全不选</button>
               </div>
@@ -8950,7 +8967,7 @@ html[data-ui="next"] main button.sec.mini{
             </label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
               日桶
-              <input id="setUsageDayKeep" type="number" min="1" step="1" style="width:90px">
+              <input aria-label="小时" id="setUsageDayKeep" type="number" min="1" step="1" style="width:90px">
               天
             </label>
             <button onclick="saveUsageKeep(this)">保存</button>
@@ -8960,7 +8977,7 @@ html[data-ui="next"] main button.sec.mini{
       <section data-cat="limits">
         <h2>单请求体上限</h2>
         <div style="font-size:12px;color:var(--dim);margin:8px 0">超限时可临时调高后重试压缩请求；调高会增加并发请求的内存占用。保存后立即生效。</div>
-        <input id="setMaxPayloadMB" type="number" min="1" max="256" step="1" style="width:90px"> MB
+        <input aria-label="超限时可临时调高后重试压缩请求；调高会增加并发请求的内存占用。保存后立即生效。" id="setMaxPayloadMB" type="number" min="1" max="256" step="1" style="width:90px"> MB
         <button onclick="saveMaxPayload(this)">保存</button>
       </section>
       <section data-cat="limits">
@@ -9043,7 +9060,7 @@ html[data-ui="next"] main button.sec.mini{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setLogDbEnabled" type="checkbox" style="width:16px;height:16px">
+              <input aria-label="usage/logs.sqlite3" id="setLogDbEnabled" type="checkbox" style="width:16px;height:16px">
               启用日志落库
             </label>
             <button onclick="saveLogDb(this)">保存</button>
@@ -9052,17 +9069,17 @@ html[data-ui="next"] main button.sec.mini{
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
           <div style="flex:1;min-width:150px">
             <div style="font-size:12px;color:var(--dim);margin-bottom:4px">最多保留条数（留空 = 不限）</div>
-            <input id="setLogDbMaxRows" type="number" min="1" placeholder="不限"
+            <input aria-label="最多保留条数（留空 = 不限）" id="setLogDbMaxRows" type="number" min="1" placeholder="不限"
                    style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
           </div>
           <div style="flex:1;min-width:150px">
             <div style="font-size:12px;color:var(--dim);margin-bottom:4px">最多保留天数（留空 = 不限）</div>
-            <input id="setLogDbMaxDays" type="number" min="1" placeholder="7"
+            <input aria-label="最多保留天数（留空 = 不限）" id="setLogDbMaxDays" type="number" min="1" placeholder="7"
                    style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
           </div>
           <div style="flex:1;min-width:150px">
             <div style="font-size:12px;color:var(--dim);margin-bottom:4px">日志库大小上限 MB（留空 = 不限）</div>
-            <input id="setLogDbMaxMB" type="number" min="1" placeholder="不限"
+            <input aria-label="日志库大小上限 MB（留空 = 不限）" id="setLogDbMaxMB" type="number" min="1" placeholder="不限"
                    style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
           </div>
         </div>
@@ -9100,7 +9117,7 @@ html[data-ui="next"] main button.sec.mini{
           默认关闭。开启后最多每 24 小时自动检查一次；发现新版会在面板顶部提醒。
         </div>
         <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin-top:12px">
-          <input id="setUpdateAutoInstall" type="checkbox" style="width:16px;height:16px">
+          <input aria-label="每天自动检查更新" id="setUpdateAutoInstall" type="checkbox" style="width:16px;height:16px">
           发现新版自动安装
         </label>
         <div style="font-size:12px;color:var(--dim);margin-top:4px">
@@ -9212,7 +9229,7 @@ html[data-ui="next"] main button.sec.mini{
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
         <div style="flex:1.4;min-width:220px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">网关地址</div>
-          <input id="agentBaseUrl" type="text" placeholder="http://127.0.0.1:8000/v1"
+          <input aria-label="网关地址" id="agentBaseUrl" type="text" placeholder="http://127.0.0.1:8000/v1"
                  style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
         </div>
         <div style="flex:1;min-width:200px">
@@ -9267,8 +9284,8 @@ html[data-ui="next"] main button.sec.mini{
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
       <section class="card" style="padding:16px">
         <h3>告警与黑名单</h3>
-        <label>Webhook URL<input id="plusWebhook" style="width:100%" placeholder="https://..."></label>
-        <label>PushPlus Token<input id="plusPushplus" style="width:100%" placeholder="*** 表示已保存"></label>
+        <label>Webhook URL<input aria-label="v2.4.0 · 凭证 / 路由 / 任务 / 告警" id="plusWebhook" style="width:100%" placeholder="https://..."></label>
+        <label>PushPlus Token<input aria-label="v2.4.0 · 凭证 / 路由 / 任务 / 告警" id="plusPushplus" style="width:100%" placeholder="*** 表示已保存"></label>
         <label>Telegram Bot Token<input id="plusTgToken" type="password" autocomplete="off" style="width:100%" placeholder="*** 表示已保存"></label>
         <label>Telegram Chat ID<input id="plusTgChat" style="width:100%" placeholder="如 -1001234567890"></label>
         <label>Telegram 代理（仅 TG 通知用，留空直连）<input id="plusTgProxy" style="width:100%" placeholder="http://192.168.1.250:20171 或 socks5://host:port"></label>
@@ -9290,14 +9307,14 @@ html[data-ui="next"] main button.sec.mini{
         <label>模型路由表（每行：裸名 -&gt; cn:model-a, intl:model-b，候选失败顺延）
           <textarea id="plusModelRoutes" rows="4" style="width:100%" placeholder="fast -> cn:deepseek-v4.1-flash, intl:deepseek-v4.1-flash"></textarea></label>
         <label style="display:block;margin:6px 0"><input type="checkbox" id="plusTasksAuto"> 成长/小程序任务每日自动全跑</label>
-        <label style="display:block;margin:6px 0"><input type="checkbox" id="plusRespState"> Responses 有状态回放（previous_response_id）</label>
-        <label style="display:block;margin:6px 0"><input type="checkbox" id="plusPseudoRetry"> 伪流式零内容换号重试</label>
+        <label style="display:block;margin:6px 0"><input aria-label="成长/小程序任务每日自动全跑" type="checkbox" id="plusRespState"> Responses 有状态回放（previous_response_id）</label>
+        <label style="display:block;margin:6px 0"><input aria-label="Responses 有状态回放（previous_response_id）" type="checkbox" id="plusPseudoRetry"> 伪流式零内容换号重试</label>
         <button class="btn" onclick="plusSaveConfig()">保存配置</button>
         <div id="plusV240Summary" style="margin-top:10px;font-size:13px;line-height:1.7">加载中…</div>
       </section>
       <section class="card" style="padding:16px">
         <h3>对话测试</h3>
-        <label>模型<input id="plusChatModel" style="width:100%" placeholder="deepseek-v4.1-flash"></label>
+        <label>模型<input aria-label="加载中…" id="plusChatModel" style="width:100%" placeholder="deepseek-v4.1-flash"></label>
         <label>消息<textarea id="plusChatMsg" rows="3" style="width:100%">你好，请用一句话介绍你自己。</textarea></label>
         <button class="btn" onclick="plusChatTest()">发送测试</button>
         <pre id="plusChatOut" style="white-space:pre-wrap;word-break:break-word"></pre>
@@ -9360,7 +9377,7 @@ html[data-ui="next"] main button.sec.mini{
       </div>
 
       <div style="flex:1;min-width:180px;position:relative">
-        <input id="logSearchInput" type="text" placeholder="过滤关键字 (如 deepseek, 11128, 401, error)..."
+        <input id="logSearchInput" aria-label="过滤日志关键字" type="text" placeholder="过滤关键字 (如 deepseek, 11128, 401, error)..."
                oninput="onLogSearchInput()"
                style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:5px 10px;font-size:12px;color:var(--fg);outline:none">
       </div>
@@ -9459,11 +9476,11 @@ html[data-ui="next"] main button.sec.mini{
         <div style="font-size:12px;color:var(--dim);margin-bottom:8px;font-weight:600">选择要登录的版本：</div>
         <div style="display:flex;gap:18px;flex-wrap:wrap">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
-            <input type="radio" name="loginRealm" value="cn" id="radioCn" onchange="switchLoginRealm(this.value)">
+            <input aria-label="选择要登录的版本：" type="radio" name="loginRealm" value="cn" id="radioCn" onchange="switchLoginRealm(this.value)">
             <span><b>国内版</b> (copilot.tencent.com)</span>
           </label>
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
-            <input type="radio" name="loginRealm" value="intl" id="radioIntl" onchange="switchLoginRealm(this.value)">
+            <input aria-label="国内版" type="radio" name="loginRealm" value="intl" id="radioIntl" onchange="switchLoginRealm(this.value)">
             <span><b>国际版</b> (www.workbuddy.ai)</span>
           </label>
         </div>
@@ -9548,7 +9565,7 @@ html[data-ui="next"] main button.sec.mini{
     </div>
     <div class="modal-ft">
       <label class="sec" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
-        <input type="checkbox" id="importOverwrite" style="margin:0">
+        <input aria-label="尚未选择文件。" type="checkbox" id="importOverwrite" style="margin:0">
         覆盖同 UID 账号
       </label>
       <span style="flex:1"></span>
@@ -9697,7 +9714,7 @@ html[data-ui="next"] main button.sec.mini{
               <button type="button" data-filter="expiring" onclick="filterCreditsPackages('expiring', this)">即将到期</button>
               <button type="button" data-filter="exhausted" onclick="filterCreditsPackages('exhausted', this)">已用完/过期</button>
             </div>
-            <input id="cmPkgSearch" type="text" placeholder="搜索包名/代码/来源…" oninput="onCreditsSearchInput(this.value)" style="padding:3px 8px;font-size:11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);width:140px">
+            <input aria-label="搜索软件包" id="cmPkgSearch" type="text" placeholder="搜索包名/代码/来源…" oninput="onCreditsSearchInput(this.value)" style="padding:3px 8px;font-size:11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);width:140px">
             <select id="cmPkgSort" onchange="onCreditsSortChange(this.value)" style="padding:3px 6px;font-size:11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)">
               <option value="expiry_asc">最快到期优先</option>
               <option value="remain_desc">剩余额度最大</option>
@@ -9888,6 +9905,9 @@ function updateUI(){
   const tCn = document.getElementById("tabCn");
   if(tIntl) tIntl.className = "realm-card" + (isIntlView ? " active" : "");
   if(tCn) tCn.className = "realm-card" + (isCnView ? " active" : "");
+  // 与账号页的 accountsRealmIntl/Cn 同一写法：读屏器报「已按下」而不是只靠边框颜色。
+  if(tIntl) tIntl.setAttribute("aria-pressed", isIntlView ? "true" : "false");
+  if(tCn) tCn.setAttribute("aria-pressed", isCnView ? "true" : "false");
   const vbIntl = document.getElementById("tabIntlViewBadge");
   if(vbIntl) vbIntl.style.display = isIntlView ? "inline-block" : "none";
   const vbCn = document.getElementById("tabCnViewBadge");
@@ -11463,6 +11483,26 @@ document.addEventListener('keydown', e => {
   if(!hit) return;
   e.preventDefault();
   toggleTableSort(hit.id, hit.col);
+});
+
+// 对话框的统一 Esc 关闭：各弹层各自处理 Esc 的只有少数几个，其余只能点关闭按钮。
+// 这里补一条通用的——按 Esc 时关闭最上层可见的对话框，触发的是它自己的关闭
+// 按钮，所以每个弹层原有的收尾逻辑照常执行。没有关闭按钮的对话框不处理
+// （那通常是有意做成不可取消的，比如进行中的流程）。
+document.addEventListener('keydown', e => {
+  if(e.key !== 'Escape') return;
+  // 别的组件已经处理了这次按键（下拉菜单、抽屉各自的 Esc）就不再插手。
+  if(e.defaultPrevented) return;
+  const open = [...document.querySelectorAll('[role="dialog"]')].filter(d => {
+    // 弹层的显隐有三种写法（.show 类、行内 display、hidden 属性），
+    // 「真的画在屏幕上」是唯一对三者都成立的判据。
+    return d.getClientRects().length > 0;
+  });
+  const top = open[open.length - 1];
+  if(!top) return;
+  const close = top.querySelector('.modal-x, [data-modal-close]');
+  if(!close) return;
+  close.click();
 });
 
 function setCostCurrency(cur){
