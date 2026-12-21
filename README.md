@@ -437,7 +437,7 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 287 个套件：219 个 Python + 68 个 JS；JS 需要 PATH 上有 `node`。
+- 290 个套件：220 个 Python + 70 个 JS；JS 需要 PATH 上有 `node`。
 - CI 只有一条流水线（`.github/workflows/pipeline.yml`），一次发版在
   Actions 里只出现一条记录：PR 跑测试矩阵（Ubuntu Python 3.9 / 3.12
   与 Windows Python 3.12）；打 `v*` 标签时串行走完版本校验 → 测试
