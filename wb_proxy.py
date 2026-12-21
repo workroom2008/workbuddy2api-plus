@@ -15643,6 +15643,11 @@ def http_error_detail(exc, limit=600):
     """
     try:
         raw = exc.read(limit)
+        # An HTTPError raised with fp=None (a stub or monkeypatched urlopen)
+        # returns "" (str) from read() rather than bytes; normalize so the
+        # decode below never raises and a 5xx is still charged to the account.
+        if isinstance(raw, str):
+            raw = raw.encode("utf-8", "replace")
     except Exception:
         return ""
     try:
