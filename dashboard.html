@@ -1814,7 +1814,7 @@ html:not([data-console-layout="on"]) .console-sidebar,
 html:not([data-console-layout="on"]) .console-scrim,
 html:not([data-console-layout="on"]) .console-contextbar,
 html:not([data-console-layout="on"]) .console-insights,
-html:not([data-console-layout="on"]) .console-filterbar {display:none!important}
+html:not([data-console-layout="on"]) .console-filterbar:not(.account-filterbar) {display:none!important}
 html:not([data-console-layout="on"]) .header-left .console-nav-group {display:contents}
 html:not([data-console-layout="on"]) .header-left .console-nav-caption,
 html:not([data-console-layout="on"]) .header-left .console-nav-link {display:none!important}
@@ -7525,7 +7525,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
     </h2>
     <div id="accountsBody" class="collapse">
       <div class="collapse-inner">
-    <div class="console-filterbar" aria-label="账号列表筛选">
+    <div class="console-filterbar account-filterbar" aria-label="账号列表筛选">
       <input id="accountSearchFilter" class="console-search" type="search" placeholder="搜索昵称、备注或 UID" aria-label="搜索账号" oninput="ACCOUNT_FILTERS.query=this.value;renderAccounts()">
       <select id="accountStatusFilter" aria-label="账号状态" onchange="ACCOUNT_FILTERS.status=this.value;renderAccounts()">
         <option value="">全部状态</option><option value="healthy">可用</option><option value="attention">需关注</option><option value="disabled">本地停用</option>
@@ -12775,10 +12775,32 @@ function accountIsHealthy(a){
     && !a.reserveBlocked && !a.dailyLimitBlocked && !a.creditLimitReached;
 }
 const ACCOUNT_FILTERS = {query: '', status: '', group: ''};
+function accountFilterLabels(){
+  const labels = [];
+  if(ACCOUNT_FILTERS.query.trim()) labels.push('搜索「' + ACCOUNT_FILTERS.query.trim() + '」');
+  if(ACCOUNT_FILTERS.status === 'healthy') labels.push('状态：可用');
+  if(ACCOUNT_FILTERS.status === 'attention') labels.push('状态：需关注');
+  if(ACCOUNT_FILTERS.status === 'disabled') labels.push('状态：本地停用');
+  if(ACCOUNT_FILTERS.group) labels.push('分组：' + (ACCOUNT_FILTERS.group === '__none__' ? '未分组' : ACCOUNT_FILTERS.group));
+  return labels;
+}
+function sanitizeAccountFilters(list){
+  // 残留/失效筛选自动失效：状态值不在选项内、分组不在当前 realm 账号集里，
+  // 一律清掉，绝不让看不见的条件把列表过滤成空。
+  if(!['', 'healthy', 'attention', 'disabled'].includes(ACCOUNT_FILTERS.status)){
+    ACCOUNT_FILTERS.status = '';
+    const el = document.getElementById('accountStatusFilter'); if(el) el.value = '';
+  }
+  if(ACCOUNT_FILTERS.group && ACCOUNT_FILTERS.group !== '__none__' && !(list || []).some(a => String(a.group || '') === ACCOUNT_FILTERS.group)){
+    ACCOUNT_FILTERS.group = '';
+    const el = document.getElementById('accountGroupFilter'); if(el) el.value = '';
+  }
+}
 function accountMatchesFilters(a){
   const q = ACCOUNT_FILTERS.query.trim().toLowerCase();
   if(q && ![a.nickname, a.note, a.uid].some(v => String(v || '').toLowerCase().includes(q))) return false;
-  if(ACCOUNT_FILTERS.group && String(a.group || '') !== ACCOUNT_FILTERS.group) return false;
+  if(ACCOUNT_FILTERS.group === '__none__'){ if(String(a.group || '').trim()) return false; }
+  else if(ACCOUNT_FILTERS.group && String(a.group || '') !== ACCOUNT_FILTERS.group) return false;
   if(ACCOUNT_FILTERS.status === 'disabled') return !a.enabled;
   const attention = !accountIsHealthy(a);
   if(ACCOUNT_FILTERS.status === 'healthy') return !attention;
@@ -13281,6 +13303,7 @@ function renderAccounts(){
   const box = document.getElementById('accounts');
   const currentView = (window.VIEW_REALM || "intl");
   let list = accountsInView();
+  sanitizeAccountFilters(list);
   const skipIfSame = arguments[0] === true;
   if(ACCT_PAGE_REALM !== currentView){ ACCT_PAGE_REALM = currentView; ACCT_PAGE = 1; }
   const filterKey = ACCOUNT_FILTERS.query + '\u0001' + ACCOUNT_FILTERS.status
@@ -13289,16 +13312,20 @@ function renderAccounts(){
   if(groupSelect){
     const groups = Array.from(new Set(list.map(a => String(a.group || '')).filter(Boolean))).sort();
     const current = ACCOUNT_FILTERS.group;
-    groupSelect.innerHTML = '<option value="">全部分组</option>'
+    groupSelect.innerHTML = '<option value="">全部分组</option><option value="__none__">未分组</option>'
       + groups.map(g => '<option value="' + esc(g) + '">' + esc(g) + '</option>').join('');
-    groupSelect.value = groups.includes(current) ? current : '';
+    groupSelect.value = (current === '__none__' || groups.includes(current)) ? current : '';
     if(groupSelect.value !== current) ACCOUNT_FILTERS.group = '';
   }
   if(ACCT_PAGE_FILTER !== filterKey){ ACCT_PAGE_FILTER = filterKey; ACCT_PAGE = 1; }
   const unfilteredCount = list.length;
   list = list.filter(accountMatchesFilters);
   const filterCount = document.getElementById('accountFilterCount');
-  if(filterCount) filterCount.textContent = '显示 ' + list.length + ' / ' + unfilteredCount + ' 个账号';
+  if(filterCount){
+    const labels = accountFilterLabels();
+    filterCount.textContent = '显示 ' + list.length + ' / ' + unfilteredCount + ' 个账号'
+      + (labels.length ? ' · 筛选：' + labels.join('、') : '');
+  }
   // 排序：停用的永远沉底（备注/权重再高也一样）→ 备注是启用组内的加分项
   // （有备注的账号只在同权重时排前面，不再全局置顶）→ 权重高的在前 →
   // 同权重保持服务端顺序稳定，表格不乱跳。
@@ -13324,7 +13351,10 @@ function renderAccounts(){
     list.length ? ('（' + viewName + '共 ' + list.length + ' 个，启用 ' + usable + ' 个）') : '';
   if(!list.length){
     if(unfilteredCount){
-      box.innerHTML = '<div class="console-filter-empty"><span>没有符合当前条件的账号</span><button type="button" class="sec mini" onclick="clearAccountFilters()">清除筛选</button></div>';
+      const labels = accountFilterLabels();
+      box.innerHTML = '<div class="console-filter-empty"><span>没有符合当前条件的账号'
+        + (labels.length ? '（' + esc(labels.join('、')) + '）' : '')
+        + '</span><button type="button" class="sec mini" onclick="clearAccountFilters()">清除筛选</button></div>';
       return;
     }
     box.innerHTML =
@@ -13430,7 +13460,7 @@ async function loadAccounts(poll){
 async function fetchCredits(btn){
   if(btn){ btn.disabled = true; btn.textContent = '刷新中...'; }
   const currentView = (window.VIEW_REALM || "intl");
-  const group = String(ACCOUNT_FILTERS.group || '').trim();
+  const group = ACCOUNT_FILTERS.group === '__none__' ? '' : String(ACCOUNT_FILTERS.group || '').trim();
   const viewName = group ? ('分组「' + group + '」') : (currentView === 'cn' ? '国内版' : '国际版');
   try{
     const payload = {realm: currentView};
@@ -13725,7 +13755,7 @@ async function testAccounts(btn){
   openTestAll();
   try{
     const payload = {realm: window.VIEW_REALM};
-    if(ACCOUNT_FILTERS.group) payload.group = ACCOUNT_FILTERS.group;
+    if(ACCOUNT_FILTERS.group && ACCOUNT_FILTERS.group !== '__none__') payload.group = ACCOUNT_FILTERS.group;
     const r = await postJSON('/accounts/test', payload);
     renderTestAll(r);
     const s = r.summary || {};
@@ -13800,7 +13830,7 @@ async function refreshAccounts(btn){
   if(btn){ btn.disabled = true; btn.textContent = '刷新中...'; }
   try{
     const payload = {};
-    if(ACCOUNT_FILTERS.group) payload.group = ACCOUNT_FILTERS.group;
+    if(ACCOUNT_FILTERS.group && ACCOUNT_FILTERS.group !== '__none__') payload.group = ACCOUNT_FILTERS.group;
     const r = await postJSON('/accounts/refresh', payload);
     const results = r.results || [];
     const okc = results.filter(x=>x.ok).length;
@@ -13829,7 +13859,7 @@ async function setAll(enable, btn){
   }
 }
 async function setCurrentGroup(enable, btn){
-  const group = String(ACCOUNT_FILTERS.group || '').trim();
+  const group = ACCOUNT_FILTERS.group === '__none__' ? '' : String(ACCOUNT_FILTERS.group || '').trim();
   if(!group){ toast('请先在账号筛选栏选择分组', 'warn'); return; }
   if(!confirm((enable ? '启用' : '停用') + '分组「' + group + '」中的全部账号？')) return;
   if(btn) btn.disabled = true;
