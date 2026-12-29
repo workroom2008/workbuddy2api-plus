@@ -365,8 +365,8 @@ curl http://<NAS地址>:8788/v1/models -H "Authorization: Bearer <API_KEY>"
 ### 版本号规则
 
 - 语义化版本 `vX.Y.Z`：不兼容变更升 X，新功能升 Y，修复升 Z。
-- 仓库根目录 `VERSION` 文件是**单一事实源**（当前 `2.4.6`）；发版先改它，
-  再打同名标签 `v2.4.6`，CI 校验标签、`VERSION`、OpenWrt `PKG_VERSION`
+- 仓库根目录 `VERSION` 文件是**单一事实源**（当前 `2.4.7`）；发版先改它，
+  再打同名标签 `v2.4.7`，CI 校验标签、`VERSION`、OpenWrt `PKG_VERSION`
   三者一致才出包。此前 `2.0.1` 是写死在代码里的内部版本号，`v2.1.0`
   是首个正式标签，保证旧部署的更新检查能看到新版。
 - 镜像标签只有一种：打 `vX.Y.Z` 标签时构建并推 `:latest`，不推版本 /
@@ -447,6 +447,12 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
   一提交扇出两条记录），直推 main 靠推送前的本地全量测试把关。
 
 ## 八、版本更新记录
+
+### v2.4.7
+
+凭证预刷新 ambiguous 失败改宽限重试节奏：响应丢失后按退避
+（10s 翻倍封顶 120s）在 900s 宽限期内重试，不再 park 账号
+一小时；宽限耗尽才暂缓一小时。详见 docs/CHANGELOG.md。
 
 ### v2.4.6
 

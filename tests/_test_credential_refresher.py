@@ -24,6 +24,33 @@ class CredentialRefresherTest(unittest.TestCase):
         out=r.refresh_due()
         self.assertEqual(sorted(out),["due00001","exp00001"])
         self.assertEqual((fresh.calls,key.calls,nrt.calls,off.calls),(0,0,0,0))
+    def test_ambiguous_retries_on_backoff_not_parked(self):
+        bad=FakeAccount("amb00001",60,ok=False)
+        now=time.time()
+        bad._refresh_ambiguous_until=now+900
+        bad._refresh_backoff_until=now+10
+        r=wb_accounts.CredentialRefresher(FakePool([bad]))
+        self.assertEqual(r.refresh_due(now=now),[])
+        self.assertNotIn("amb00001",r._parked)
+        # not due before backoff elapses
+        self.assertEqual(r.refresh_due(now=now+5),[]); self.assertEqual(bad.calls,1)
+        # due after backoff; success clears grace state
+        bad.ok=True
+        self.assertEqual(r.refresh_due(now=now+11),["amb00001"])
+        self.assertEqual(r._grace_retries,{})
+    def test_ambiguous_grace_exhausted_parks(self):
+        bad=FakeAccount("amb00002",60,ok=False)
+        now=time.time()
+        bad._refresh_ambiguous_until=now+900
+        bad._refresh_backoff_until=now+10
+        r=wb_accounts.CredentialRefresher(FakePool([bad]))
+        r.refresh_due(now=now)
+        # next failure would retry past the anchored deadline -> park 1h
+        bad._refresh_ambiguous_until=now+1800
+        bad._refresh_backoff_until=now+1000
+        self.assertEqual(r.refresh_due(now=now+11),[])
+        self.assertIn("amb00002",r._parked)
+        self.assertEqual(r._grace_retries,{})
     def test_failure_parked(self):
         bad=FakeAccount("bad00001",60,ok=False)
         r=wb_accounts.CredentialRefresher(FakePool([bad]))

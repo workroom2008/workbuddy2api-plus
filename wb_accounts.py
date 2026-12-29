@@ -4955,9 +4955,13 @@ class CredentialRefresher(threading.Thread):
     within ``lead_seconds`` (already-expired ones included, as long as a
     refresh token is present), so the rotating refresh token keeps being
     renewed while it is still valid. Static API-key accounts never expire
-    and are skipped. A failed refresh is parked for an hour so a dead
-    credential is not hammered every tick; the account keeps its
-    ``token_expired`` flag and the dashboard still shows it needs re-login.
+    and are skipped. A definitively failed refresh is parked for an hour
+    so a dead credential is not hammered every tick. An ambiguous failure
+    (response possibly lost after upstream rotation) is different: it is
+    retried on the account's backoff rhythm inside the bounded grace
+    window instead of being parked for an hour, so a transient network
+    blip recovers in seconds-to-minutes; only when the grace window is
+    exhausted does the one-hour park apply.
     """
 
     def __init__(self, pool, interval_seconds=600, lead_seconds=6 * 3600):
@@ -4973,6 +4977,9 @@ class CredentialRefresher(threading.Thread):
         self._wake = threading.Event()
         self._parked = {}          # uid -> epoch until which we skip it
         self._failed_cooldown = 3600.0
+        # uid -> (retry epoch, grace deadline epoch) for ambiguous
+        # failures being retried on the backoff rhythm.
+        self._grace_retries = {}
 
     def log(self, msg):
         stamp = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -5012,6 +5019,9 @@ class CredentialRefresher(threading.Thread):
                 continue
             if self._parked.get(account.uid, 0) > now:
                 continue
+            retry = self._grace_retries.get(account.uid)
+            if retry and retry[0] > now:
+                continue
             exp = account.expires_at or jwt_exp(account.access_token)
             if exp and exp - now <= lead:
                 due.append(account)
@@ -5028,6 +5038,8 @@ class CredentialRefresher(threading.Thread):
                 ok = False
                 self.last_error = str(exc)
             if ok:
+                self._grace_retries.pop(account.uid, None)
+                self._parked.pop(account.uid, None)
                 refreshed.append(account.uid)
                 self.log("已自动刷新 %s 的凭证（新到期 %s）"
                          % (account.uid[:8],
@@ -5035,8 +5047,27 @@ class CredentialRefresher(threading.Thread):
                                           time.localtime(account.expires_at))
                             if account.expires_at else "未知"))
             else:
-                self._parked[account.uid] = now + self._failed_cooldown
                 self.last_error = getattr(account, "last_error", "") or "refresh failed"
+                grace_until = getattr(account, "_refresh_ambiguous_until", 0.0) or 0.0
+                if grace_until > now:
+                    # Ambiguous: retry on the backoff rhythm within the
+                    # grace window. The deadline is anchored at the first
+                    # ambiguous failure of this streak so repeated network
+                    # failures cannot extend grace forever.
+                    prev = self._grace_retries.get(account.uid)
+                    deadline = prev[1] if prev else grace_until
+                    backoff_until = getattr(account, "_refresh_backoff_until", 0.0) or 0.0
+                    retry_at = max(backoff_until, now + REFRESH_AMBIGUOUS_BACKOFF_BASE)
+                    if retry_at <= deadline:
+                        self._grace_retries[account.uid] = (retry_at, deadline)
+                        self.log("自动刷新 %s 响应丢失，%ds 后宽限重试: %s"
+                                 % (account.uid[:8], int(retry_at - now + 0.999),
+                                    self.last_error))
+                        continue
+                    self._grace_retries.pop(account.uid, None)
+                else:
+                    self._grace_retries.pop(account.uid, None)
+                self._parked[account.uid] = now + self._failed_cooldown
                 self.log("自动刷新 %s 凭证失败，暂缓一小时: %s"
                          % (account.uid[:8], self.last_error))
         self.last_run = now
@@ -5053,7 +5084,11 @@ class CredentialRefresher(threading.Thread):
             except Exception as exc:
                 self.last_error = str(exc)
                 self.log("凭证刷新循环异常: %s" % exc)
-            self._wake.wait(timeout=self._settings()[2])
+            timeout = self._settings()[2]
+            if self._grace_retries:
+                earliest = min(v[0] for v in self._grace_retries.values())
+                timeout = min(timeout, max(1.0, earliest - time.time()))
+            self._wake.wait(timeout=timeout)
             self._wake.clear()
 
     def status(self):
@@ -5065,6 +5100,8 @@ class CredentialRefresher(threading.Thread):
             "last_run": self.last_run,
             "last_refreshed": [uid[:8] for uid in self.last_refreshed],
             "last_error": self.last_error,
+            "grace_retries": {uid[:8]: round(max(0.0, v[0] - time.time()))
+                              for uid, v in self._grace_retries.items()},
             "logs": self.logs[-10:],
         }
 
