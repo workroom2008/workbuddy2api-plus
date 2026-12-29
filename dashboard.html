@@ -2490,6 +2490,10 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '任务与福利': 'Tasks & rewards',
     '国际版每日活跃福利': 'Daily activity rewards (Global)',
     '已获取福利总积分': 'Total reward credits earned',
+    '昨日': 'Yesterday', '近7天': 'Last 7 days',
+    '今日到期': 'Expiring today',
+    '净变化 = 新增 - 到期 - 消耗': 'net = earned - expired - used',
+    '累计台账，只增不减': 'Cumulative ledger, never decreases',
     '每日活跃打卡、Buddy 加油站、成长任务与福利积分总览。': 'Daily check-in, Buddy refuel and an overview of growth tasks plus reward credits.',
     '福利': 'rewards',
     '国内版签到': 'China check-in',
@@ -7720,7 +7724,8 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
       <div class="card accent">
         <div class="k">已获取福利总积分</div>
         <div class="v" id="cnTotalGranted" style="color:var(--accent)">-</div>
-        <div id="cnTotalGrantedToday" style="font-size:11px;color:var(--dim);margin-top:4px">累计台账，只增不减</div>
+        <div id="cnTotalGrantedToday" style="font-size:11px;color:var(--dim);margin-top:4px;line-height:1.5">累计台账，只增不减</div>
+        <div id="cnTotalGrantedExpiry" style="font-size:11px;color:var(--dim);margin-top:2px;line-height:1.5"></div>
       </div>
     </div>
 
@@ -10746,7 +10751,19 @@ async function loadGrowthTasks(){
             w = (g.welfare.by_uid || {})[CURRENT_GROWTH_UID] || {total:0, today:0};
           }
           cnTotalEl.textContent = '+' + fmt(w.total || 0) + ' 积分';
-          if(todayEl) todayEl.textContent = '今日 +' + fmt(w.today || 0) + ' · 累计台账，只增不减';
+          if(todayEl) todayEl.textContent = '今日 +' + fmt(w.today || 0)
+            + ' · 昨日 +' + fmt(w.yesterday || 0)
+            + ' · 近7天 +' + fmt(w.last7 || 0);
+          const expiryEl = document.getElementById("cnTotalGrantedExpiry");
+          if(expiryEl){
+            // 总余额净变化 = 新增 - 到期 - 消耗：签到包约 31 天后到期，
+            // 每天新增与每天到期相抵时总余额看着不涨，这里把到期量摆出来。
+            expiryEl.textContent = (w.expiring_today != null)
+              ? '今日到期 ' + fmt(w.expiring_today)
+                + ' · 7天内到期 ' + fmt(w.expiring_7d || 0)
+                + '（净变化 = 新增 - 到期 - 消耗）'
+              : '累计台账，只增不减';
+          }
         } else {
           // 后端未返回台账时回退旧现算口径
           let gRows = (g.rows || []).filter(x => x.realm === 'cn');

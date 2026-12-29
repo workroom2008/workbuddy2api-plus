@@ -13,6 +13,7 @@ import threading
 import time
 import random
 import wb_tasks
+import wb_welfare
 import wb_plus
 import wb_quota_scan
 import wb_settings
@@ -482,6 +483,13 @@ class Scheduler:
                         res = acc.checkin(trigger="scheduler")
                         if res.get("ok"):
                             checkin_count += 1
+                            # 签到包要刷一次积分才进快照；刷新成功即推进
+                            # 福利台账（fetch_credits 内钩子），今日新增
+                            # 不等面板打开。刷失败不影响签到结论。
+                            try:
+                                acc.fetch_credits()
+                            except Exception:
+                                pass
                             self.log(f"✓ 账号 [{uid8}] 自动签到成功: {res.get('msg')}")
                         else:
                             self.log(f"! 账号 [{uid8}] 自动签到未成功: {res.get('error') or res.get('msg')}")
@@ -587,6 +595,15 @@ class Scheduler:
         if daily_chat_targets:
             daily_chat_count = self._run_daily_chat_batch(daily_chat_targets)
 
+        # 调度周期结束推进福利台账：全池快照齐全时可建基线，缺快照
+        # 自动降级为局部登记。签到/成长/旅行领奖的新包当轮落盘。
+        try:
+            _directory = getattr(self.pool, "dir", "") or ""
+            if _directory:
+                wb_welfare.advance_from_accounts(
+                    _directory, accounts, complete=True)
+        except Exception:
+            pass
         self.log(f"巡检完成：Token保活 {refreshed_count} 个，国内签到 {checkin_count} 个，活跃上报 {report_count} 个，成长任务 {growth_count} 个，猫猫日常 {travel_count} 个，国际活跃 {daily_chat_count} 个")
         # 第2批 执行回执 + 告警评估（签到失败/到期/劣化，webhook+PushPlus 去重）
         try:

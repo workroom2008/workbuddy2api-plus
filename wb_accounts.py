@@ -21,6 +21,7 @@ import wb_identity
 import wb_plus
 import wb_settings
 import wb_tiers
+import wb_welfare
 import wb_upstream_pool
 import wb_webagent
 import wb_webprompts
@@ -3934,6 +3935,15 @@ class Account(object):
                         "积分刷新失败，已保留上次快照：%s" % exc)
                 return {"ok": False, "error": "积分刷新失败：%s" % exc}
             if isinstance(res, dict) and res.get("ok"):
+                # 福利台账随每次积分刷新推进（局部快照，只登记新包不建
+                # 基线）：调度签到/任务领奖后不用等面板打开自动化页，
+                # 今日新增当场落盘。台账失败绝不拖垮积分刷新本身。
+                if self.realm == "cn" and self.path:
+                    try:
+                        wb_welfare.advance_from_accounts(
+                            os.path.dirname(self.path), [self])
+                    except Exception:
+                        pass
                 self.revive_balance_cooldown()
                 # 档位跟着积分刷新走（#505）：同一处节流、同一个后台循环，
                 # 不新开定时器；失败不写结论，旧值和时间戳原样保留。

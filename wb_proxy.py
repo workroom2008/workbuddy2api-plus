@@ -6933,6 +6933,13 @@ def _credits_sweep(targets, paced=True):
             res = {"ok": False, "error": str(exc)}
         results.append({"uid": account.uid, "ok": res.get("ok", False),
                         "credits": account.credits, "error": res.get("error", "")})
+    # 积分刷新批次结束推进福利台账（单账号刷新已在 fetch_credits 内
+    # 推进，这里兜住整批快照；局部快照只登记新包不建基线）。
+    try:
+        wb_welfare.advance_from_accounts(
+            ACCOUNTS_DIR, [a for a in targets if a is not None])
+    except Exception:
+        pass
     return results
 
 # ------------------------------------------------- 一键做任务异步 job（实时进度）
@@ -6992,6 +6999,17 @@ def run_tasks_batch(targets, claim=True, emit=None):
                 _baseline_remain = float(acc.credits.get("remain"))
         except (TypeError, ValueError):
             _baseline_remain = None
+        # 对账差额拆到期因素：先记下该账号今日到期包剩余，结束时余额
+        # 增量若被到期扣成负数，回执里能把这笔单独说明，而不是只报
+        # 一个看不懂的负差额。
+        _expiring_today_before = 0.0
+        try:
+            import datetime as _dt
+            _exp = wb_welfare.expiring_amounts(
+                wb_welfare.snapshot_rows([acc]), _dt.date.today())
+            _expiring_today_before = _exp.get(str(acc.uid), (0.0, 0.0))[0]
+        except Exception:
+            _expiring_today_before = 0.0
         uid_str = acc.uid[:8] if acc.uid else "?"
         nick = acc.nickname or uid_str
         _emit(f"====== 正在为账号 [{nick} ({acc.uid})] 执行全自动成长任务 "
@@ -7055,15 +7073,25 @@ def run_tasks_batch(targets, claim=True, emit=None):
             _delta = round(_after_remain - _baseline_remain, 2)
             _diff = round(_delta - float(earned or 0), 2)
             _threshold = max(5.0, abs(float(earned or 0)) * 0.1)
+            _expiry_note = ""
+            if _diff < 0 and _expiring_today_before > 0:
+                _expiry_note = ("差额含到期/消耗因素：该账号今日到期包"
+                                "剩余 %s，到期扣减不算在自报领取里，"
+                                "余额增量因此低于领取数"
+                                % round(_expiring_today_before, 2))
             reconcile = {"baseline_remain": _baseline_remain,
                          "after_remain": _after_remain, "delta": _delta,
                          "reported": earned, "diff": _diff,
+                         "expiring_today": round(_expiring_today_before, 2),
+                         "expiry_note": _expiry_note,
                          "ok": abs(_diff) <= _threshold}
             if not reconcile["ok"]:
                 _warn = ("对账差额: 账号 %s 自报领取 +%s，余额实际增量 %s，"
                          "差额 %s（基线 %s → %s）"
                          % (nick, earned, _delta, _diff,
                             _baseline_remain, _after_remain))
+                if _expiry_note:
+                    _warn += "；" + _expiry_note
                 reconcile_warnings.append(_warn)
                 _emit("  ⚠ " + _warn)
                 log("tasks/run reconcile: " + _warn, level="WARN")
@@ -7100,12 +7128,17 @@ def run_tasks_batch(targets, claim=True, emit=None):
         f"[任务福利] 批量成长任务执行完成，共 {len(targets)} 个账号"
         f"（成功 {ok_count}，失败 {fail_count}），新增积分 +{total_credit}",
         tag="tasks")
+    # 任务领奖批次结束推进台账（不再只读 peek）：本批新包当场登记，
+    # 今日新增与自报领取同一时刻对账。
     try:
-        _welfare_today = wb_welfare.peek(ACCOUNTS_DIR).get("today")
+        _welfare = wb_welfare.advance_from_accounts(ACCOUNTS_DIR, targets)
+        _welfare_today = _welfare.get("today")
     except Exception:
+        _welfare = None
         _welfare_today = None
     return {
         "reconcile_warnings": reconcile_warnings,
+        "welfare": _welfare,
         "welfare_today": _welfare_today,
         "ok": fail_count == 0,
         "partial": 0 < fail_count < len(results),
@@ -25249,6 +25282,13 @@ class Handler(BaseHTTPRequestHandler):
             if account is None:
                 continue
             res = account.checkin(trigger="manual")
+            if res.get("ok"):
+                # 签到包进快照并推进福利台账，今日新增当场可见；
+                # 刷失败不影响签到结论。
+                try:
+                    account.fetch_credits()
+                except Exception:
+                    pass
             nick = account.nickname or account.uid[:8]
             add_log_entry(f"[任务福利] 账号 [{nick}] 每日签到: {res.get('msg') if res.get('ok') else res.get('error')}",
                           level="INFO" if res.get("ok") else "WARN", tag="tasks")
