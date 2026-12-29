@@ -233,6 +233,35 @@ def _retryable(exc):
     return False
 
 
+def _refresh_failure_kind(exc, detail=""):
+    """刷新失败归类："auth"（明确凭证被拒）/ "ambiguous"（可能已旋转）/
+    "other"（明确没旋转、也不是凭证问题）。
+
+    刷新是旋转式非幂等操作：请求一旦到达上游，旧 refresh token 就可能
+    已被作废。所以只有上游**明确回答**的失败才算数：
+      - 凭证形状的 401（_auth_failure_text 同口径，代理 HTML 页不算）
+        -> "auth"，可以判失效（ambiguous 宽限期内除外，见 refresh）。
+      - 其它 HTTP 回答（400/403/404/429 等）：上游收到了并拒绝/限流，
+        没有旋转 -> "other"，不判失效、也不进 ambiguous 状态。
+      - TLS 证书校验失败：请求根本没到上游 -> "other"。
+      - 其余一切（超时、断连、URLError、5xx、响应体截断/非 JSON）：
+        无法区分「没到上游」与「已旋转但响应丢失」-> "ambiguous"，
+        绝不判失效，进退避 + 宽限（见 Account._note_refresh_ambiguous）。
+    """
+    if is_tls_verify_error(exc):
+        return "other"
+    if isinstance(exc, urllib.error.HTTPError):
+        # detail 是调用方拼好的 http_error_message（含 WWW-Authenticate
+        # 挑战）：只看 str(exc) 会漏掉 APISIX 把 invalid_token 放在头里
+        # 的那种 401，也分不清代理的 HTML 401 页。
+        if exc.code == 401 and _auth_failure_text(detail or str(exc)):
+            return "auth"
+        if exc.code >= 500:
+            return "ambiguous"
+        return "other"
+    return "ambiguous"
+
+
 def web_origin_for(realm):
     """Web-console origin per realm (CN vs international)."""
     return WEB_ORIGIN_CN if str(realm or "").lower() == "cn" else WEB_ORIGIN
@@ -298,8 +327,9 @@ def urlopen(req, timeout=30, proxy=""):
 
     urllib 的 AbstractHTTPHandler.do_open 会写死 Connection: close，每个请求都得
     重新 TCP+TLS 握手（真机实测 118.0ms，是请求路径上最大的一笔开销）。默认改走
-    wb_upstream_pool：按（目标, 代理串, 凭据摘要）分池复用连接——不同账号不共用
-    同一条 TCP/TLS 连接，同一账号仍复用。不能逐字节对齐 urllib 语义的请求（非
+    wb_upstream_pool：按（目标, 代理串, 身份摘要）分池复用连接——不同账号不共用
+    同一条 TCP/TLS 连接，同一账号仍复用（身份优先 X-User-Id，token 旋转不换键）。
+    不能逐字节对齐 urllib 语义的请求（非
     http(s) 目标、非 HTTP 代理、需要跟随的 3xx 重定向）由 PoolBypass 回退到下面
     这条原来的路，行为与改动前一致；WB_UPSTREAM_KEEPALIVE=0 时整条路径都与改动
     前相同。
@@ -387,6 +417,26 @@ AUTH_STATE_PATH = "/v2/plugin/auth/state"
 AUTH_TOKEN_PATH = "/v2/plugin/auth/token"
 LOGIN_ACCOUNT_PATH = "/v2/plugin/login/account"
 REFRESH_PATH = "/v2/plugin/auth/token/refresh"
+
+#: 刷新单飞/旋转丢失保护的几个窗口（见 Account.refresh）。
+#: - 排队复用：并发调用者在锁外排队时若前一位已完成刷新，后到者直接复用
+#:   其结果（成功且 token 未过期 -> True；失败 -> False），不再打上游。
+#:   失败结果只在完成后的这个窗口内复用，拖太久的调用者自己重新尝试。
+#: - ambiguous 退避：刷新请求网络类失败（响应可能已在上游完成旋转、只是
+#:   没回到本机）后，下一次刷新 POST 至少隔这么久，连续 ambiguous 逐次
+#:   翻倍封顶——立刻重打旧 refresh token 可能撞上「已被旋转作废」的 401。
+#: - ambiguous 宽限：ambiguous 失败后的这个窗口内，紧跟而来的 401 不立即
+#:   判 token_expired（旧 token 失效可能正是那次丢失的旋转造成的），先
+#:   冷却 + 退避后宽限重试刷新；窗口过后仍 401 才判死。窗口有界，账号
+#:   不会因为一次网络抖动被无限期赦免，也不会被一次抖动直接弄死。
+REFRESH_FAILURE_REUSE_SECONDS = 30.0
+REFRESH_AMBIGUOUS_BACKOFF_BASE = 10.0
+REFRESH_AMBIGUOUS_BACKOFF_MAX = 120.0
+REFRESH_AMBIGUOUS_GRACE_SECONDS = 900.0
+#: 新 token 落盘的立即重试次数（含首次）：旋转已在上游生效，落盘失败
+#: 绝不能回退旧 token，只能内存保留新 token 并重试落盘（见
+#: Account._persist_refreshed_token）。
+REFRESH_PERSIST_ATTEMPTS = 3
 CHECKIN_PATH = "/v2/billing/meter/daily-checkin"
 GET_RESOURCE_PATH = "/v2/billing/meter/get-user-resource"
 RESOURCE_SUMMARY_PATH = "/billing/meter/get-user-resource-summary"
@@ -1310,6 +1360,23 @@ class Account(object):
         # The dashboard snapshots this state while request threads update it.
         # Keep it separate from _refresh_lock, which spans network requests.
         self._throttle_lock = threading.Lock()
+        # 刷新单飞 + 旋转丢失保护的运行时状态（不落盘、不进 to_dict：
+        # 描述的是本进程最近一次刷新尝试，重启后账号按凭证档重新判定）。
+        # _refresh_attempt_seq 每完成一次真正的上游刷新尝试 +1；调用者在
+        # 排队前记下它，进锁后发现变了，说明排队期间已有人刷新完，直接
+        # 复用 _refresh_last_result，不再重复打上游（见 refresh()）。
+        self._refresh_attempt_seq = 0
+        self._refresh_last_result = None
+        self._refresh_last_completed_at = 0.0
+        # ambiguous = 上次刷新网络类失败、可能已在上游旋转但响应丢失。
+        # _refresh_ambiguous_until 是 401 宽限截止，_refresh_backoff_until
+        # 是下一次刷新 POST 的最早时刻，streak 驱动退避翻倍。
+        self._refresh_ambiguous_until = 0.0
+        self._refresh_backoff_until = 0.0
+        self._refresh_ambiguous_streak = 0
+        # 新 token 已在内存生效但落盘失败：下一次 refresh()/save() 重试
+        # 落盘，绝不回退旧 token（旧的可能已被上游旋转作废）。
+        self._refresh_persist_pending = False
 
     def to_dict(self):
         """Full view of the account, including live state.
@@ -1483,6 +1550,17 @@ class Account(object):
             "credentialState": self.credential_state(),
             "credentialStateLabel": wb_plus.CREDENTIAL_STATE_LABELS.get(
                 self.credential_state(), ""),
+            # 旋转丢失保护的可观测面：ambiguous 宽限内为 True，面板/排障
+            # 能看出「这个号刚经历一次响应丢失的刷新、正在宽限重试」，
+            # 而不是只看到一个莫名的 lastError。backoffFor 是下一次刷新
+            # POST 还要等几秒（0/None = 现在就可以刷）。
+            "refreshAmbiguous": bool(
+                getattr(self, "_refresh_ambiguous_until", 0.0) > now),
+            "refreshBackoffFor": (
+                round(max(0.0, getattr(self, "_refresh_backoff_until", 0.0)
+                          - now)) or None),
+            "refreshPersistPending": bool(
+                getattr(self, "_refresh_persist_pending", False)),
             "canCheckin": self.realm == "cn" and not self.uses_enterprise_billing(),
             "canDailyChat": self.realm == "intl",
             "canReportActivity": (self.realm in ("cn", "intl")
@@ -1566,6 +1644,9 @@ class Account(object):
                     pass
                 raise
         self.path = path
+        # 任何一次成功落盘写的都是内存里的当前 token，刷新后的待重试
+        # 落盘随之完成（见 _persist_refreshed_token）。
+        self._refresh_persist_pending = False
         return path
 
     def delete(self):
@@ -2176,6 +2257,13 @@ class Account(object):
                 # 算成不可用。刷新是网络动作，探针不该因它抖动，也不该把一
                 # 次失败放大成每个模型一次重试。
                 return True
+            if self._refresh_backoff_remaining() > 0:
+                # ambiguous 退避期内刷新 POST 被门控（refresh() 会直接
+                # 返回 False），但当前 token 按本地到期时间还没过期：
+                # 先用它接单，真被上游 401 了再走宽限路径。按 refresh()
+                # 的 False 把一个可能还活着的账号踢出池子，正是旋转丢失
+                # 保护要避免的误杀。
+                return True
             return self.refresh()
         if not refresh:
             return True
@@ -2406,14 +2494,151 @@ class Account(object):
         """这个帐号目前身分该打的端点。"""
         return wb_identity.endpoint_for(self.realm, self.product)[0]
 
-    def refresh(self):
-        # Serialise refreshes per account, then re-check inside the lock: the
-        # upstream rotates the refresh token, so two concurrent refreshes can
-        # make the second one send a token that the first already consumed.
-        with self._refresh_lock:
-            return self._refresh_locked()
+    # ---- 刷新单飞 / 旋转丢失保护（状态字段见 __init__） ----
 
-    def _refresh_locked(self):
+    def _refresh_backoff_remaining(self, now=None):
+        """下一次刷新 POST 还要等几秒（0 = 现在就可以刷）。"""
+        now = time.time() if now is None else now
+        return max(0.0, getattr(self, "_refresh_backoff_until", 0.0) - now)
+
+    def _refresh_grace_active(self, now=None):
+        """是否在 ambiguous 宽限期内（紧跟的 401 暂不判失效）。"""
+        now = time.time() if now is None else now
+        return getattr(self, "_refresh_ambiguous_until", 0.0) > now
+
+    def _clear_refresh_ambiguous(self):
+        self._refresh_ambiguous_until = 0.0
+        self._refresh_backoff_until = 0.0
+        self._refresh_ambiguous_streak = 0
+
+    def _refresh_backoff_wait(self):
+        """当前 ambiguous 连败次数对应的退避秒数（翻倍封顶）。"""
+        streak = max(1, int(getattr(self, "_refresh_ambiguous_streak", 0)))
+        return min(REFRESH_AMBIGUOUS_BACKOFF_BASE * (2 ** (streak - 1)),
+                   REFRESH_AMBIGUOUS_BACKOFF_MAX)
+
+    def _note_refresh_ambiguous(self, exc):
+        """记一次「可能已旋转但响应丢失」的刷新失败。
+
+        不标 token_expired：旧 token 可能已经失效（旋转生效）也可能还
+        活着（请求没到上游），两种情况都不能靠猜判死。改为进退避 +
+        宽限：退避期内不再打刷新 POST（立刻重打旧 refresh token 可能
+        撞上已被作废的 401），宽限期内紧跟的 401 先不判失效，退避后
+        宽限重试一次刷新——上游若有旧 token 复用宽限或其实没旋转，
+        这次重试就能把账号救回来。
+        """
+        now = time.time()
+        self._refresh_ambiguous_streak = \
+            int(getattr(self, "_refresh_ambiguous_streak", 0)) + 1
+        wait = self._refresh_backoff_wait()
+        self._refresh_backoff_until = now + wait
+        self._refresh_ambiguous_until = now + REFRESH_AMBIGUOUS_GRACE_SECONDS
+        self._set_last_error(
+            "refresh 响应丢失（可能已旋转），%ds 后宽限重试: %s"
+            % (int(wait), exc))
+
+    def _mark_token_expired(self, reason):
+        """判凭证失效的统一入口；ambiguous 宽限期内暂缓判定。
+
+        返回 True = 已标 token_expired；False = 宽限期内暂不判死
+        （旧 token 的 401 可能正是那次丢失的旋转造成的，先退避后
+        宽限重试刷新）。宽限有界（REFRESH_AMBIGUOUS_GRACE_SECONDS），
+        窗口过后同样的 401 照常判死。调用方不得持有 _throttle_lock
+        （这里要写 last_error）。
+        """
+        if self._refresh_grace_active():
+            self._set_last_error(
+                "%s（ambiguous 宽限期内，暂不判失效，退避后重试刷新）"
+                % reason)
+            return False
+        self.token_expired = True
+        self._clear_refresh_ambiguous()
+        if reason:
+            self._set_last_error(reason)
+        return True
+
+    def _record_refresh_attempt(self, result):
+        """记一次真正的上游刷新尝试完成，供排队调用者复用结果。"""
+        self._refresh_attempt_seq = \
+            int(getattr(self, "_refresh_attempt_seq", 0)) + 1
+        self._refresh_last_result = bool(result)
+        self._refresh_last_completed_at = time.time()
+
+    def _persist_refreshed_token(self):
+        """把刚旋转的新 token 落盘；失败重试，内存绝不回退旧 token。
+
+        旋转已在上游生效，旧 token 可能已被作废：落盘失败时回退内存
+        等于主动把账号弄死。所以失败只记 _refresh_persist_pending，
+        下一次 refresh()/save() 再重试落盘；refresh() 本身仍报成功
+        （token 在内存里是活的，报失败会让调用方按 401 处置误杀）。
+        """
+        if not self.path:
+            self._refresh_persist_pending = False
+            return True
+        directory = os.path.dirname(self.path) or "."
+        last_exc = None
+        for attempt in range(1, REFRESH_PERSIST_ATTEMPTS + 1):
+            try:
+                self.save(directory)
+                self._refresh_persist_pending = False
+                return True
+            except Exception as exc:
+                last_exc = exc
+                if attempt < REFRESH_PERSIST_ATTEMPTS:
+                    time.sleep(0.2 * attempt)
+        self._refresh_persist_pending = True
+        self._set_last_error(
+            "token 已刷新但落盘失败（内存保留新 token，将重试落盘）: %s"
+            % last_exc)
+        return False
+
+    def _retry_persist_pending(self):
+        """有待落盘的新 token 时先重试一次落盘（refresh 入口调用）。"""
+        if not getattr(self, "_refresh_persist_pending", False) \
+                or not self.path:
+            return
+        try:
+            self.save(os.path.dirname(self.path) or ".")
+            self._refresh_persist_pending = False
+        except Exception:
+            # 仍失败：pending 保留（save 成功才会清），本次刷新照常走，
+            # 不能因为磁盘问题把刷新本身堵死。
+            self._refresh_persist_pending = True
+
+    def refresh(self, force=False):
+        """刷新 access token（上游旋转 refresh token）。
+
+        单飞结果复用：并发调用者在锁外排队，进锁时若排队期间已有人
+        完成刷新，直接复用其结果（成功且 token 未过期 -> True，失败
+        -> False），不再重复打上游——重复刷新既浪费请求，又可能拿
+        已被前一位旋转消费掉的旧 refresh token 撞 401。
+        复用只认「排队期间完成」：刷新完成后才到达的调用（entry_seq
+        已是最新）照常自己打上游，所以 401 后刷新、手动刷新这类
+        顺序调用的语义不变，不会被刚成功的结果吞掉。
+        force=True 绕过复用与 ambiguous 退避，强制自己打一次上游
+        （调用方明确知道要一次新旋转时用；普通调用不要传）。
+        """
+        entry_seq = int(getattr(self, "_refresh_attempt_seq", 0))
+        with self._refresh_lock:
+            return self._refresh_locked(force=force, entry_seq=entry_seq)
+
+    def _refresh_locked(self, force=False, entry_seq=None):
+        # 先重试上次没落盘的新 token：哪怕本次只是排队复用结果，
+        # 也是一次把凭证档补齐的机会。
+        self._retry_persist_pending()
+        if not force and entry_seq is not None and entry_seq != int(
+                getattr(self, "_refresh_attempt_seq", 0)):
+            # 排队期间已有人刷新完：复用结果，不再打上游。
+            if getattr(self, "_refresh_last_result", None):
+                exp = self.expires_at or jwt_exp(self.access_token)
+                if self.access_token and (not exp or exp > time.time()):
+                    return True
+                # 复用的 token 已经过期：落下去自己再刷一次。
+            elif time.time() - getattr(
+                    self, "_refresh_last_completed_at", 0.0) \
+                    <= REFRESH_FAILURE_REUSE_SECONDS:
+                return False
+            # 失败结果太旧（排队/调度拖太久）：落下去自己重新尝试。
         if self.is_api_key:
             # 静态 Key 无法 refresh（refresh 端点只认 OAuth 设备流）。返回
             # False 而不是把 token_expired 置 True：这类账号按定义就是长期
@@ -2428,6 +2653,13 @@ class Account(object):
                 # 不可续期但能用：不标失效，继续留在选号池用到期。
                 self._set_last_error("no refresh token; usable until expiry")
             return False
+        if not force:
+            wait = self._refresh_backoff_remaining()
+            if wait > 0:
+                self._set_last_error(
+                    "refresh 退避中（上次响应丢失，可能已旋转），"
+                    "%ds 后宽限重试" % int(wait + 0.999))
+                return False
         cfg = get_realm_config(self.realm)
         url = cfg["chat_upstream"] + REFRESH_PATH
         headers = {
@@ -2447,33 +2679,74 @@ class Account(object):
         if self.enterprise_id:
             headers["X-Enterprise-Id"] = self.enterprise_id
         try:
+            # retries=1 是刻意的：刷新是旋转式非幂等操作，http_json 的
+            # 默认重试会在「已旋转但响应丢失」时拿旧 refresh token 重打，
+            # 撞上 401 把账号判死。失败分类与宽限重试在这一层做。
             payload = http_json(url, data=b"{}", method="POST", headers=headers, timeout=30,
-                                proxy=self.proxy)
+                                proxy=self.proxy, retries=1)
         except Exception as exc:
-            err_msg = str(exc)
-            if "401" in err_msg or "Authorization" in err_msg or "Unauthorized" in err_msg:
-                self.token_expired = True
-                self._set_last_error("登录已过期 (HTTP 401)，请重新登录")
+            detail = ""
+            if isinstance(exc, urllib.error.HTTPError):
+                try:
+                    detail = http_error_message(
+                        exc, exc.read(600).decode("utf-8", "replace"))
+                except Exception:
+                    detail = ""
+            kind = _refresh_failure_kind(exc, detail)
+            self._record_refresh_attempt(False)
+            if kind == "auth":
+                if self._refresh_grace_active():
+                    # 紧跟 ambiguous 失败的 401：可能正是那次丢失的旋转
+                    # 把旧 token 作废了，也可能上游复用宽限还没生效。
+                    # 先退避、宽限期内不判死；窗口过后仍 401 才判。
+                    self._refresh_backoff_until = \
+                        time.time() + self._refresh_backoff_wait()
+                    self._set_last_error(
+                        "登录已过期 (HTTP 401)，ambiguous 宽限期内"
+                        "暂不判失效，退避后重试刷新")
+                else:
+                    self._mark_token_expired(
+                        "登录已过期 (HTTP 401)，请重新登录")
+            elif kind == "ambiguous":
+                self._note_refresh_ambiguous(exc)
             else:
+                # 上游明确回答了（限流/WAF/证书问题等）：没旋转，
+                # 不判失效，也不进 ambiguous 状态。
                 self._set_last_error("refresh failed: %s" % exc)
             return False
-        data = (payload.get("data") or {})
+        data = (payload.get("data") or {}) if isinstance(payload, dict) else {}
+        if not isinstance(data, dict):
+            data = {}
         data = data.get("data") or data
+        if not isinstance(data, dict):
+            data = {}
         token = data.get("accessToken")
         if not token:
-            self.token_expired = True
-            self._set_last_error("refresh returned no token (%s)" % payload.get("msg"))
+            self._record_refresh_attempt(False)
+            msg = payload.get("msg") if isinstance(payload, dict) else None
+            if self._refresh_grace_active():
+                self._refresh_backoff_until = \
+                    time.time() + self._refresh_backoff_wait()
+                self._set_last_error(
+                    "refresh returned no token (%s)，ambiguous 宽限期内"
+                    "暂不判失效，退避后重试刷新" % msg)
+            else:
+                self._mark_token_expired(
+                    "refresh returned no token (%s)" % msg)
             return False
         self.access_token = token
         self.refresh_token = data.get("refreshToken") or self.refresh_token
         self.expires_at = jwt_exp(token) or self.expires_at
         self.token_expired = False
+        self._clear_refresh_ambiguous()
         with self._throttle_lock:
             self.last_error = ""
             self.cooldown_until = 0
-        if self.path and os.path.exists(os.path.dirname(self.path)):
-            self.save(os.path.dirname(self.path))
+        # 落盘失败不回退、不报失败：内存新 token 已生效，pending 重试。
+        self._persist_refreshed_token()
+        self._record_refresh_attempt(True)
         return True
+
 
     def task_active(self):
         """Whether scheduled / manual tasks may touch this account.
@@ -3520,13 +3793,21 @@ class Account(object):
                         s_res = http_json(summary_url, data=b"{}", method="POST", headers=headers,
                                           timeout=15, proxy=self.proxy)
                     except Exception:
-                        self.token_expired = True
-                        self._set_last_error("登录已过期，请重新登录")
-                        return {"ok": False, "error": "登录已过期，请在账号管理页重新扫码登录", "need_relogin": True}
+                        # ambiguous 宽限期内暂不判死（见 _mark_token_expired）：
+                        # need_relogin 只在真的判失效时才为 True。
+                        marked = self._mark_token_expired("登录已过期，请重新登录")
+                        return {"ok": False, "need_relogin": marked,
+                                "error": ("登录已过期，请在账号管理页重新扫码登录"
+                                          if marked else
+                                          "登录状态待确认（刷新响应丢失，宽限重试中）")}
                 else:
-                    self.token_expired = True
-                    self._set_last_error("登录已过期，请重新登录")
-                    return {"ok": False, "error": "登录已过期，请在账号管理页重新扫码登录", "need_relogin": True}
+                    # ambiguous 宽限期内暂不判死（见 _mark_token_expired）：
+                    # need_relogin 只在真的判失效时才为 True。
+                    marked = self._mark_token_expired("登录已过期，请重新登录")
+                    return {"ok": False, "need_relogin": marked,
+                            "error": ("登录已过期，请在账号管理页重新扫码登录"
+                                      if marked else
+                                      "登录状态待确认（刷新响应丢失，宽限重试中）")}
             else:
                 raise
         if s_res.get("code") != 0:
@@ -3654,13 +3935,21 @@ class Account(object):
                         try:
                             res = fetch_page(page)
                         except Exception:
-                            self.token_expired = True
-                            self._set_last_error("登录已过期，请重新登录")
-                            return {"ok": False, "error": "登录已过期，请在账号管理页重新扫码登录", "need_relogin": True}
+                            # ambiguous 宽限期内暂不判死（见 _mark_token_expired）：
+                            # need_relogin 只在真的判失效时才为 True。
+                            marked = self._mark_token_expired("登录已过期，请重新登录")
+                            return {"ok": False, "need_relogin": marked,
+                                    "error": ("登录已过期，请在账号管理页重新扫码登录"
+                                              if marked else
+                                              "登录状态待确认（刷新响应丢失，宽限重试中）")}
                     else:
-                        self.token_expired = True
-                        self._set_last_error("登录已过期，请重新登录")
-                        return {"ok": False, "error": "登录已过期，请在账号管理页重新扫码登录", "need_relogin": True}
+                        # ambiguous 宽限期内暂不判死（见 _mark_token_expired）：
+                        # need_relogin 只在真的判失效时才为 True。
+                        marked = self._mark_token_expired("登录已过期，请重新登录")
+                        return {"ok": False, "need_relogin": marked,
+                                "error": ("登录已过期，请在账号管理页重新扫码登录"
+                                          if marked else
+                                          "登录状态待确认（刷新响应丢失，宽限重试中）")}
                 elif accounts:
                     # 翻页中途失败：残缺明细不覆盖旧快照。
                     return self._keep_snapshot(
@@ -3978,8 +4267,10 @@ class Account(object):
                 # （fallback 使用相同 token，会得到同样的 401）。
                 err = res.get("error", "")
                 if err and (_auth_failure_text(err) or "登录" in err):
-                    self.token_expired = True
-                    self._set_last_error("登录已过期，请重新登录")
+                    marked = self._mark_token_expired(
+                        "登录已过期，请重新登录")
+                    if not marked:
+                        res = dict(res, need_relogin=False)
                     return res
             except Exception:
                 pass
@@ -4006,7 +4297,16 @@ class Account(object):
             # untouched upstream body so the panel can show it on hover.
             self.last_error_detail = str(detail)[:2000] if detail else ""
             if _auth_failure_text(message):
-                self.token_expired = True
+                if self._refresh_grace_active():
+                    # ambiguous 宽限期内紧跟的 401：旧 token 失效可能
+                    # 正是那次丢失的旋转造成的，先冷却 + 退避后宽限
+                    # 重试刷新，不立即判死（见 _mark_token_expired；
+                    # 这里已持有 _throttle_lock，不能走那个入口）。
+                    self.last_error = (
+                        str(message) + "（ambiguous 宽限期内，暂不判失效）"
+                    )[:200]
+                else:
+                    self.token_expired = True
             if model:
                 # Model-scoped throttle: keep the account usable for every other model.
                 wait = max(1.0, float(until) - time.time()) if until else (
@@ -4193,6 +4493,9 @@ class Account(object):
             self.last_error_detail = ""
             self.cooldown_until = 0.0
             self.token_expired = False
+            # 请求真被上游服务了：当前 token 是活的，ambiguous 宽限/
+            # 退避一并解除，下一次刷新不用再等退避。
+            self._clear_refresh_ambiguous()
 
     def throttle_wait(self, model=None):
         """Seconds until this account can serve `model` again (0 = right now)."""

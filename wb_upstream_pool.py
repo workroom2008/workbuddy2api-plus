@@ -1,13 +1,16 @@
 # -*- coding: utf-8 -*-
-"""上游连接复用池：按 (scheme, host, port, 代理串, 凭据摘要) 复用 http.client 的
+"""上游连接复用池：按 (scheme, host, port, 代理串, 身份摘要) 复用 http.client 的
 keep-alive 连接。
 
-池键的最后一维是请求自带的账号凭据摘要（Authorization / X-Refresh-Token /
-X-User-Id 的 sha256 前 16 位）：同一个出口上的两个账号绝不共用一条 TCP/TLS
-连接。上游在一条连接上先后看到两个 Authorization 就是一条跨账号关联线索，
-项目口径是「每账号一台设备」（见 wb_fingerprint.py），连接层不能例外。同一
-账号的 chat / 计费 / 任务请求仍落在同一个键上，复用收益不变；没有凭据的请求
-（登录前、匿名探活）仍共用一个键，与改动前一致。
+池键的最后一维是请求自带的账号身份摘要（按 X-User-Id > X-Refresh-Token >
+Authorization 的优先级取第一个有值的头，sha256 前 16 位）：同一个出口上的
+两个账号绝不共用一条 TCP/TLS 连接。上游在一条连接上先后看到两个
+Authorization 就是一条跨账号关联线索，项目口径是「每账号一台设备」（见
+wb_fingerprint.py），连接层不能例外。身份优先取稳定的 X-User-Id 而不是
+Authorization：access token 每次刷新都旋转，按 token 分键会让同一账号换
+一个键、旧键的连接滞留到空闲回收，池子被一串一次性键填满；按 uid 分键
+则 chat / 计费 / 刷新 / 任务请求全落在同一个键上，复用收益不变。没有
+身份头的请求（登录前、匿名探活）仍共用一个键，与改动前一致。
 
 为什么要自建池：CPython 的 urllib.request.AbstractHTTPHandler.do_open 会写死
 headers["Connection"] = "close"（它担心 addinfourl 读不干净持久连接），所以在
@@ -27,10 +30,13 @@ Connection: keep-alive 这一处，见下面各函数的注释。
     urllib 一整条 HTTPRedirectHandler 的职责，不在这里重写，交回原路径处理。
 
 总开关：WB_UPSTREAM_KEEPALIVE=0 关闭（默认开）。
-容量/回收：WB_UPSTREAM_POOL_SIZE（默认每键 2 条）、WB_UPSTREAM_POOL_IDLE（空闲
-秒数，默认 90）。超龄回收在每次取用/归还时对**所有**池键各扫一遍（见
-_KeepAlivePool._sweep_locked）：只回收被碰到过的那个键的话，一个之后再没人用过
-的键（比如某个代理出口的账号被禁用）会把连接一直留到进程退出。
+容量/回收：WB_UPSTREAM_POOL_SIZE（默认每键 2 条）、WB_UPSTREAM_POOL_TOTAL
+（默认全局空闲上限 64 条，超限按最旧淘汰）、WB_UPSTREAM_POOL_IDLE（空闲
+秒数，默认 90）。每键上限只 bound 单个键：账号/代理/目标组合一多，键数
+本身没有上限，全局上限才是 socket 总数的硬顶。超龄回收与全局上限都在
+每次取用/归还时对**所有**池键各扫一遍（见 _KeepAlivePool._sweep_locked）：
+只回收被碰到过的那个键的话，一个之后再没人用过的键（比如某个代理出口的
+账号被禁用）会把连接一直留到进程退出。
 """
 import base64
 import hashlib
@@ -74,6 +80,23 @@ def _pool_size():
         return max(1, int(os.environ.get("WB_UPSTREAM_POOL_SIZE") or "2"))
     except (TypeError, ValueError):
         return 2
+
+
+def _pool_total():
+    """全局空闲连接上限（默认 64，WB_UPSTREAM_POOL_TOTAL 可调）。
+
+    每键 2 条 × 键数（账号 × 目标 × 代理）没有天然上限：几十个账号各留
+    2 条就是上百个 socket 与内核缓冲，小内存设备上这是实打实的占用。
+    64 条足够覆盖主流账号的热连接（每账号实际同时在用的就是 1~2 条），
+    超限淘汰最旧的——冷账号的连接本来也快到空闲回收了。非法值回落
+    默认；小于 1 按 1 处理（想全关池子用 WB_UPSTREAM_KEEPALIVE=0，
+    不让一个写错的 0 把复用悄悄关掉）。每次调用读 env，与 _pool_size
+    同口径：改 env 重启即生效，测试不用 reload。
+    """
+    try:
+        return max(1, int(os.environ.get("WB_UPSTREAM_POOL_TOTAL") or "64"))
+    except (TypeError, ValueError):
+        return 64
 
 
 def _idle_ttl():
@@ -345,8 +368,12 @@ class _KeepAlivePool(object):
         self._idle = {}
         # 诊断用计数（测试与真机验证都读它）：created 是真正新建的连接数，
         # reused 是命中池的次数——「每请求 SYN 消失」在进程内的直接证据。
+        # evicted 是全部淘汰（每键超限 + 空闲超龄 + 全局超限），其中
+        # evicted_global 单列全局上限淘汰的那部分，现场能直接看出是不是
+        # 池子被键数撑爆了。当前空闲总数/上限不在这里累计，由
+        # snapshot_stats() 现算（累计值会和 _idle 的真实状态漂移）。
         self.stats = {"created": 0, "reused": 0, "evicted": 0,
-                      "dead": 0, "discarded": 0}
+                      "evicted_global": 0, "dead": 0, "discarded": 0}
 
     def acquire(self, key, timeout, factory):
         """取一条可用连接：池里的活连接（返回 reused=True），或 factory() 新建。"""
@@ -370,7 +397,8 @@ class _KeepAlivePool(object):
                 self._idle.pop(key, None)
         if conn is not None:
             if not _connection_looks_alive(conn):
-                self.stats["dead"] += 1
+                with self._lock:
+                    self.stats["dead"] += 1
                 self._close(conn)
                 conn = None
             else:
@@ -384,13 +412,15 @@ class _KeepAlivePool(object):
                     conn = None
         if conn is None:
             conn = factory()
-            self.stats["created"] += 1
+            with self._lock:
+                self.stats["created"] += 1
             return conn, False
-        self.stats["reused"] += 1
+        with self._lock:
+            self.stats["reused"] += 1
         return conn, True
 
     def release(self, key, conn):
-        """把读完的连接放回池；已满就关掉最旧的一条腾位置。"""
+        """把读完的连接放回池；每键已满关最旧的，全局超限再淘汰最旧的。"""
         cap = _pool_size()
         with self._lock:
             self._sweep_locked(time.monotonic())
@@ -400,6 +430,9 @@ class _KeepAlivePool(object):
                 self.stats["evicted"] += 1
                 self._close(oldest)
             entries.append((conn, time.monotonic()))
+            # 刚归还的这条是最新的，全局淘汰按最旧走，不会误杀它（除非
+            # 上限被调到比热键还小，那时淘汰谁都一样，计数会如实反映）。
+            self._enforce_total_locked()
 
     def _sweep_locked(self, now):
         """把所有池键里超龄的空闲连接关掉（调用方必须持有 self._lock）。
@@ -422,10 +455,41 @@ class _KeepAlivePool(object):
                 self._idle[key] = alive
             else:
                 self._idle.pop(key, None)
+        # 全局上限也在这里收口：env 把上限调小后，下一次任何取用/归还
+        # 就把存量压回上限内，不用等每个键各自再被碰到。
+        self._enforce_total_locked()
+
+    def _enforce_total_locked(self):
+        """全局空闲总数超上限时按最旧淘汰（调用方必须持有 self._lock）。
+
+        每键 entries 按归还时刻升序（头部最旧），全局最旧必在某个键的
+        头部，逐轮挑头部里 ts 最小的那条关掉。淘汰只动空闲连接，在用
+        连接不在 _idle 里、永不被这里关掉；被淘汰的连接当场 close，
+        不留半开 socket。键数与上限都是几十量级，逐轮全扫可忽略。
+        """
+        cap = _pool_total()
+        total = sum(len(entries) for entries in self._idle.values())
+        while total > cap:
+            oldest_key = None
+            oldest_ts = None
+            for key, entries in self._idle.items():
+                if entries and (oldest_ts is None or entries[0][1] < oldest_ts):
+                    oldest_key, oldest_ts = key, entries[0][1]
+            if oldest_key is None:
+                break
+            entries = self._idle[oldest_key]
+            conn, _ts = entries.pop(0)
+            if not entries:
+                self._idle.pop(oldest_key, None)
+            self.stats["evicted"] += 1
+            self.stats["evicted_global"] += 1
+            total -= 1
+            self._close(conn)
 
     def discard(self, conn):
         """这条连接不可信（或对端要关）：从池的角度彻底放弃它。"""
-        self.stats["discarded"] += 1
+        with self._lock:
+            self.stats["discarded"] += 1
         self._close(conn)
 
     def note_created(self):
@@ -447,6 +511,22 @@ class _KeepAlivePool(object):
         with self._lock:
             return {k: len(v) for k, v in self._idle.items() if v}
 
+    def snapshot_stats(self):
+        """累计计数 + 当前空闲状态的一致快照（同一把锁内取）。
+
+        idle_total / idle_keys / idle_cap 是现算的当前值：现场看
+        idle_total 贴着 idle_cap 且 evicted_global 在涨，就知道池子在
+        被键数撑、全局淘汰在干活，而不是连接泄漏。
+        """
+        with self._lock:
+            snapshot = dict(self.stats)
+            snapshot["idle_total"] = sum(
+                len(entries) for entries in self._idle.values())
+            snapshot["idle_keys"] = sum(
+                1 for entries in self._idle.values() if entries)
+            snapshot["idle_cap"] = _pool_total()
+            return snapshot
+
     def close_all(self):
         """关掉所有空闲连接（测试清理用）。"""
         with self._lock:
@@ -460,8 +540,8 @@ _POOL = _KeepAlivePool()
 
 
 def stats():
-    """池的累计计数快照。"""
-    return dict(_POOL.stats)
+    """池的计数快照：累计计数 + 当前空闲总数/键数/全局上限。"""
+    return _POOL.snapshot_stats()
 
 
 def idle_counts():
@@ -598,28 +678,38 @@ def _host_header_value(url):
     return netloc
 
 
-#: 池键里用来区分「同一出口上的不同账号/凭据」的请求头，按优先级取第一个有值的。
-#: 取凭据的哈希而不是 uid：调用点不必改动，凡是带凭据的请求都自动隔离；只把
-#: sha256 前 16 位放进键里，token 本身不进日志、也不在池里多存一份。
-_IDENTITY_HEADER_FIELDS = ("authorization", "x-refresh-token", "x-user-id")
+#: 池键里用来区分「同一出口上的不同账号」的请求头，按优先级取第一个有值的。
+#: 顺序是刻意的：X-User-Id 是稳定账号标识，token 旋转不换键；只有拿不到
+#: uid 的请求（刷新端点之外的匿名/探活）才退到 X-Refresh-Token、再退到
+#: Authorization——后两者都会随旋转变化，按它们分键会让旧键连接滞留到
+#: 空闲回收。取哈希而不是原值：调用点不必改动，凡是带身份头的请求都自动
+#: 隔离；只把 sha256 前 16 位放进键里，uid/token 本身不进日志、也不在
+#: 池里多存一份。
+_IDENTITY_HEADER_FIELDS = ("x-user-id", "x-refresh-token", "authorization")
 
 
 def _header_lookup(pairs):
-    """把 (name, value) 序列收成「小写头名 -> 第一个值」的字典。"""
+    """把 (name, value) 序列收成「小写头名 -> 第一个非空值」的字典。
+
+    值先 strip：空串/纯空白的 X-User-Id 不能算身份（否则所有没填 uid 的
+    请求会挤进同一个「空白账号」键，跨账号共用连接），要落到下一个头。
+    """
     lookup = {}
     for name, value in pairs:
         key = str(name).strip().lower()
-        if key not in lookup and value:
-            lookup[key] = value
+        text = str(value or "").strip()
+        if key not in lookup and text:
+            lookup[key] = text
     return lookup
 
 
 def _identity_discriminator(req, ordered_headers=None):
-    """这条请求属于哪个账号/凭据：池键的最后一维（没有凭据时返回空串）。
+    """这条请求属于哪个账号：池键的最后一维（没有身份头时返回空串）。
 
     两个账号落在同一个 (scheme, host, port, proxy) 上时，此前会复用同一条
     TCP/TLS 连接，上游能在一条连接上先后看到两个 Authorization / X-User-Id。
-    把凭据摘要并进池键后各用各的连接；同一账号的不同请求仍共用一个键。
+    把身份摘要并进池键后各用各的连接；同一账号的不同请求仍共用一个键——
+    包括 token 旋转前后的请求，因为优先取的 X-User-Id 不随旋转变化。
     """
     pairs = ordered_headers
     if pairs is None:
@@ -777,9 +867,10 @@ def urlopen(req, timeout=30, proxy="", headers=None):
     保真路径也可以由调用方把有序头挂在 req.wb_exact_headers 上（wb_proxy 的
     chat 路径就是这么做，省得改 wb_accounts.urlopen 的签名与所有测试替身）。
 
-    池键 = (scheme, host, port, 代理串, 凭据摘要)：不同账号绝不共用同一条
-    TCP/TLS 连接；同一账号仍按出口复用。凭据摘要由 _identity_discriminator
-    从 Authorization / X-Refresh-Token / X-User-Id 现取（sha256 前 16 位）。
+    池键 = (scheme, host, port, 代理串, 身份摘要)：不同账号绝不共用同一条
+    TCP/TLS 连接；同一账号仍按出口复用，token 旋转不换键。身份摘要由
+    _identity_discriminator 按 X-User-Id > X-Refresh-Token > Authorization
+    现取（sha256 前 16 位）。
 
     失败语义与 urllib 对齐：HTTP >= 400 抛 HTTPError（body 已读好，挂在 BytesIO
     上，exc.read()/read(n)/fp 的行为不变）；发送阶段的 OSError 抛 URLError；
@@ -800,9 +891,9 @@ def urlopen(req, timeout=30, proxy="", headers=None):
         selector = req.full_url
     ordered_headers = _exact_header_pairs(
         headers if headers is not None else getattr(req, "wb_exact_headers", None))
-    # 池键按（目标, 代理串, 凭据）分：不同出口的账号绝不共用一条连接，即使代理
+    # 池键按（目标, 代理串, 身份）分：不同出口的账号绝不共用一条连接，即使代理
     # 地址相同、只是串写法不同（宁可多一条连接，也不赌两个出口是同一个）；同一
-    # 出口上的不同账号也绝不共用（凭据摘要不同），见模块 docstring。
+    # 出口上的不同账号也绝不共用（身份摘要不同），见模块 docstring。
     key = (scheme, host, port, proxy_raw,
            _identity_discriminator(req, ordered_headers))
 

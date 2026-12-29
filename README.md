@@ -365,8 +365,8 @@ curl http://<NAS地址>:8788/v1/models -H "Authorization: Bearer <API_KEY>"
 ### 版本号规则
 
 - 语义化版本 `vX.Y.Z`：不兼容变更升 X，新功能升 Y，修复升 Z。
-- 仓库根目录 `VERSION` 文件是**单一事实源**（当前 `2.4.5`）；发版先改它，
-  再打同名标签 `v2.4.5`，CI 校验标签、`VERSION`、OpenWrt `PKG_VERSION`
+- 仓库根目录 `VERSION` 文件是**单一事实源**（当前 `2.4.6`）；发版先改它，
+  再打同名标签 `v2.4.6`，CI 校验标签、`VERSION`、OpenWrt `PKG_VERSION`
   三者一致才出包。此前 `2.0.1` 是写死在代码里的内部版本号，`v2.1.0`
   是首个正式标签，保证旧部署的更新检查能看到新版。
 - 镜像标签只有一种：打 `vX.Y.Z` 标签时构建并推 `:latest`，不推版本 /
@@ -437,7 +437,7 @@ python tests/run_all.py            # 全部套件
 python tests/run_all.py realm      # 只跑名字里含 realm 的
 ```
 
-- 291 个套件：220 个 Python + 71 个 JS；JS 需要 PATH 上有 `node`。
+- 295 个套件：223 个 Python + 72 个 JS；JS 需要 PATH 上有 `node`。
 - CI 只有一条流水线（`.github/workflows/pipeline.yml`），一次发版在
   Actions 里只出现一条记录：PR 跑测试矩阵（Ubuntu Python 3.9 / 3.12
   与 Windows Python 3.12）；打 `v*` 标签时串行走完版本校验 → 测试
@@ -447,6 +447,14 @@ python tests/run_all.py realm      # 只跑名字里含 realm 的
   一提交扇出两条记录），直推 main 靠推送前的本地全量测试把关。
 
 ## 八、版本更新记录
+
+### v2.4.6
+
+同类借鉴四项：账号表表头多选筛选（分组/状态/错误码漏斗，手机端
+底部弹层）；refresh_token 旋转保护（并发单飞结果复用、响应丢失
+不判死+退避宽限、刷新请求不再自动重试撞旧 token）；上游连接池
+按账号稳定隔离（身份优先 X-User-Id）+ 全局空闲上限；桌面指纹
+硬件参数按账号稳定派生。详见 docs/CHANGELOG.md。
 
 ### v2.4.5
 

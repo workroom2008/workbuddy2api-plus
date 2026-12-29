@@ -1670,7 +1670,6 @@ th,td{padding:9px 11px}td{border-color:var(--line)}
 .console-filterbar input,.console-filterbar select{width:auto;min-width:150px;background:var(--panel)!important;border:1px solid var(--line-hover);padding:5px 10px;color:var(--fg);font:inherit}
 .console-filterbar .console-search{width:260px;max-width:100%}
 .console-filter-count{margin-left:auto;color:var(--dim);font-size:12px;white-space:nowrap}
-.console-filter-empty{display:flex;align-items:center;justify-content:center;gap:12px;min-height:72px;color:var(--dim);font-size:13px}
 .console-insights{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);gap:16px;margin:16px 0}
 .console-insight{min-width:0;padding:16px 18px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
 .console-insight-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
@@ -2474,6 +2473,15 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '需关注': 'Needs attention',
     '本地停用': 'Disabled locally',
     '清除筛选': 'Clear filters',
+    '按分组筛选': 'Filter by group',
+    '按状态筛选': 'Filter by state',
+    '按错误码筛选': 'Filter by error code',
+    '错误码': 'Error code',
+    '无错误': 'No error',
+    '其他错误': 'Other error',
+    '未分组': 'Ungrouped',
+    '清空本列': 'Clear this column',
+    '勾选即时生效，点弹层外或按 Esc 关闭': 'Applies instantly; click outside or press Esc to close',
     '当前页全部记录': 'All records on this page',
     '当前页没有符合筛选条件的请求': 'No request on this page matches the filter',
     '没有符合当前条件的账号': 'No account matches the current filter',
@@ -5227,6 +5235,37 @@ html[data-ui="next"] .console-shell {display:contents!important}
 html[data-ui="next"] .console-sidebar, html[data-ui="next"] .console-scrim, html[data-ui="next"] .console-contextbar, html[data-ui="next"] #consoleLayoutOption {display:none!important}
 html[data-ui="next"] [data-next-tab][hidden] {display:none!important}
 html[data-ui="next"] #nextContent .console-shell > main {padding:24px;max-width:1600px;margin:0 auto;width:100%}
+.console-filter-empty{display:flex;align-items:center;justify-content:center;gap:12px;min-height:72px;color:var(--dim);font-size:13px}
+/* 账号表表头多选筛选（Excel 漏斗）：按钮常驻表头，激活时高亮 + 计数；
+   弹层 fixed 定位脱离表格横向滚动的裁剪，手机端改底部弹层（表头在
+   ≤640px 被隐藏，筛选栏里另有一组同款按钮只在手机端显示）。 */
+html[data-ui] main buttonbutton.acct-filter-btn{background:transparent!important;color:var(--dim);box-shadow:none;background:transparent!important;color:var(--dim)!important;border:1px solid transparent!important;box-shadow:none!important;min-height:0!important;padding:2px 5px!important;font-size:11px!important;font-weight:500!important;border-radius:4px!important}
+html[data-ui] main buttonbutton.acct-filter-btn:hover{color:var(--fg)!important;border-color:var(--line-hover)!important;background:var(--panel)!important}
+html[data-ui] main buttonbutton.acct-filter-btn.active{color:var(--accent)!important;border-color:var(--accent)!important;background:var(--accent-soft)!important;font-weight:600!important}
+.acct-filter-mobile{display:none!important}
+@media (max-width:640px){.acct-filter-mobile{display:inline-flex!important}html[data-ui] main .acct-filter-mobile buttonbutton.acct-filter-btn{background:transparent!important;color:var(--dim);box-shadow:none;padding:6px 9px!important;min-height:34px!important;font-size:12px!important;border-color:var(--line-hover)!important;background:var(--panel)!important;color:var(--fg)!important}}
+button.acct-filter-btn{background:transparent!important;color:var(--dim);box-shadow:none;display:inline-flex;align-items:center;gap:3px;margin-left:6px;padding:2px 5px;border:1px solid transparent;border-radius:4px;background:transparent;color:var(--dim);font:inherit;font-size:11px;line-height:1;cursor:pointer;vertical-align:middle;min-height:0}
+button.acct-filter-btn:hover{color:var(--fg);border-color:var(--line-hover);background:var(--panel)}
+button.acct-filter-btn.active{color:var(--accent);border-color:var(--accent);background:var(--accent-soft);font-weight:600}
+.acct-filter-btn .acct-filter-n{font-variant-numeric:tabular-nums}
+th:has(.acct-filter-btn){padding-right:24px}
+.acct-filter-mobile{display:none}
+.acct-filter-pop{position:fixed;z-index:95;width:248px;max-width:calc(100vw - 16px);max-height:min(360px,70vh);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line-hover);border-radius:8px;box-shadow:var(--shadow-md);padding:8px;font-size:12.5px;color:var(--fg)}
+.acct-filter-pop-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px 8px;font-weight:600}
+.acct-filter-pop-head button{border:none;background:transparent;color:var(--accent);font:inherit;font-size:12px;cursor:pointer;padding:2px 4px;min-height:0}
+.acct-filter-pop-list{overflow-y:auto;display:flex;flex-direction:column;gap:1px}
+.acct-filter-opt{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:5px;cursor:pointer}
+.acct-filter-opt:hover{background:var(--panel2)}
+.acct-filter-opt input{margin:0;flex-shrink:0}
+.acct-filter-opt .acct-filter-opt-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acct-filter-opt .acct-filter-opt-n{color:var(--dim);font-size:11px;font-variant-numeric:tabular-nums}
+.acct-filter-pop-foot{padding:8px 4px 2px;color:var(--dim);font-size:11px;border-top:1px solid var(--line);margin-top:6px}
+@media (max-width:640px){
+  .acct-filter-mobile{display:inline-flex;align-items:center;gap:5px}
+  .acct-filter-mobile button.acct-filter-btn{background:transparent!important;color:var(--dim);box-shadow:none;margin-left:0;padding:6px 9px;border-color:var(--line-hover);background:var(--panel);color:var(--fg);font-size:12px;min-height:34px}
+  .acct-filter-mobile button.acct-filter-btn.active{color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+  .acct-filter-pop{left:12px!important;right:12px;bottom:12px;top:auto!important;width:auto;max-width:none;max-height:62vh}
+}
 </style>
 <style id="wb-liquid-glass">
 /* ============================================================
@@ -7527,15 +7566,22 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
       <div class="collapse-inner">
     <div class="console-filterbar account-filterbar" aria-label="账号列表筛选">
       <input id="accountSearchFilter" class="console-search" type="search" placeholder="搜索昵称、备注或 UID" aria-label="搜索账号" oninput="ACCOUNT_FILTERS.query=this.value;renderAccounts()">
-      <select id="accountStatusFilter" aria-label="账号状态" onchange="ACCOUNT_FILTERS.status=this.value;renderAccounts()">
+      <select id="accountStatusFilter" aria-label="账号状态" onchange="setAccountStatusFilter(this.value)">
         <option value="">全部状态</option><option value="healthy">可用</option><option value="attention">需关注</option><option value="disabled">本地停用</option>
       </select>
-      <select id="accountGroupFilter" aria-label="账号分组" onchange="ACCOUNT_FILTERS.group=this.value;renderAccounts()">
+      <select id="accountGroupFilter" aria-label="账号分组" onchange="setAccountGroupFilter(this.value)">
         <option value="">全部分组</option>
       </select>
+      <!-- 手机端表头被隐藏（卡片模式），多选漏斗改放筛选栏；桌面端隐藏，
+           入口在表头。两处共用同一份状态与弹层。 -->
+      <span class="acct-filter-mobile" aria-label="多选筛选">
+        <button type="button" class="acct-filter-btn" data-filter-kind="groups" aria-haspopup="true" aria-expanded="false" title="按分组筛选" onclick="toggleAccountFilterPopover('groups',event)">▽ 分组<span class="acct-filter-n"></span></button>
+        <button type="button" class="acct-filter-btn" data-filter-kind="statuses" aria-haspopup="true" aria-expanded="false" title="按状态筛选" onclick="toggleAccountFilterPopover('statuses',event)">▽ 状态<span class="acct-filter-n"></span></button>
+        <button type="button" class="acct-filter-btn" data-filter-kind="errors" aria-haspopup="true" aria-expanded="false" title="按错误码筛选" onclick="toggleAccountFilterPopover('errors',event)">▽ 错误码<span class="acct-filter-n"></span></button>
+      </span>
       <span class="console-filter-count" id="accountFilterCount">全部账号</span>
       <button type="button" class="sec mini" onclick="clearAccountFilters()">清除筛选</button>
-      <span style="font-size:11px;color:var(--dim)">选中分组后，刷新、测试、补积分和启停都只作用于该分组</span>
+      <span style="font-size:11px;color:var(--dim)">选中单个分组后，刷新、测试、补积分和启停都只作用于该分组</span>
     </div>
     <div class="toolbar">
     <button onclick="openLoginModal()">添加</button>
@@ -11506,6 +11552,8 @@ function toggleTableSort(id, col){
    重画的，逐个头挂监听就得跟着重挂，所以委托到 document。只认挂过 sortable 的表头
    ——不可排的列（下拉框、按钮、标签串）没挂，点了没反应。 */
 function sortHeaderAt(e){
+  // 表头里的筛选漏斗按钮不是排序入口：它的点击/回车/空格不能顺带触发排序。
+  if(e.target && e.target.closest && e.target.closest('.acct-filter-btn')) return null;
   const th = e.target && e.target.closest ? e.target.closest('th') : null;
   if(!th || !th.parentNode) return null;
   if(!th.classList || !th.classList.contains('sortable')) return null;
@@ -12775,50 +12823,373 @@ function accountIsHealthy(a){
     && !a.reserveBlocked && !a.dailyLimitBlocked && !a.creditLimitReached;
 }
 const ACCOUNT_FILTERS = {query: '', status: '', group: ''};
+/* 表头多选筛选（Excel 漏斗）的状态与单选下拉共用这一份：groups/statuses/
+ * errors 是多选数组，group/status 是既有的单值口径（批量操作范围、导入默认
+ * 分组都读它）。两边同步规则：下拉改动写成单元素数组；多选恰好一项时单值
+ * 等于该项，多于一项时单值清空（批量操作不被多选悄悄缩小范围），下拉改显
+ * 「已选 N 项」。匹配以多选为准，数组为空时才看单值——这样直接写单值的旧
+ * 路径（下拉、会话恢复）照常生效。多选数组不进枚举：单值三字段是既有的
+ * 序列化形状（渲染指纹对 ACCOUNT_FILTERS 做 JSON），多选是展示层状态，
+ * 指纹与 filterKey 里显式带上，不靠枚举。 */
+Object.defineProperties(ACCOUNT_FILTERS, {
+  groups:   {value: [], writable: true, configurable: true},
+  statuses: {value: [], writable: true, configurable: true},
+  errors:   {value: [], writable: true, configurable: true},
+});
+const ACCOUNT_STATUS_LABELS = {healthy: '可用', attention: '需关注', disabled: '本地停用'};
+const ACCOUNT_FILTER_TITLES = {groups: '按分组筛选', statuses: '按状态筛选', errors: '按错误码筛选'};
+
+/* 一个账号命中的状态值（可多于一个：本地停用的账号同时算「需关注」，与
+ * 单选时 attention 的口径一致）。 */
+function accountStatusValues(a){
+  const values = [];
+  if(accountIsHealthy(a)) values.push('healthy');
+  else values.push('attention');
+  if(!a.enabled) values.push('disabled');
+  return values;
+}
+function accountGroupValue(a){
+  const g = String((a && a.group) || '').trim();
+  return g || '__none__';
+}
+/* 从 lastError / lastErrorDetail 提取错误码：HTTP 三位码，以及上游 4-5 位
+ * code（"code":11134、code:6004、code 6004、错误码 11134、整段以裸码开头）。
+ * 裸数字不乱抓——详情里的时间戳、token 数、墙钟时刻都不是错误码。 */
+function accountErrorCodes(a){
+  const fields = [a && a.lastError, a && a.lastErrorDetail]
+    .map(v => String(v || '')).filter(v => v.trim());
+  const codes = [];
+  const add = code => { if(code && !codes.includes(code)) codes.push(code); };
+  const scan = (text, re, fmt) => {
+    let m; re.lastIndex = 0;
+    while((m = re.exec(text)) !== null) add(fmt(m[1]));
+  };
+  fields.forEach(text => {
+    scan(text, /\bHTTP\s*(\d{3})\b/gi, n => 'HTTP ' + n);
+    scan(text, /\bcode"?\s*[:=]?\s*"?(\d{4,5})"?/gi, n => n);
+    scan(text, /(?:错误码|上游码|error\s*code)\s*[:：]?\s*(\d{4,5})/gi, n => n);
+    const lead = /^\s*(\d{4,5})(?=$|[\s:：\-—])/.exec(text);
+    if(lead) add(lead[1]);
+  });
+  return codes;
+}
+/* 每个账号在错误码这一维必有一个落点：有码归码，无错误文本归「无错误」，
+ * 有错误但提不出码归「其他错误」——否则这类账号在任何勾选下都消失。 */
+function accountErrorValues(a){
+  const codes = accountErrorCodes(a);
+  if(codes.length) return codes;
+  const hasText = [a && a.lastError, a && a.lastErrorDetail]
+    .some(v => String(v || '').trim());
+  return [hasText ? '__other__' : '__none__'];
+}
+function accountFilterValueLabel(kind, value){
+  if(kind === 'statuses') return ACCOUNT_STATUS_LABELS[value] || value;
+  if(kind === 'groups') return value === '__none__' ? '未分组' : value;
+  if(value === '__none__') return '无错误';
+  if(value === '__other__') return '其他错误';
+  return value;
+}
+/* 某一维当前生效的选中集：多选非空以多选为准，空时回落单值。 */
+function accountFilterValues(kind){
+  const multi = ACCOUNT_FILTERS[kind];
+  if(Array.isArray(multi) && multi.length) return multi.slice();
+  if(kind === 'groups' && ACCOUNT_FILTERS.group) return [ACCOUNT_FILTERS.group];
+  if(kind === 'statuses' && ACCOUNT_FILTERS.status) return [ACCOUNT_FILTERS.status];
+  return [];
+}
+function writeAccountFilterKind(kind, values){
+  const clean = [];
+  (values || []).forEach(v => {
+    v = String(v);
+    if(v && !clean.includes(v)) clean.push(v);
+  });
+  ACCOUNT_FILTERS[kind] = clean;
+  // 单值只在恰好选一项时跟随；多选时清空，批量范围不被多选冒充单组。
+  if(kind === 'groups') ACCOUNT_FILTERS.group = clean.length === 1 ? clean[0] : '';
+  if(kind === 'statuses') ACCOUNT_FILTERS.status = clean.length === 1 ? clean[0] : '';
+  return clean;
+}
 function accountFilterLabels(){
   const labels = [];
   if(ACCOUNT_FILTERS.query.trim()) labels.push('搜索「' + ACCOUNT_FILTERS.query.trim() + '」');
-  if(ACCOUNT_FILTERS.status === 'healthy') labels.push('状态：可用');
-  if(ACCOUNT_FILTERS.status === 'attention') labels.push('状态：需关注');
-  if(ACCOUNT_FILTERS.status === 'disabled') labels.push('状态：本地停用');
-  if(ACCOUNT_FILTERS.group) labels.push('分组：' + (ACCOUNT_FILTERS.group === '__none__' ? '未分组' : ACCOUNT_FILTERS.group));
+  const statuses = accountFilterValues('statuses');
+  if(statuses.length) labels.push('状态：'
+    + statuses.map(v => accountFilterValueLabel('statuses', v)).join('/'));
+  const groups = accountFilterValues('groups');
+  if(groups.length) labels.push('分组：'
+    + groups.map(v => accountFilterValueLabel('groups', v)).join('/'));
+  const errors = accountFilterValues('errors');
+  if(errors.length) labels.push('错误码：'
+    + errors.map(v => accountFilterValueLabel('errors', v)).join('/'));
   return labels;
 }
 function sanitizeAccountFilters(list){
-  // 残留/失效筛选自动失效：状态值不在选项内、分组不在当前 realm 账号集里，
-  // 一律清掉，绝不让看不见的条件把列表过滤成空。
+  // 残留/失效筛选自动失效：状态值不在枚举内、具体分组/错误码不在当前
+  // realm 账号集里，一律清掉，绝不让看不见的条件把列表过滤成空。
+  // 「未分组/无错误/其他错误」是固定桶，恒有效（选了却无命中时条件在
+  // 计数与漏斗上看得见、清得掉，不是残留）。
+  if(typeof ACCOUNT_FILTERS.query !== 'string'){
+    ACCOUNT_FILTERS.query = String(ACCOUNT_FILTERS.query || '');
+  }
+  const rows = list || [];
+  const presentGroups = new Set(rows.map(accountGroupValue));
+  const presentErrors = new Set();
+  rows.forEach(a => accountErrorValues(a).forEach(v => presentErrors.add(v)));
+  const cleanKind = (kind, valid) => {
+    const cur = Array.isArray(ACCOUNT_FILTERS[kind]) ? ACCOUNT_FILTERS[kind] : [];
+    const clean = [];
+    cur.forEach(v => {
+      v = String(v);
+      if(valid(v) && !clean.includes(v)) clean.push(v);
+    });
+    ACCOUNT_FILTERS[kind] = clean;
+  };
+  cleanKind('statuses', v => v in ACCOUNT_STATUS_LABELS);
+  cleanKind('groups', v => v === '__none__' || presentGroups.has(v));
+  cleanKind('errors', v => v === '__none__' || v === '__other__' || presentErrors.has(v));
   if(!['', 'healthy', 'attention', 'disabled'].includes(ACCOUNT_FILTERS.status)){
     ACCOUNT_FILTERS.status = '';
-    const el = document.getElementById('accountStatusFilter'); if(el) el.value = '';
   }
-  if(ACCOUNT_FILTERS.group && ACCOUNT_FILTERS.group !== '__none__' && !(list || []).some(a => String(a.group || '') === ACCOUNT_FILTERS.group)){
+  if(ACCOUNT_FILTERS.group && ACCOUNT_FILTERS.group !== '__none__'
+      && !presentGroups.has(ACCOUNT_FILTERS.group)){
     ACCOUNT_FILTERS.group = '';
-    const el = document.getElementById('accountGroupFilter'); if(el) el.value = '';
+  }
+  // 多选非空时单值以多选为准重新派生（失效项刚被清掉时也一样）。
+  if(ACCOUNT_FILTERS.groups.length){
+    ACCOUNT_FILTERS.group = ACCOUNT_FILTERS.groups.length === 1
+      ? ACCOUNT_FILTERS.groups[0] : '';
+  }
+  if(ACCOUNT_FILTERS.statuses.length){
+    ACCOUNT_FILTERS.status = ACCOUNT_FILTERS.statuses.length === 1
+      ? ACCOUNT_FILTERS.statuses[0] : '';
   }
 }
 function accountMatchesFilters(a){
   const q = ACCOUNT_FILTERS.query.trim().toLowerCase();
   if(q && ![a.nickname, a.note, a.uid].some(v => String(v || '').toLowerCase().includes(q))) return false;
-  if(ACCOUNT_FILTERS.group === '__none__'){ if(String(a.group || '').trim()) return false; }
-  else if(ACCOUNT_FILTERS.group && String(a.group || '') !== ACCOUNT_FILTERS.group) return false;
-  if(ACCOUNT_FILTERS.status === 'disabled') return !a.enabled;
-  const attention = !accountIsHealthy(a);
-  if(ACCOUNT_FILTERS.status === 'healthy') return !attention;
-  if(ACCOUNT_FILTERS.status === 'attention') return !!attention;
+  const groups = accountFilterValues('groups');
+  if(groups.length && !groups.includes(accountGroupValue(a))) return false;
+  const statuses = accountFilterValues('statuses');
+  if(statuses.length
+      && !accountStatusValues(a).some(v => statuses.includes(v))) return false;
+  const errors = accountFilterValues('errors');
+  if(errors.length
+      && !accountErrorValues(a).some(v => errors.includes(v))) return false;
   return true;
 }
+/* 筛选栏单选下拉的入口：写成单元素多选，两处状态永远同源。 */
+function setAccountStatusFilter(value){
+  if(value === '__multi__') return;
+  writeAccountFilterKind('statuses', value ? [value] : []);
+  renderAccounts();
+}
+function setAccountGroupFilter(value){
+  if(value === '__multi__') return;
+  writeAccountFilterKind('groups', value ? [value] : []);
+  renderAccounts();
+}
+
+/* ---- 表头漏斗弹层 ---------------------------------------------------- */
+let _acctFilterPop = null;   // {kind, el}，同时只开一个
+const _acctFilterSelectHtml = {};   // 筛选下拉上次写过的选项 HTML
+function accountHeaderFilterOptions(kind, list){
+  const counts = new Map();
+  const bump = v => counts.set(v, (counts.get(v) || 0) + 1);
+  (list || []).forEach(a => {
+    if(kind === 'groups') bump(accountGroupValue(a));
+    else if(kind === 'statuses') accountStatusValues(a).forEach(bump);
+    else accountErrorValues(a).forEach(bump);
+  });
+  let values;
+  if(kind === 'statuses'){
+    values = ['healthy', 'attention', 'disabled'];
+  } else if(kind === 'groups'){
+    values = Array.from(counts.keys()).filter(v => v !== '__none__')
+      .sort((x, y) => x.localeCompare(y, 'zh-Hans-CN'));
+    if(counts.has('__none__')) values.unshift('__none__');
+  } else {
+    const rank = v => v === '__none__' ? 3 : v === '__other__' ? 2
+      : v.indexOf('HTTP ') === 0 ? 0 : 1;
+    values = Array.from(counts.keys()).sort((x, y) =>
+      rank(x) - rank(y)
+      || (parseInt(x.replace(/\D/g, ''), 10) || 0)
+         - (parseInt(y.replace(/\D/g, ''), 10) || 0)
+      || x.localeCompare(y));
+  }
+  return values.map(v => ({
+    value: v,
+    label: accountFilterValueLabel(kind, v),
+    count: counts.get(v) || 0,
+  }));
+}
+/* 漏斗按钮运行时挂到表头（同排序箭头的路子，表头源码标记不动）：
+ * 账号列筛分组、任务/签到列筛状态、出口/权重列筛错误码（错误标签虽画
+ * 在账号列，但那列已有分组漏斗，两个同形按钮并排分不清）。 */
+function decorateAccountFilterButtons(root){
+  if(!root || !root.querySelectorAll) return;
+  const ths = Array.from(root.querySelectorAll('.account-cards thead th'));
+  ['groups', 'statuses', 'errors'].forEach((kind, i) => {
+    const th = ths[i];
+    if(!th || !th.appendChild) return;
+    if(th.querySelector && th.querySelector('.acct-filter-btn')) return;
+    const n = accountFilterValues(kind).length;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'acct-filter-btn' + (n ? ' active' : '');
+    btn.dataset.filterKind = kind;
+    btn.setAttribute('data-filter-kind', kind);
+    btn.setAttribute('aria-haspopup', 'true');
+    btn.setAttribute('aria-expanded',
+      _acctFilterPop && _acctFilterPop.kind === kind ? 'true' : 'false');
+    btn.title = ACCOUNT_FILTER_TITLES[kind];
+    btn.setAttribute('aria-label', ACCOUNT_FILTER_TITLES[kind]);
+    btn.innerHTML = '▽<span class="acct-filter-n">' + (n ? n : '') + '</span>';
+    btn.addEventListener('click', ev => toggleAccountFilterPopover(kind, ev));
+    th.appendChild(btn);
+  });
+}
+/* 同步所有漏斗按钮（表头 + 手机筛选栏）的激活态与计数。 */
+function syncAccountFilterButtons(){
+  if(!document.querySelectorAll) return;
+  Array.from(document.querySelectorAll('.acct-filter-btn[data-filter-kind]'))
+    .forEach(btn => {
+      const kind = btn.getAttribute('data-filter-kind');
+      const n = accountFilterValues(kind).length;
+      btn.classList.toggle('active', n > 0);
+      btn.setAttribute('aria-expanded',
+        _acctFilterPop && _acctFilterPop.kind === kind ? 'true' : 'false');
+      const badge = btn.querySelector ? btn.querySelector('.acct-filter-n') : null;
+      if(badge) badge.textContent = n ? String(n) : '';
+    });
+}
+function accountFilterPopoverHtml(kind){
+  const selected = accountFilterValues(kind);
+  const options = accountHeaderFilterOptions(kind, accountsInView());
+  const rows = options.length ? options.map(o =>
+    '<label class="acct-filter-opt">'
+    + '<input type="checkbox" data-filter-kind="' + kind + '"'
+    + ' data-filter-value="' + esc(encodeURIComponent(o.value)) + '"'
+    + ' onchange="toggleAccountHeaderFilter(this)"'
+    + (selected.includes(o.value) ? ' checked' : '') + '>'
+    + '<span class="acct-filter-opt-label"'
+    + (kind === 'statuses' ? '' : ' data-no-i18n')
+    + ' title="' + esc(o.label) + '">' + esc(o.label) + '</span>'
+    + '<span class="acct-filter-opt-n">' + o.count + '</span></label>'
+  ).join('') : '<div class="acct-filter-opt">暂无可选值</div>';
+  return '<div class="acct-filter-pop-head"><span>' + esc(ACCOUNT_FILTER_TITLES[kind])
+    + '</span>'
+    + (selected.length
+        ? '<button type="button" onclick="clearAccountHeaderFilter(\''
+          + kind + '\')">清空本列</button>' : '')
+    + '</div><div class="acct-filter-pop-list">' + rows + '</div>'
+    + '<div class="acct-filter-pop-foot">已选 ' + selected.length
+    + ' 项 · 勾选即时生效，点弹层外或按 Esc 关闭</div>';
+}
+function refreshAccountFilterPopover(focusValue){
+  if(!_acctFilterPop) return;
+  const oldList = _acctFilterPop.el.querySelector
+    ? _acctFilterPop.el.querySelector('.acct-filter-pop-list') : null;
+  const scrollTop = oldList ? oldList.scrollTop : 0;
+  _acctFilterPop.el.innerHTML = accountFilterPopoverHtml(_acctFilterPop.kind);
+  const newList = _acctFilterPop.el.querySelector
+    ? _acctFilterPop.el.querySelector('.acct-filter-pop-list') : null;
+  if(newList && scrollTop) newList.scrollTop = scrollTop;
+  if(focusValue != null && _acctFilterPop.el.querySelector){
+    const box = _acctFilterPop.el.querySelector(
+      'input[data-filter-value="' + encodeURIComponent(focusValue) + '"]');
+    if(box && box.focus) box.focus();
+  }
+}
+function closeAccountFilterPopover(){
+  if(!_acctFilterPop) return;
+  const el = _acctFilterPop.el;
+  if(el.parentNode && el.parentNode.removeChild) el.parentNode.removeChild(el);
+  else if(el.remove) el.remove();
+  _acctFilterPop = null;
+  syncAccountFilterButtons();
+}
+function toggleAccountFilterPopover(kind, event){
+  if(event && event.stopPropagation) event.stopPropagation();
+  if(_acctFilterPop && _acctFilterPop.kind === kind){
+    closeAccountFilterPopover();
+    return;
+  }
+  closeAccountFilterPopover();
+  const el = document.createElement('div');
+  el.className = 'acct-filter-pop';
+  el.id = 'acctFilterPop';
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', ACCOUNT_FILTER_TITLES[kind]);
+  el.innerHTML = accountFilterPopoverHtml(kind);
+  document.body.appendChild(el);
+  _acctFilterPop = {kind: kind, el: el};
+  // PC 定位在按钮正下方并夹进视口；手机端走 CSS 底部弹层，不写坐标。
+  const btn = event && event.currentTarget;
+  if(btn && btn.getBoundingClientRect && window.innerWidth > 640){
+    const r = btn.getBoundingClientRect();
+    const w = el.offsetWidth || 248;
+    const h = el.offsetHeight || 0;
+    el.style.left = Math.max(8,
+      Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+    el.style.top = (r.bottom + 6 + h > window.innerHeight - 8 && r.top > h + 12
+      ? r.top - h - 6 : r.bottom + 6) + 'px';
+  }
+  syncAccountFilterButtons();
+}
+function toggleAccountHeaderFilter(box){
+  const kind = box.dataset.filterKind;
+  let value = '';
+  try { value = decodeURIComponent(box.dataset.filterValue || ''); }
+  catch(e) { value = box.dataset.filterValue || ''; }
+  const cur = accountFilterValues(kind);
+  writeAccountFilterKind(kind, box.checked
+    ? cur.concat([value]) : cur.filter(v => v !== value));
+  renderAccounts();
+  refreshAccountFilterPopover(value);
+}
+function clearAccountHeaderFilter(kind){
+  writeAccountFilterKind(kind, []);
+  renderAccounts();
+  refreshAccountFilterPopover();
+}
+/* 弹层外点击 / Esc / 缩放关闭。Esc 用捕获阶段，先于对话框的
+ * 通用 Esc 处理，免得一次按键连弹层带对话框一起关。 */
+document.addEventListener('click', function(ev){
+  if(!_acctFilterPop) return;
+  const t = ev.target;
+  if(t && _acctFilterPop.el.contains && _acctFilterPop.el.contains(t)) return;
+  if(t && t.closest && t.closest('.acct-filter-btn')) return;
+  closeAccountFilterPopover();
+});
+document.addEventListener('keydown', function(ev){
+  if(ev.key === 'Escape' && _acctFilterPop){
+    ev.preventDefault();
+    ev.stopPropagation();
+    closeAccountFilterPopover();
+  }
+}, true);
+/* 不因滚动关闭：勾选筛选会让表格变矮、页面滚动位置被浏览器调整，
+ * 那次 scroll 会把正在多选的弹层误关。弹层 fixed 在打开处，
+ * 点外部/Esc/缩放关闭。 */
+window.addEventListener('resize', closeAccountFilterPopover);
+
 /* 只清筛选状态与控件，不重画。会话丢失时页面正要被闸门盖住，此时重画既没
    意义也会在还没重新登录时读一遍旧数据。 */
 function resetAccountFilters(){
   ACCOUNT_FILTERS.query = '';
   ACCOUNT_FILTERS.status = '';
   ACCOUNT_FILTERS.group = '';
+  ACCOUNT_FILTERS.groups = [];
+  ACCOUNT_FILTERS.statuses = [];
+  ACCOUNT_FILTERS.errors = [];
+  closeAccountFilterPopover();
   const q = document.getElementById('accountSearchFilter');
   const s = document.getElementById('accountStatusFilter');
   const g = document.getElementById('accountGroupFilter');
   if(q) q.value = '';
   if(s) s.value = '';
   if(g) g.value = '';
+  syncAccountFilterButtons();
 }
 function clearAccountFilters(){
   resetAccountFilters();
@@ -13110,6 +13481,10 @@ function accountsRenderFp(){
   return [
     window.VIEW_REALM || 'intl', ACCT_PAGE, JSON.stringify(SORT_STATE.accounts || null),
     JSON.stringify(ACCOUNT_FILTERS),
+    // 多选数组不进枚举（见 ACCOUNT_FILTERS 定义处），指纹里显式带上，
+    // 否则只改多选时轮询会误判「没变」跳过重画。
+    JSON.stringify([ACCOUNT_FILTERS.groups, ACCOUNT_FILTERS.statuses,
+                    ACCOUNT_FILTERS.errors]),
     new Date().toDateString(),
     JSON.stringify(window.ACCOUNTS || []), JSON.stringify(USAGE_BY_ACCOUNT || {}),
     JSON.stringify(PROXY_SLOTS || []), JSON.stringify(ACTIVITY_TODAY || null),
@@ -13306,17 +13681,43 @@ function renderAccounts(){
   sanitizeAccountFilters(list);
   const skipIfSame = arguments[0] === true;
   if(ACCT_PAGE_REALM !== currentView){ ACCT_PAGE_REALM = currentView; ACCT_PAGE = 1; }
-  const filterKey = ACCOUNT_FILTERS.query + '\u0001' + ACCOUNT_FILTERS.status
-    + '\u0001' + ACCOUNT_FILTERS.group;
-  const groupSelect = document.getElementById('accountGroupFilter');
-  if(groupSelect){
-    const groups = Array.from(new Set(list.map(a => String(a.group || '')).filter(Boolean))).sort();
-    const current = ACCOUNT_FILTERS.group;
-    groupSelect.innerHTML = '<option value="">全部分组</option><option value="__none__">未分组</option>'
-      + groups.map(g => '<option value="' + esc(g) + '">' + esc(g) + '</option>').join('');
-    groupSelect.value = (current === '__none__' || groups.includes(current)) ? current : '';
-    if(groupSelect.value !== current) ACCOUNT_FILTERS.group = '';
-  }
+  // filterKey 含多选状态（排序后比，勾选顺序不算条件变化）：任一维变了
+  // 都回第一页。
+  const filterKey = JSON.stringify([ACCOUNT_FILTERS.query,
+    accountFilterValues('statuses').sort(), accountFilterValues('groups').sort(),
+    accountFilterValues('errors').sort()]);
+  // 单选下拉与多选同步显示：恰好一项显示该项，多项显示「已选 N 项」，
+  // 一项没有显示全部。选项 HTML 没变就不重写，免得自绘下拉每轮重建面板。
+  const syncFilterSelect = (id, kind, optionsHtml) => {
+    const sel = document.getElementById(id);
+    if(!sel) return;
+    // 与上次写过的串比，不与 innerHTML 读回的序列化结果比（浏览器可能
+    // 规范化属性写法，比不相等就会每轮重写、自绘下拉面板跟着重建）。
+    if(_acctFilterSelectHtml[id] !== optionsHtml){
+      _acctFilterSelectHtml[id] = optionsHtml;
+      sel.innerHTML = optionsHtml;
+    }
+    const values = accountFilterValues(kind);
+    const want = values.length === 1 ? values[0]
+      : values.length > 1 ? '__multi__' : '';
+    if(sel.value !== want) sel.value = want;
+  };
+  const statusValues = accountFilterValues('statuses');
+  syncFilterSelect('accountStatusFilter', 'statuses',
+    '<option value="">全部状态</option>'
+    + (statusValues.length > 1
+        ? '<option value="__multi__">已选 ' + statusValues.length + ' 项</option>' : '')
+    + '<option value="healthy">可用</option><option value="attention">需关注</option>'
+    + '<option value="disabled">本地停用</option>');
+  const groupNames = Array.from(new Set(list.map(accountGroupValue)
+    .filter(g => g !== '__none__'))).sort();
+  const groupValues = accountFilterValues('groups');
+  syncFilterSelect('accountGroupFilter', 'groups',
+    '<option value="">全部分组</option>'
+    + (groupValues.length > 1
+        ? '<option value="__multi__">已选 ' + groupValues.length + ' 项</option>' : '')
+    + '<option value="__none__">未分组</option>'
+    + groupNames.map(g => '<option value="' + esc(g) + '">' + esc(g) + '</option>').join(''));
   if(ACCT_PAGE_FILTER !== filterKey){ ACCT_PAGE_FILTER = filterKey; ACCT_PAGE = 1; }
   const unfilteredCount = list.length;
   list = list.filter(accountMatchesFilters);
@@ -13326,6 +13727,7 @@ function renderAccounts(){
     filterCount.textContent = '显示 ' + list.length + ' / ' + unfilteredCount + ' 个账号'
       + (labels.length ? ' · 筛选：' + labels.join('、') : '');
   }
+  syncAccountFilterButtons();
   // 排序：停用的永远沉底（备注/权重再高也一样）→ 备注是启用组内的加分项
   // （有备注的账号只在同权重时排前面，不再全局置顶）→ 权重高的在前 →
   // 同权重保持服务端顺序稳定，表格不乱跳。
@@ -13404,6 +13806,7 @@ function renderAccounts(){
   }
   // 表下不再堆两行说明图例（出站身份解释留在每行身份按钮组的悬停提示里，
   // 轮询/粘性说明挂到「账号列表」标题上），表格底部保持干净。
+  decorateAccountFilterButtons(box);
   applyTableSort('accounts');
 }
 
