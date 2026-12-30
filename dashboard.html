@@ -8865,6 +8865,36 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
         </div>
 
+        <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong style="font-size:13px">⑤ 止损与实验身份</strong>
+            <label class="switch">
+              <input id="setCnLinuxIdentity" type="checkbox">
+              <span class="switch-track"></span>
+              <span>CN Linux 5.11.8 身份（实验性）</span>
+            </label>
+            <span id="setCnLinuxIdentityState" style="font-size:12px;color:var(--dim)"></span>
+          </div>
+          <div style="font-size:12px;color:var(--warn);margin-top:6px">
+            实验性，默认关：开启后国内版桌面身份切到官方 Linux 5.11.8（不发设备令牌）。未真号验证，可能被识别为异常身份导致封号，风险自担；关闭时行为与旧版完全一致。
+          </div>
+          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:10px">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setExpiryTwoLayer" type="checkbox" checked> 到期积分两层清仓</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">紧迫层 <input aria-label="紧迫层小时数" id="setExpiryUrgentHours" type="number" min="1" max="168" step="1" style="width:70px"> 小时内到期先清</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">登录限速 <input aria-label="登录限速每小时次数" id="setLoginRateLimit" type="number" min="0" max="100" step="1" style="width:70px"> 次/小时</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setCheckinBlock" type="checkbox" checked> 签到安全拦截封到零点</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">新号预热 <input aria-label="新号预热小时数" id="setWarmupHours" type="number" min="0" max="720" step="1" style="width:70px"> 小时</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setImportTasksOff" type="checkbox" checked> 导入默认关任务</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setRevocationProbe" type="checkbox" checked> 吊销探测</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">每 <input aria-label="吊销探测间隔小时" id="setProbeInterval" type="number" min="1" max="168" step="1" style="width:70px"> 小时/号</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">单号粘性上限 <input aria-label="单号粘性会话上限" id="setStickyCap" type="number" min="0" max="1000" step="1" style="width:70px"> 会话</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">代理槽上限 <input aria-label="代理槽账号上限" id="setProxySlotCap" type="number" min="0" max="100" step="1" style="width:70px"> 号/槽</label>
+          </div>
+          <div style="font-size:12px;color:var(--dim);margin-top:6px">
+            止损闸门默认保守：两层清仓先花紧迫层积分；新号预热期内调度不跑奖励任务；导入账号默认不开任务；吊销探测每轮至多探一号、只认明确失效信号；粘性/代理槽上限填 0 = 不限。刷新 journal 与身份守卫常开，无需设置。
+          </div>
+        </div>
+
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px">
           <button class="primary" onclick="saveDailyChatModule(this)">保存本模块</button>
           <button class="sec" onclick="resetDailyChatModule(this)">恢复推荐值</button>
@@ -17470,6 +17500,22 @@ async function loadSettings(showToast){
       const jMin = document.getElementById('setJitterMinGap'); if(jMin) jMin.value = String(jitterCfg.min_gap_s != null ? jitterCfg.min_gap_s : 20);
       const jMax = document.getElementById('setJitterMaxGap'); if(jMax) jMax.value = String(jitterCfg.max_gap_s != null ? jitterCfg.max_gap_s : 90);
       const jWin = document.getElementById('setJitterWindow'); if(jWin) jWin.value = String(jitterCfg.window_minutes != null ? jitterCfg.window_minutes : 30);
+      const safetyCfg = (data.safety && typeof data.safety === 'object') ? data.safety : {};
+      const _setChk = function(id, val){ const el=document.getElementById(id); if(el){ el.checked = !!val; el.dataset.loaded='1'; } };
+      const _setNum = function(id, val, dft){ const el=document.getElementById(id); if(el) el.value = String(val != null ? val : dft); };
+      _setChk('setCnLinuxIdentity', safetyCfg.cn_linux_identity === true);
+      const linuxState = document.getElementById('setCnLinuxIdentityState');
+      if(linuxState) linuxState.textContent = safetyCfg.cn_linux_identity === true ? '(已开启，实验性)' : '(默认关)';
+      _setChk('setExpiryTwoLayer', safetyCfg.expiry_two_layer !== false);
+      _setNum('setExpiryUrgentHours', safetyCfg.expiry_urgent_hours, 48);
+      _setNum('setLoginRateLimit', safetyCfg.login_rate_limit_per_hour, 10);
+      _setChk('setCheckinBlock', safetyCfg.checkin_block_until_midnight !== false);
+      _setNum('setWarmupHours', safetyCfg.new_account_warmup_hours, 24);
+      _setChk('setImportTasksOff', safetyCfg.import_tasks_default_off !== false);
+      _setChk('setRevocationProbe', safetyCfg.revocation_probe_enabled !== false);
+      _setNum('setProbeInterval', safetyCfg.revocation_probe_interval_hours, 6);
+      _setNum('setStickyCap', safetyCfg.sticky_session_cap, 20);
+      _setNum('setProxySlotCap', safetyCfg.proxy_slot_account_cap, 3);
       const dailyWeb = data.daily_chat_web !== false;
       const dailyWebInput = document.getElementById('setDailyChatWeb');
       if(dailyWebInput) dailyWebInput.checked = dailyWeb;
@@ -18720,6 +18766,24 @@ async function saveDailyChatModule(btn){
   }
   // 总开关只在勾选框已按 /settings 回填过时才提交：设置没读到（或页面上没有
   // 这个元素）时不能凭默认状态把它悄悄写成关闭——缺省是开，不提交就保持原值。
+  const linuxEl = document.getElementById('setCnLinuxIdentity');
+  if(linuxEl && linuxEl.dataset && linuxEl.dataset.loaded === '1'){
+    const _chk = function(id){ const el=document.getElementById(id); return !!(el && el.checked); };
+    const _num = function(id, dft){ const el=document.getElementById(id); const v=Number(el && el.value); return isFinite(v) ? v : dft; };
+    payload.safety = {
+      cn_linux_identity: !!linuxEl.checked,
+      expiry_two_layer: _chk('setExpiryTwoLayer'),
+      expiry_urgent_hours: _num('setExpiryUrgentHours', 48),
+      login_rate_limit_per_hour: _num('setLoginRateLimit', 10),
+      checkin_block_until_midnight: _chk('setCheckinBlock'),
+      new_account_warmup_hours: _num('setWarmupHours', 24),
+      import_tasks_default_off: _chk('setImportTasksOff'),
+      revocation_probe_enabled: _chk('setRevocationProbe'),
+      revocation_probe_interval_hours: _num('setProbeInterval', 6),
+      sticky_session_cap: _num('setStickyCap', 20),
+      proxy_slot_account_cap: _num('setProxySlotCap', 3)
+    };
+  }
   if(activityEl && activityEl.dataset && activityEl.dataset.loaded === '1'){
     payload.daily_activity = !!activityEl.checked;
   }

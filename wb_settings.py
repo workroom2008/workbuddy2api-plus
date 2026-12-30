@@ -2620,6 +2620,77 @@ def set_automation_jitter(accounts_dir, value):
     return automation_jitter(accounts_dir)
 
 
+#: v2.5.1 止损批（同类借鉴 1-5）：一个配置块管全部，默认值保守。
+#: cn_linux_identity 默认关（实验性，未真号验证）；其余止损默认开但阈值宽松，
+#: 老安装行为只在触发止损条件时才变。0 = 该项不限/关（见各字段注释）。
+SAFETY_DEFAULTS = {
+    # 1 CN Linux 5.11.8 身份（实验性，默认关；关时与旧版完全一致）
+    "cn_linux_identity": False,
+    # 3 到期积分两层清仓：第一层今日/明日到期硬清仓，第二层风险分加权
+    "expiry_two_layer": True,
+    "expiry_urgent_hours": 48,
+    # 4 止损闸门
+    "login_rate_limit_per_hour": 10,
+    "checkin_block_until_midnight": True,
+    "new_account_warmup_hours": 24,
+    "import_tasks_default_off": True,
+    # 5 吊销探测 / 粘性上限 / 代理槽独占上限
+    "revocation_probe_enabled": True,
+    "revocation_probe_interval_hours": 6,
+    "sticky_session_cap": 20,
+    "proxy_slot_account_cap": 3,
+}
+_SAFETY_BOOL = ("cn_linux_identity", "expiry_two_layer",
+                "checkin_block_until_midnight", "import_tasks_default_off",
+                "revocation_probe_enabled")
+_SAFETY_INT = {  # key -> (lo, hi)
+    "expiry_urgent_hours": (1, 168),
+    "login_rate_limit_per_hour": (0, 100),
+    "new_account_warmup_hours": (0, 720),
+    "revocation_probe_interval_hours": (1, 168),
+    "sticky_session_cap": (0, 1000),
+    "proxy_slot_account_cap": (0, 100),
+}
+
+
+def safety_config(accounts_dir):
+    """Stop-loss batch config (v2.5.1); safe defaults, never raises."""
+    raw = load(accounts_dir).get("safety")
+    if not isinstance(raw, dict):
+        raw = {}
+    out = dict(SAFETY_DEFAULTS)
+    for key in _SAFETY_BOOL:
+        if isinstance(raw.get(key), bool):
+            out[key] = raw[key]
+    for key, (lo, hi) in _SAFETY_INT.items():
+        out[key] = _jitter_int(raw.get(key), out[key], lo, hi)
+    return out
+
+
+def set_safety_config(accounts_dir, value):
+    """Persist a partial safety update; returns the normalized config."""
+    if not isinstance(value, dict):
+        raise ValueError("safety must be an object")
+    for key in _SAFETY_BOOL:
+        if key in value and not isinstance(value[key], bool):
+            raise ValueError("safety.%s must be true or false" % key)
+    for key, (lo, hi) in _SAFETY_INT.items():
+        if key in value:
+            v = value[key]
+            if isinstance(v, bool) or not isinstance(v, int) or not (lo <= v <= hi):
+                raise ValueError("safety.%s out of range" % key)
+    with _lock:
+        data = load(accounts_dir)
+        current = data.get("safety")
+        merged = dict(current) if isinstance(current, dict) else {}
+        for key in SAFETY_DEFAULTS:
+            if key in value:
+                merged[key] = value[key]
+        data["safety"] = merged
+        save(accounts_dir, data)
+    return safety_config(accounts_dir)
+
+
 def daily_activity_enabled(accounts_dir):
     """Whether the scheduler runs the intl daily activity at all (master switch).
 

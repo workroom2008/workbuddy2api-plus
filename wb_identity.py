@@ -87,8 +87,26 @@ DESKTOP_CLI_CN = "2.185.0"
 # 分发包与 /v2/report 真机 body 双证（CN 5.13.1 / 国际 5.12.5），国际版
 # 另有 Homebrew/Scoop 官方包版本 5.12.5.*-fa32a818 佐证。/v2/report 指纹用。
 DESKTOP_TRIPLE_CN = ("5.13.1", "61cd03a9f38abd03b26b467a1606cd7ee9ebdf1b", 1796898248490)
+#: v2.5.1 实验性 CN Linux 身份（同类 misakano/niyou 做法，默认关）：
+#: 官方 Linux 桌面端 5.11.8 不查设备令牌，开启后 CN 桌面身份切到该版本，
+#: 且不再发 X-Device-Token。未真号验证，可能被识别为异常身份，风险自担；
+#: 关闭时本模块所有返回值与旧版逐字一致。
+CN_LINUX_VERSION = "5.11.8"
+_CN_LINUX_IDENTITY = False
+
+
+def configure_cn_linux_identity(enabled):
+    global _CN_LINUX_IDENTITY
+    _CN_LINUX_IDENTITY = enabled is True
+    return _CN_LINUX_IDENTITY
+
+
+def cn_linux_identity_enabled():
+    return _CN_LINUX_IDENTITY is True
 DESKTOP_TRIPLE_INTL = ("5.12.5", "fa32a818e8923b79bf4e17240ef9391f9ed128cb", 1797266420316)
 def desktop_triple(realm):
+    if realm == "cn" and cn_linux_identity_enabled():
+        return (CN_LINUX_VERSION, DESKTOP_TRIPLE_CN[1], DESKTOP_TRIPLE_CN[2])
     return DESKTOP_TRIPLE_CN if realm == "cn" else DESKTOP_TRIPLE_INTL
 
 #: 官方 CodeBuddy CLI 的版本号：npm 包 @tencent-ai/codebuddy-code 的 package
@@ -234,6 +252,8 @@ def _version(key):
 
 
 def desktop_version(realm):
+    if realm == "cn" and cn_linux_identity_enabled():
+        return CN_LINUX_VERSION
     return _version("desktop_cn" if realm == "cn" else "desktop_intl")
 
 

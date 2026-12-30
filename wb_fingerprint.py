@@ -118,6 +118,15 @@ def get_desktop_fingerprint(uid: str, nickname: str = "", os_name: str = "win32"
     """生成上报事件所需的标准完整桌面端指纹。"""
     now = int(time.time() * 1000)
     hardware = _hardware_profile(uid)
+    _linux = False
+    try:
+        import wb_identity as _ident0
+        _linux = realm == "cn" and _ident0.cn_linux_identity_enabled()
+    except Exception:
+        _linux = False
+    if _linux:
+        os_name = "linux"
+        hardware = dict(hardware, arch="x64", osVersion="6.8.0")
     try:
         import wb_identity as _ident
         _ver, _commit, _release = _ident.desktop_triple(realm)

@@ -635,6 +635,28 @@ def report_events(account, events, base=None):
         return False
 
 
+def report_events_detailed(account, events, base=None):
+    """report_events 的带码版本（吊销探测用）：返回 (ok, code, msg)。"""
+    if base is None:
+        base = CHAT_BASE
+    url = base + "/v2/report"
+    headers = account.headers("billing" if base == BILL_BASE else "chat")
+    body = json.dumps(events).encode("utf-8")
+    req = urllib.request.Request(url, data=body, method="POST", headers=headers)
+    try:
+        with _accounts.urlopen(req, timeout=15, proxy=account.proxy) as resp:
+            d = json.loads(resp.read().decode("utf-8"))
+            return d.get("code") == 0, d.get("code"), d.get("msg") or ""
+    except urllib.error.HTTPError as exc:
+        try:
+            d = json.loads(exc.read().decode("utf-8", "replace") or "{}")
+            return False, d.get("code") or exc.code, d.get("msg") or str(exc)
+        except Exception:
+            return False, exc.code, str(exc)
+    except Exception as exc:
+        return False, None, str(exc)
+
+
 def _travel_status(account):
     req = urllib.request.Request(CHAT_BASE + "/activity/growth/buddy/travel/status",
                                  headers=account.headers("chat"))

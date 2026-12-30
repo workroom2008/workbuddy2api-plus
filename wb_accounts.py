@@ -1,6 +1,7 @@
 import re
 import base64
 import datetime
+import hashlib
 import json
 import math
 import os
@@ -493,6 +494,10 @@ LOGIN_TTL_SECONDS = 600
 LOGIN_SLOT_AUTO = "auto"
 
 
+class LoginRateLimitError(Exception):
+    """OAuth 登录发起过频（v2.5.1 登录限速）。"""
+
+
 class LoginProxySlotError(ValueError):
     """The proxy slot asked for by a login does not exist or is disabled."""
 
@@ -507,6 +512,9 @@ USER_AGENT = REALM_CONFIGS['intl']['chat_ua']
 CHECKIN_PENDING_HINTS = ("处理中", "请勿重复操作", "系统繁忙", "稍后再试")
 CHECKIN_ALREADY_HINTS = ("已签到",)
 CHECKIN_FAILURE_HINTS = ("失败",)
+#: v2.5.1 安全拦截判据（同类止损）：命中即封签到到次日零点，不再重试
+#: 试探。词表取强信号词，避免误伤正常失败文案。
+CHECKIN_BLOCKED_HINTS = ("安全拦截", "风险拦截", "操作频繁", "频繁操作", "账号异常", "存在风险")
 
 
 def checkin_state(code, msg):
@@ -517,6 +525,8 @@ def checkin_state(code, msg):
     21 点两轮再也不会重试，面板还显示「今日已领」。
     """
     text = str(msg or "")
+    if any(k in text for k in CHECKIN_BLOCKED_HINTS):
+        return "blocked"
     if any(k in text for k in CHECKIN_PENDING_HINTS):
         return "pending"
     if code == 0:
@@ -1182,6 +1192,7 @@ class Account(object):
         # WorkBuddy 独立桌面端 (workbuddy)，升级前就已存在的帐号行为不变。
         self.product = wb_identity.normalize_product(data.get("product"))
         self.enterprise_id = str(data.get("enterpriseId") or "")
+
         self.access_token = token
         self.refresh_token = str(data.get("refreshToken") or "")
         # 静态 Key 永不过期（expiresAt 恒 0）。写 0 而不是「解 JWT 得到的 0」
@@ -1264,6 +1275,16 @@ class Account(object):
             self.restricted_until = max(0.0, float(data.get("restrictedUntil") or 0))
         except (TypeError, ValueError):
             self.restricted_until = 0.0
+        # v2.5.1 止损字段（持久化）：签到安全拦截封到零点、新号预热后置。
+        # 存量账号文件无此字段 -> 0，零影响。
+        try:
+            self.checkin_blocked_until = max(0.0, float(data.get("checkinBlockedUntil") or 0))
+        except (TypeError, ValueError):
+            self.checkin_blocked_until = 0.0
+        try:
+            self.tasks_not_before = max(0.0, float(data.get("tasksNotBefore") or 0))
+        except (TypeError, ValueError):
+            self.tasks_not_before = 0.0
         # Per-model throttling. Upstream rate limits (code 6004 "usage exceeds
         # frequency limit") apply to ONE model for one account, not to the whole
         # account: other models keep working. Cooldown the offending model only,
@@ -1465,6 +1486,8 @@ class Account(object):
             # note_restricted）。导出的文档会带上它供查看，导入侧
             # normalise_import_row() 不认这个字段，换机器不会把账号一起停掉。
             "restrictedUntil": self.restricted_until,
+            "checkinBlockedUntil": getattr(self, "checkin_blocked_until", 0),
+            "tasksNotBefore": getattr(self, "tasks_not_before", 0),
             "credits": self.credits,
             # 账号档位（#505）。持久化：一天一次的计费摘要结论，重启后仍然
             # 有效；导入到另一台机器时按 VOLATILE_FIELDS 丢掉，不把上一台
@@ -2420,7 +2443,7 @@ class Account(object):
                 "Content-Type": "application/json",
                 "Accept": "application/json, text/plain, */*",
                 "X-Requested-With": "XMLHttpRequest",
-                "User-Agent": cfg["billing_ua"],
+                "User-Agent": (wb_identity.desktop_ua("cn") if self.realm == "cn" and wb_identity.cn_linux_identity_enabled() else cfg["billing_ua"]),
                 "Origin": cfg["origin"],
                 "Referer": cfg["origin"] + "/",
                 "Authorization": "Bearer " + self.access_token,
@@ -2502,6 +2525,10 @@ class Account(object):
 
     def _device_token(self):
         """Optional X-Device-Token from the configured literal or file."""
+        # v2.5.1 实验性 CN Linux 身份：官方 Linux 端不查设备令牌，开启后
+        # 不再发送（这正是该身份的用途）；关闭时行为与旧版完全一致。
+        if self.realm == "cn" and wb_identity.cn_linux_identity_enabled():
+            return ""
         directory = getattr(self, "accounts_dir", "")
         if not directory:
             return ""
@@ -2655,6 +2682,114 @@ class Account(object):
             # 不能因为磁盘问题把刷新本身堵死。
             self._refresh_persist_pending = True
 
+    # ---- v2.5.1 刷新 journal：未知结果持久化 + 身份 mismatch 守卫 ----
+    # 旋转是非幂等的：进程在「上游已旋转、响应已回、本机还没落盘」之间
+    # 崩溃，旧 refresh token 已作废、新 token 只在内存里，重启即丢号。
+    # journal 三段：发请求前写 intent（旧 token 哈希，不存明文）→ 收到
+    # 新 token 先写 result（明文，0600，与账号档同目录同权限级）→ 账号
+    # 落盘成功后删 journal。启动恢复（recover_refresh_journal）：
+    # result 在且身份一致就应用；只有 intent 说明结果未知，恢复
+    # ambiguous 宽限/退避，紧跟的 401 不判死。身份不一致绝不应用。
+    def _journal_path(self):
+        return (self.path + ".journal") if self.path else ""
+
+    @staticmethod
+    def _token_hash(token):
+        return hashlib.sha256(str(token or "").encode("utf-8")).hexdigest()
+
+    def _journal_write(self, payload):
+        path = self._journal_path()
+        if not path:
+            return False
+        tmp = "%s.%d.tmp" % (path, os.getpid())
+        try:
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(payload, fh, ensure_ascii=False)
+                fh.flush()
+                os.fsync(fh.fileno())
+            try:
+                os.chmod(tmp, 0o600)
+            except Exception:
+                pass
+            os.replace(tmp, path)
+            return True
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except Exception:
+                pass
+            return False
+
+    def _journal_clear(self):
+        path = self._journal_path()
+        if path:
+            try:
+                os.unlink(path)
+            except Exception:
+                pass
+
+    def _journal_intent(self):
+        self._journal_write({
+            "v": 1, "state": "intent", "uid": self.uid,
+            "realm": self.realm, "at": time.time(),
+            "old_refresh_hash": self._token_hash(self.refresh_token)})
+
+    def _journal_result(self, access_token, refresh_token):
+        return self._journal_write({
+            "v": 1, "state": "result", "uid": self.uid,
+            "realm": self.realm, "at": time.time(),
+            "accessToken": access_token, "refreshToken": refresh_token})
+
+    def recover_refresh_journal(self):
+        """启动恢复：应用未落盘的旋转结果，或恢复未知结果的宽限。
+
+        返回 "applied" / "ambiguous" / "mismatch" / ""。身份（uid/realm）
+        不一致绝不应用、保留 journal 供人工核对。
+        """
+        path = self._journal_path()
+        if not path or not os.path.exists(path):
+            return ""
+        try:
+            with open(path, encoding="utf-8") as fh:
+                entry = json.load(fh)
+        except Exception:
+            return ""
+        if not isinstance(entry, dict):
+            return ""
+        if (str(entry.get("uid") or "") != str(self.uid or "")
+                or str(entry.get("realm") or "") != str(self.realm or "")):
+            self._set_last_error(
+                "refresh journal 身份不一致，已隔离不应用（待人工核对）")
+            return "mismatch"
+        if entry.get("state") == "result" and entry.get("accessToken"):
+            self.access_token = str(entry["accessToken"])
+            if entry.get("refreshToken"):
+                self.refresh_token = str(entry["refreshToken"])
+            self.expires_at = jwt_exp(self.access_token) or self.expires_at
+            self.token_expired = False
+            self._clear_refresh_ambiguous()
+            try:
+                self.save(os.path.dirname(self.path) or ".")
+                self._journal_clear()
+            except Exception:
+                self._refresh_persist_pending = True
+            return "applied"
+        if entry.get("state") == "intent":
+            # 结果未知：可能已旋转。恢复宽限+退避，401 暂不判死。
+            at = float(entry.get("at") or time.time())
+            self._refresh_ambiguous_streak = max(
+                1, int(getattr(self, "_refresh_ambiguous_streak", 0)))
+            self._refresh_ambiguous_until = max(
+                getattr(self, "_refresh_ambiguous_until", 0.0),
+                at + REFRESH_AMBIGUOUS_GRACE_SECONDS)
+            self._refresh_backoff_until = max(
+                getattr(self, "_refresh_backoff_until", 0.0),
+                min(time.time() + self._refresh_backoff_wait(),
+                    self._refresh_ambiguous_until))
+            self._journal_clear()
+            return "ambiguous"
+        return ""
+
     def refresh(self, force=False):
         """刷新 access token（上游旋转 refresh token）。
 
@@ -2728,6 +2863,7 @@ class Account(object):
         }
         if self.enterprise_id:
             headers["X-Enterprise-Id"] = self.enterprise_id
+        self._journal_intent()
         try:
             # retries=1 是刻意的：刷新是旋转式非幂等操作，http_json 的
             # 默认重试会在「已旋转但响应丢失」时拿旧 refresh token 重打，
@@ -2755,6 +2891,7 @@ class Account(object):
                         "登录已过期 (HTTP 401)，ambiguous 宽限期内"
                         "暂不判失效，退避后重试刷新")
                 else:
+                    self._journal_clear()
                     self._mark_token_expired(
                         "登录已过期 (HTTP 401)，请重新登录")
             elif kind == "ambiguous":
@@ -2762,6 +2899,7 @@ class Account(object):
             else:
                 # 上游明确回答了（限流/WAF/证书问题等）：没旋转，
                 # 不判失效，也不进 ambiguous 状态。
+                self._journal_clear()
                 self._set_last_error("refresh failed: %s" % exc)
             return False
         data = (payload.get("data") or {}) if isinstance(payload, dict) else {}
@@ -2781,9 +2919,17 @@ class Account(object):
                     "refresh returned no token (%s)，ambiguous 宽限期内"
                     "暂不判失效，退避后重试刷新" % msg)
             else:
+                self._journal_clear()
                 self._mark_token_expired(
                     "refresh returned no token (%s)" % msg)
             return False
+        _resp_uid = str(data.get("uid") or data.get("userId") or data.get("user_id") or "")
+        if _resp_uid and _resp_uid != str(self.uid or ""):
+            self._record_refresh_attempt(False)
+            self._set_last_error("refresh 身份不一致（响应 uid 与账号不符），已拒绝应用新 token")
+            return False
+        _new_refresh = data.get("refreshToken") or data.get("refresh_token") or self.refresh_token
+        self._journal_result(token, _new_refresh)
         self.access_token = token
         self.refresh_token = data.get("refreshToken") or self.refresh_token
         self.expires_at = jwt_exp(token) or self.expires_at
@@ -2793,7 +2939,8 @@ class Account(object):
             self.last_error = ""
             self.cooldown_until = 0
         # 落盘失败不回退、不报失败：内存新 token 已生效，pending 重试。
-        self._persist_refreshed_token()
+        if self._persist_refreshed_token():
+            self._journal_clear()
         self._record_refresh_attempt(True)
         return True
 
@@ -2805,11 +2952,17 @@ class Account(object):
         """
         return bool(self.tasks_enabled)
 
+    def in_warmup(self, now=None):
+        """新号预热期内（tasks_not_before 未到）：调度奖励类任务后置。"""
+        return getattr(self, "tasks_not_before", 0) > (time.time() if now is None else now)
+
     def can_checkin(self):
         if self.realm != "cn":
             return False
         # 无个人成长体系：企业号上游直接拒，静态 Key 连个人身份都没有。
         if self.uses_enterprise_billing():
+            return False
+        if getattr(self, "checkin_blocked_until", 0) > time.time():
             return False
         if not self.last_checkin:
             return True
@@ -3504,6 +3657,26 @@ class Account(object):
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
+    def _note_checkin_blocked(self):
+        """签到安全拦截：封到次日零点（设置可关），持久化。"""
+        try:
+            enabled = wb_settings.safety_config(
+                os.path.dirname(self.path)).get(
+                    "checkin_block_until_midnight", True) if self.path else True
+        except Exception:
+            enabled = True
+        if not enabled:
+            return
+        lt = time.localtime()
+        midnight = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday + 1,
+                                0, 0, 0, 0, 0, -1))
+        self.checkin_blocked_until = midnight
+        if self.path and os.path.exists(os.path.dirname(self.path)):
+            try:
+                self.save(os.path.dirname(self.path))
+            except Exception:
+                pass
+
     def checkin(self, trigger="unknown"):
         """国内版每日签到。
 
@@ -3516,6 +3689,10 @@ class Account(object):
             return {"ok": False, "error": "API key accounts have no checkin programme"}
         if self.is_enterprise():
             return {"ok": False, "error": "enterprise accounts do not support checkin"}
+        if getattr(self, "checkin_blocked_until", 0) > time.time():
+            return {"ok": False, "state": "blocked",
+                    "blocked_until": self.checkin_blocked_until,
+                    "error": "签到被安全拦截，已封到零点后自动恢复"}
         res = self._checkin_upstream()
         # v2.4.0 签到 401 自愈：access token 提前失效时先刷新再重试一次，
         # 而不是直接记签到失败等人工重登。刷新失败则保持原结果。
@@ -3547,6 +3724,11 @@ class Account(object):
             code = payload.get("code", -1)
             msg = payload.get("msg") or "ok"
             state = checkin_state(code, msg)
+            if state == "blocked":
+                self._note_checkin_blocked()
+                return {"ok": False, "state": state, "code": code, "msg": msg,
+                        "blocked_until": self.checkin_blocked_until,
+                        "error": msg}
             if state in ("checked", "already"):
                 self.last_checkin = time.strftime("%Y-%m-%d %H:%M:%S")
                 if self.path and os.path.exists(os.path.dirname(self.path)):
@@ -3563,6 +3745,11 @@ class Account(object):
                 # 上游如果在今日已签到时返回 HTTP 400 且文案写「今天已签到」，
                 # 说明今日事实上已处于签到完成状态，按成功处理并记录时间。
                 state = checkin_state(code, msg)
+                if state == "blocked":
+                    self._note_checkin_blocked()
+                    return {"ok": False, "state": state, "code": code,
+                            "msg": msg, "blocked_until": self.checkin_blocked_until,
+                            "error": msg}
                 if state == "already":
                     self.last_checkin = time.strftime("%Y-%m-%d %H:%M:%S")
                     if self.path and os.path.exists(os.path.dirname(self.path)):
@@ -3574,6 +3761,27 @@ class Account(object):
                 return {"ok": False, "error": "HTTP %d" % exc.code}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
+
+    def revocation_probe(self):
+        """v2.5.1 吊销探测：一条 heartbeat 上报探活，早发现早停用。
+
+        只认明确信号（401 / 12153 / 吊销文案）才标失效；网络失败/其它
+        返回一律不判死（无样本不盲判）。返回 ok/revoked/unknown。
+        """
+        if self.is_api_key or not self.access_token:
+            return "unknown"
+        import wb_tasks
+        event = wb_tasks.build_event(self, "heartbeat")
+        base = None if self.realm == "cn" else self.chat_base_url()
+        ok, code, msg = wb_tasks.report_events_detailed(self, [event], base=base)
+        if ok:
+            return "ok"
+        text = str(msg or "")
+        if code in (401, 12153, "401", "12153") or any(
+                k in text for k in ("吊销", "已失效", "登录已过期", "session dead")):
+            self._mark_token_expired("吊销探测确认凭证失效: %s" % (msg or code))
+            return "revoked"
+        return "unknown"
 
     def report_activity(self):
         """国内版对话活跃上报：一条 /v2/report 点亮官方 growth 连登。
@@ -4784,6 +4992,14 @@ class SessionAffinity(object):
                        if entry[0] != uid]
             entries.insert(0, (uid, now + self.ttl))
             self.bindings[key] = entries[:self.history]
+    def count_for(self, uid):
+        """How many live conversations are front-bound to this account."""
+        if not uid: return 0
+        now = time.time()
+        with self._lock:
+            return sum(1 for entries in self.bindings.values()
+                       if entries and entries[0][0] == uid
+                       and entries[0][1] > now)
     def demote(self, key, uid=None):
         """Drop one account from the conversation, keeping the others.
 
@@ -5228,6 +5444,10 @@ class AccountPool(object):
                     self.log("account %s unreadable: %s" % (name, exc))
                     continue
                 if account.uid:
+                    try:
+                        account.recover_refresh_journal()
+                    except Exception:
+                        pass
                     self.accounts.append(account)
             self.apply_reserve_credits()
             self.apply_expiring_window()
@@ -5338,6 +5558,15 @@ class AccountPool(object):
                     account.last_error_detail = ""
                 self.accounts[self.accounts.index(existing)] = account
             else:
+                # v2.5.1 新号预热后置：仅池中不存在的新 uid 写
+                # tasks_not_before，存量/重登零影响。
+                try:
+                    _warm = int(wb_settings.safety_config(self.dir).get(
+                        "new_account_warmup_hours", 24))
+                except Exception:
+                    _warm = 24
+                if _warm > 0 and not getattr(account, "tasks_not_before", 0):
+                    account.tasks_not_before = time.time() + _warm * 3600
                 self.accounts.append(account)
             account.save(self.dir)
             self.apply_proxy_slots()
@@ -5412,6 +5641,15 @@ class AccountPool(object):
                 skipped.append({"uid": uid, "reason": "already exists"})
                 continue
 
+            # 导入默认关任务可关：设置关时缺字段行恢复旧默认开。
+            try:
+                if not wb_settings.safety_config(self.dir).get(
+                        "import_tasks_default_off", True):
+                    _row = row if isinstance(row, dict) else {}
+                    if "tasksEnabled" not in _row:
+                        kwargs["tasksEnabled"] = True
+            except Exception:
+                pass
             try:
                 self.add(Account(kwargs))
             except Exception as exc:
@@ -5715,6 +5953,21 @@ class AccountPool(object):
         if account is None:
             return None
         slot_id = str(slot_id or "").strip()
+        # v2.5.1 代理槽独占上限：同一出口最多绑 N 个账号（0=不限），
+        # 超限拒绝并说明，避免多号同 IP 关联；已绑该槽的不受影响。
+        if slot_id and slot_id != account.proxy_slot:
+            try:
+                _cap = int(wb_settings.safety_config(self.dir).get(
+                    "proxy_slot_account_cap", 0))
+            except Exception:
+                _cap = 0
+            if _cap > 0:
+                _used = sum(1 for a in self.accounts
+                            if a.proxy_slot == slot_id and a.uid != uid)
+                if _used >= _cap:
+                    raise ValueError(
+                        "代理槽 %s 已绑 %d 个账号，达到独占上限 %d"
+                        % (slot_id, _used, _cap))
         account.proxy_slot = slot_id
         if not slot_id:
             # Selecting "direct" must mean direct. A stale legacy URL left in
@@ -5838,6 +6091,20 @@ class AccountPool(object):
         # every account of the page warm, and a binding would pin it back to one
         # (the state it was released from). The page cursor carries its rotation.
         if account and session_key and (page is None or whole_pool_page):
+            # v2.5.1 单号粘性上限：新会话不再绑到已达上限的账号，
+            # 改选其它账号（已绑会话不受影响；0=不限）。
+            try:
+                _cap = int(wb_settings.safety_config(self.dir).get(
+                    "sticky_session_cap", 0))
+            except Exception:
+                _cap = 0
+            if (_cap > 0 and account.uid not in self.affinity.recent(session_key)
+                    and self.affinity.count_for(account.uid) >= _cap):
+                _alt = self.pick(realm=realm,
+                                 exclude=set(exclude) | {account.uid},
+                                 model=model, allowed=allowed)
+                if _alt is not None:
+                    account = _alt
             self.affinity.bind(session_key, account.uid)
         return account
 
@@ -5962,6 +6229,28 @@ class AccountPool(object):
             today = [a for a in ready if a.expires_today()]
             if today:
                 ready = today
+                return self._weighted_pick(ready)
+        # v2.5.1 两层清仓（misakano 借鉴）：第一层「紧迫层」= soonest 在
+        # urgent_hours 内且仍有临期余额，独占本层先清；第二层其余临期
+        # 账号按风险分加权（原 _weighted_pick）。与硬排空整合：硬排空
+        # 开时今日到期优先于紧迫层；关两层开关恢复原单层行为。
+        try:
+            _safety = wb_settings.safety_config(self.dir)
+        except Exception:
+            _safety = {}
+        if _safety.get("expiry_two_layer", True):
+            _urgent_days = max(1, int(_safety.get("expiry_urgent_hours", 48))) / 24.0
+            _layer1 = [a for a in ready
+                       if (a.soonest_expiring_days() is not None
+                           and a.soonest_expiring_days() <= _urgent_days
+                           and (a.soonest_expiring_remain() or 0) > 0)]
+            if _layer1 and len(_layer1) < len(ready):
+                # 紧迫层权重 ×4 放大而非独占：先清紧迫积分，但不把
+                # 全部流量压到一个号上撞限流（与原加权口径一致）。
+                _l1 = {a.uid for a in _layer1}
+                return self._smooth_weighted_pick(
+                    [(a, a.uid, self._expiry_weight(a) * (4 if a.uid in _l1 else 1))
+                     for a in ready], "_expiry_weights")
         return self._weighted_pick(ready)
 
     def _expiry_weight(self, account):
@@ -6239,6 +6528,23 @@ class AccountPool(object):
 
     def start_login(self, realm="intl", platform="CLI", proxy_slot=None,
                     taken_slots=()):
+        # v2.5.1 登录限速：OAuth 发起全局限速（默认 10 次/小时，0=不限），
+        # 防批量登录试探；面板登录已有失败限速，这里补账号登录发起。
+        try:
+            _limit = int(wb_settings.safety_config(self.dir).get(
+                "login_rate_limit_per_hour", 10))
+        except Exception:
+            _limit = 10
+        if _limit > 0:
+            _now = time.time()
+            with self._lock:
+                _hist = [t for t in getattr(self, "_login_start_hist", [])
+                         if _now - t < 3600]
+                if len(_hist) >= _limit:
+                    raise LoginRateLimitError(
+                        "登录发起过频（每小时上限 %d 次），稍后再试" % _limit)
+                _hist.append(_now)
+                self._login_start_hist = _hist
         auto_slot = str(proxy_slot or "").strip() == LOGIN_SLOT_AUTO
         slot_id, proxy_url = self._login_proxy(proxy_slot, taken_slots)
         try:
@@ -6755,10 +7061,10 @@ def normalise_import_row(row, realm=None):
         "source": str(pick("source") or (SOURCE_API_KEY if api_key else "import")),
         "group": str(pick("group") or "").strip()[:64],
         "enabled": True,
-        # Imported accounts start with tasks on (they are new to this pool);
-        # an export that carries the flag keeps the operator's choice.
+        # v2.5.1 导入默认关任务（止损）：新导入账号不立刻跑奖励任务，
+        # 操作者确认后再开；导出文件显式带的开关仍尊重。
         "tasksEnabled": (bool(tasks_enabled)
-                         if tasks_enabled is not None else True),
+                         if tasks_enabled is not None else False),
         # Volatile state is intentionally reset - see VOLATILE_FIELDS.
         "lastError": "",
         "cooldownUntil": 0.0,

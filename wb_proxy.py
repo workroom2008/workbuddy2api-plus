@@ -7292,6 +7292,8 @@ try:
     # Panel-set version overrides ride on top of the verified defaults; the
     # identity module only changes the version strings it sends.
     wb_identity.configure_versions(wb_settings.identity_versions(ACCOUNTS_DIR))
+    wb_identity.configure_cn_linux_identity(
+        wb_settings.safety_config(ACCOUNTS_DIR).get("cn_linux_identity"))
 except Exception:
     pass
 def realm_state_file():
@@ -11767,6 +11769,7 @@ def runtime_settings_view():
         "identity_version_defaults": wb_identity.default_versions(),
         "daily_activity": wb_settings.daily_activity_enabled(ACCOUNTS_DIR),
         "automation_jitter": wb_settings.automation_jitter(ACCOUNTS_DIR),
+        "safety": wb_settings.safety_config(ACCOUNTS_DIR),
         "daily_chat_web": wb_settings.daily_chat_web(ACCOUNTS_DIR),
         "daily_chat_web_timeout":
             wb_settings.daily_chat_web_timeout(ACCOUNTS_DIR,
@@ -23864,6 +23867,14 @@ class Handler(BaseHTTPRequestHandler):
                     ACCOUNTS_DIR, payload.get("automation_jitter"))
             except ValueError as exc:
                 return self._error(400, str(exc), "invalid_request_error")
+        if "safety" in payload:
+            try:
+                reply["safety"] = wb_settings.set_safety_config(
+                    ACCOUNTS_DIR, payload.get("safety"))
+            except ValueError as exc:
+                return self._error(400, str(exc), "invalid_request_error")
+            wb_identity.configure_cn_linux_identity(
+                reply["safety"].get("cn_linux_identity"))
         if "daily_chat_web" in payload:
             raw = payload.get("daily_chat_web")
             if not isinstance(raw, bool):
@@ -25524,6 +25535,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             started = POOL.start_login(realm=target_realm, platform=platform,
                                        proxy_slot=slot_id, taken_slots=taken)
+        except wb_accounts.LoginRateLimitError as exc:
+            return self._error(429, str(exc), "rate_limit_error")
         except wb_accounts.LoginProxySlotError as exc:
             return self._error(400, str(exc), "invalid_request_error")
         except wb_accounts.TLSVerifyError as exc:

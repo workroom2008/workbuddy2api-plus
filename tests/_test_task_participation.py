@@ -71,7 +71,8 @@ class AccountFlagTests(unittest.TestCase):
         default = wb_accounts.normalise_import_row(
             {"uid": "uid-default", "accessToken": jwt("uid-default"),
              "realm": "cn"})
-        self.assertTrue(default["tasksEnabled"])
+        # v2.5.1 导入默认关任务（止损）
+        self.assertFalse(default["tasksEnabled"])
 
 
 class PoolToggleTests(unittest.TestCase):

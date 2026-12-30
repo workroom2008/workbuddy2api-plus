@@ -513,6 +513,11 @@ class Scheduler:
             # daily activity (issue #521). Keepalive below stays on for every
             # account - it only keeps the credential fresh.
             task_active = acc.task_active()
+            # v2.5.1 新号预热后置：预热期内调度奖励类任务整段跳过
+            # （保活刷新在上面照常），手动操作不受此闸门。
+            _tnb = getattr(acc, "tasks_not_before", 0)
+            if task_active and isinstance(_tnb, (int, float)) and _tnb > time.time():
+                task_active = False
             rewards_ran = False
             # 1. 检查 Token 剩余寿命（低于提前量就刷新保活）
             if run_keepalive:
@@ -646,6 +651,32 @@ class Scheduler:
             if acc.realm == "intl" and task_active and run_daily_chat:
                 if acc.can_daily_chat():
                     daily_chat_targets.append(acc)
+
+        # v2.5.1 吊销探测：每轮至多探一个到期账号（天然错峰、轻量），
+        # 间隔按设置（默认 6 小时/号）；只认明确吊销信号才停用。
+        try:
+            _safety = wb_settings.safety_config(
+                getattr(self.pool, "dir", "") or "")
+        except Exception:
+            _safety = {}
+        if _safety.get("revocation_probe_enabled", True):
+            _interval = max(1, int(_safety.get(
+                "revocation_probe_interval_hours", 6))) * 3600
+            _now = time.time()
+            for _acc in ordered:
+                if getattr(_acc, "is_api_key", False) or not getattr(_acc, "access_token", ""):
+                    continue
+                if _now - getattr(_acc, "_last_revocation_probe", 0) < _interval:
+                    continue
+                _acc._last_revocation_probe = _now
+                try:
+                    _res = _acc.revocation_probe()
+                except Exception:
+                    _res = "unknown"
+                if _res == "revoked":
+                    self.log("吊销探测：账号 [%s] 凭证已失效，已停用"
+                             % (_acc.uid[:8] if _acc.uid else "?"))
+                break
 
         if daily_chat_targets:
             daily_chat_count = self._run_daily_chat_batch(daily_chat_targets)
