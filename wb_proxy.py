@@ -7720,17 +7720,29 @@ def slot_label(entry):
 
 
 def proxy_slots_view():
-    """Proxy slots plus how many enabled accounts are bound to each."""
-    counts = {}
+    """Proxy slots with bound/cap (bound counts ALL bound incl. disabled)."""
+    counts, enabled_counts, pending = {}, {}, {}
+    cap = 3
     if POOL:
+        cap = POOL._proxy_slot_cap()
         for account in POOL.accounts:
-            slot_id = account.proxy_slot
-            if slot_id and account.enabled:
-                counts[slot_id] = counts.get(slot_id, 0) + 1
+            if account.proxy_slot:
+                counts[account.proxy_slot] = counts.get(account.proxy_slot, 0) + 1
+                if account.enabled:
+                    enabled_counts[account.proxy_slot] = enabled_counts.get(account.proxy_slot, 0) + 1
+        now = time.time()
+        for info in POOL.logins.values():
+            sid = info.get("proxy_slot")
+            if sid and now - info.get("created", 0) <= wb_accounts.LOGIN_TTL_SECONDS:
+                pending[sid] = pending.get(sid, 0) + 1
     out = []
     for entry in wb_settings.proxy_slots(ACCOUNTS_DIR):
         item = dict(entry)
         item["bound"] = counts.get(entry["id"], 0)
+        item["bound_enabled"] = enabled_counts.get(entry["id"], 0)
+        item["pending"] = pending.get(entry["id"], 0)
+        item["cap"] = cap
+        item["full"] = bool(cap > 0 and item["bound"] + item["pending"] >= cap)
         item["label"] = slot_label(entry)
         out.append(item)
     return out
@@ -16855,6 +16867,7 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
     # Refresh at most once per account per request, then retry that same
     # account instead of silently rotating away from a recoverable credential.
     refreshed = set()
+    refresh_unconfirmed = set()
     refresh_uid = None
 
     def pool_account(uid):
@@ -17345,6 +17358,8 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                         refreshed_ok = False
                         log("account %s: token refresh after 401 failed: %s"
                             % (account.uid[:8], exc_detail(refresh_exc, 160)))
+                    if not refreshed_ok and not account.token_expired:
+                        refresh_unconfirmed.add(account.uid)
                     if refreshed_ok:
                         log("account %s: HTTP 401, token refreshed; retrying the same account"
                             % account.uid[:8])
@@ -17353,9 +17368,16 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                         last_error = exc
                         continue
                 log("account %s rejected (HTTP 401), rotating" % account.uid[:8])
-                account.note_error("HTTP 401",
-                                   cooldown=60,
-                                   single_account=(total <= 1))
+                account.note_error("HTTP 401", cooldown=60,
+                                   single_account=(total <= 1), mark_expired=False)
+                # 401 触发式吊销确认：本单 refresh 已定论(成功后仍401/已判死)
+                # 不再叠 heartbeat；refresh 未定论才异步确认。
+                if account.uid in refresh_unconfirmed and _pol_code != wb_plus.SESSION_DEAD_CODE:
+                    try:
+                        threading.Thread(target=account.confirm_revocation,
+                                         args=("http-401",), daemon=True).start()
+                    except Exception:
+                        pass
                 last_error = exc
                 continue
             if exc.code == 400:
@@ -23619,7 +23641,7 @@ class Handler(BaseHTTPRequestHandler):
                 # guards publish from the same fold anyway.
                 apply_daily_guards(refresh=True)
             if ("expiring_window_days" in touched or "expiry_hard_drain" in touched) and POOL:
-                POOL.apply_expiring_window()
+                POOL.apply_expiring_window(free_models=free_models_by_realm())
 
         if "pricing_enabled" in payload:
             raw = payload.get("pricing_enabled")
@@ -25000,6 +25022,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._route_accounts_test(payload)
         if path == "/accounts/set":
             return self._route_accounts_set(payload)
+        if path == "/accounts/proxy-slots/auto-assign":
+            return self._json_panel(200, POOL.auto_assign_proxy_slots())
         if path == "/accounts/product":
             return self._route_accounts_product(payload)
         if path == "/accounts/set-all":
@@ -25752,13 +25776,19 @@ class Handler(BaseHTTPRequestHandler):
         # without restating the others; at least one must be present.
         updated = None
         if "proxySlot" in payload:
-            updated = POOL.set_proxy_slot(uid, payload.get("proxySlot"))
+            try:
+                updated = POOL.set_proxy_slot(uid, payload.get("proxySlot"))
+            except ValueError as exc:
+                return self._error(409, str(exc))
             if updated is None:
                 return self._error(404, "no such account")
             log("account %s proxy slot set to %s"
                 % (uid[:8], updated.get("proxySlot") or "(direct)"))
         if "proxy" in payload:
-            updated = POOL.set_proxy(uid, payload.get("proxy"))
+            try:
+                updated = POOL.set_proxy(uid, payload.get("proxy"))
+            except ValueError as exc:
+                return self._error(409, str(exc))
             if updated is None:
                 return self._error(404, "no such account")
             log("account %s proxy set to %s"
@@ -27950,6 +27980,7 @@ def _bootstrap_runtime(args):
     POOL = wb_accounts.AccountPool(ACCOUNTS_DIR, log=log)
     POOL.load()
     POOL.apply_proxy_slots()
+    POOL.apply_expiring_window(free_models=free_models_by_realm())
     apply_reserve_credits()
     # WB_MAX_CONCURRENT_CHAT=auto: size the chat ceiling from the pool that was
     # just loaded. Runs before the listener exists, so no request can hold a

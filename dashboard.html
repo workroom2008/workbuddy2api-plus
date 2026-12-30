@@ -2243,7 +2243,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '⇄ 切换默认出口为【国内版】': '⇄ Switch the default exit to China',
     '。名字带渠道后缀（如': '. Names carrying a channel suffix (such as',
     '。没人引用、又已经不作数的策略会被清掉（每个模型至少留一条，刚取到的那批不动）。取价间隔以': '. Policies nobody references and that are no longer valid get cleaned up (every model keeps at least one, and the batch just fetched is left alone). The fetch interval is counted in',
-    '「绑定账号」只统计已启用账号；停用账号会自动释放槽位，重新启用后需重新绑定。在网关页账号表的「出口」下拉中调整绑定。名称留空时按出口自动显示「国家 类型」，点「测试」会补全出口信息并据此命名。': 'Bound accounts counts enabled accounts only; disabling an account releases its slot automatically and you must bind it again after re-enabling. Adjust the binding in the Exit dropdown of the account table on the gateway page. With an empty name the slot shows Country Type from the exit; clicking Test fills in the exit info and names the slot accordingly.',
+    '「绑定账号」为 bound/cap，统计全部绑定账号（含停用，停用保留绑定并占用上限）。在网关页账号表的「出口」下拉中调整绑定。名称留空时按出口自动显示「国家 类型」，点「测试」会补全出口信息并据此命名。': 'Bound accounts counts enabled accounts only; disabling an account releases its slot automatically and you must bind it again after re-enabling. Adjust the binding in the Exit dropdown of the account table on the gateway page. With an empty name the slot shows Country Type from the exit; clicking Test fills in the exit info and names the slot accordingly.',
     '一键做任务领积分': 'Run all tasks and claim credits',
     '上一页': 'Previous',
     '上下文': 'Context',
@@ -2585,7 +2585,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '在浏览器里打开下方链接并完成登录授权': 'Open the link below in a browser and finish the sign-in authorization',
     '登录出口代理（申请授权链接与等待回调都走它）：': 'Login exit proxy (used to request the authorization link and to wait for the callback):',
     '直连（不走代理槽）': 'Direct (no proxy slot)',
-    '自动（随机挑选未使用的代理槽）': 'Auto (a random unused proxy slot)',
+    '自动（随机挑选未满的代理槽）': 'Auto (a random unused proxy slot)',
     '本次登录出口：': 'Exit for this login: ',
     '本次登录直连': 'This login goes direct',
     '没有空闲的代理槽，本次登录直连': 'No free proxy slot; this login goes direct',
@@ -3695,7 +3695,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "⇄ 切换默认出口为【国内版】": "⇄ 切換預設出口為【國內版】",
     "。名字带渠道后缀（如": "。名字帶渠道字尾（如",
     "「上游限流」到点自动恢复；「本地停用」需手动启用；「日限额」次日零点恢复": "「上游限流」到點自動恢復；「本地停用」需手動啟用；「日限額」次日零點恢復",
-    "「绑定账号」只统计已启用账号；停用账号会自动释放槽位，重新启用后需重新绑定。在网关页账号表的「出口」下拉中调整绑定。名称留空时按出口自动显示「国家 类型」，点「测试」会补全出口信息并据此命名。": "「繫結帳號」只統計已啟用帳號；停用帳號會自動釋放槽位，重新啟用後需重新繫結。在閘道頁帳號表的「出口」下拉中調整繫結。名稱留空時按出口自動顯示「國家 型別」，點「測試」會補全出口資訊並據此命名。",
+    "「绑定账号」为 bound/cap，统计全部绑定账号（含停用，停用保留绑定并占用上限）。在网关页账号表的「出口」下拉中调整绑定。名称留空时按出口自动显示「国家 类型」，点「测试」会补全出口信息并据此命名。": "「繫結帳號」只統計已啟用帳號；停用帳號會自動釋放槽位，重新啟用後需重新繫結。在閘道頁帳號表的「出口」下拉中調整繫結。名稱留空時按出口自動顯示「國家 型別」，點「測試」會補全出口資訊並據此命名。",
     "」的全局默认请填 0 或正整数": "」的全域性預設請填 0 或正整數",
     "一键刷新凭证": "一鍵重新整理憑證",
     "上下文窗口": "上下文視窗",
@@ -3802,7 +3802,7 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     "在浏览器里打开下方链接并完成登录授权": "在瀏覽器裡開啟下方連結並完成登入授權",
     "登录出口代理（申请授权链接与等待回调都走它）：": "登入出口代理（申請授權連結與等待回呼都走它）：",
     "直连（不走代理槽）": "直連（不走代理槽）",
-    "自动（随机挑选未使用的代理槽）": "自動（隨機挑選未使用的代理槽）",
+    "自动（随机挑选未满的代理槽）": "自動（隨機挑選未使用的代理槽）",
     "本次登录出口：": "本次登入出口：",
     "本次登录直连": "本次登入直連",
     "没有空闲的代理槽，本次登录直连": "沒有空閒的代理槽，本次登入直連",
@@ -8885,7 +8885,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setCheckinBlock" type="checkbox" checked> 签到安全拦截封到零点</label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">新号预热 <input aria-label="新号预热小时数" id="setWarmupHours" type="number" min="0" max="720" step="1" style="width:70px"> 小时</label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setImportTasksOff" type="checkbox" checked> 导入默认关任务</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setRevocationProbe" type="checkbox" checked> 吊销探测</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setRevocationProbe" type="checkbox" checked> 吊销探测（触发式：journal 恢复/401 时）</label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">每 <input aria-label="吊销探测间隔小时" id="setProbeInterval" type="number" min="1" max="168" step="1" style="width:70px"> 小时/号</label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">单号粘性上限 <input aria-label="单号粘性会话上限" id="setStickyCap" type="number" min="0" max="1000" step="1" style="width:70px"> 会话</label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">代理槽上限 <input aria-label="代理槽账号上限" id="setProxySlotCap" type="number" min="0" max="100" step="1" style="width:70px"> 号/槽</label>
@@ -9953,9 +9953,9 @@ async function loadLoginProxyOptions(){
     const r = await getJSON("/proxy/slots");
     const slots = ((r && r.slots) || []).filter(s => s.enabled !== false);
     const opts = ['<option value="">直连（不走代理槽）</option>'];
-    if(slots.length) opts.push('<option value="auto">自动（随机挑选未使用的代理槽）</option>');
+    if(slots.length) opts.push('<option value="auto">自动（随机挑选未满的代理槽）</option>');
     for(const s of slots){
-      const label = (s.label || s.name || s.id) + (s.ip ? " · " + s.ip : "") + (s.bound ? " · 已绑定 " + s.bound + " 个账号" : "");
+      const label = (s.label || s.name || s.id) + (s.ip ? " · " + s.ip : "") + " · 已绑定 " + (s.bound||0) + "/" + (s.cap > 0 ? s.cap : "不限") + (s.full ? "（已满）" : "");
       opts.push('<option value="' + esc(s.id) + '">' + esc(label) + '</option>');
     }
     sel.innerHTML = opts.join("");
@@ -12692,6 +12692,9 @@ function accountRow(a){
       + ' title="会员类型: ' + esc(tierPkg) + (at ? ' · 读取于 ' + esc(at) : '') + '">'
       + esc(tierPkg) + '</span>';
   }
+  const stickyN = Number(a.stickySessions), stickyCap = Number(a.stickySessionCap);
+  const stickyBadge = (a.stickySessions == null || !isFinite(stickyN)) ? ''
+    : '<span class="badge mini' + (stickyCap > 0 && stickyN > stickyCap ? ' warn' : '') + '" title="粘在这个账号上的会话数 / 单号粘性上限（已绑与全满时可超上限）">粘性 ' + stickyN + '/' + (stickyCap > 0 ? stickyCap : '不限') + '</span>';
   const credText = cred
     ? ('<div class="credit-stack">'
        + '<div class="credit-main"><b>' + fmt(cred.remain) + '</b>'
@@ -12735,7 +12738,7 @@ function accountRow(a){
     +     state
     +   '</div>'
     // 第二行：版本 / 档位 / 备注 / 分组，一行不换行，备注分组可省略。
-    +   '<div class="acct-badge-row">' + realmBadge + tierBadge
+    +   '<div class="acct-badge-row">' + realmBadge + tierBadge + stickyBadge
     +     (a.note
           ? '<span class="note-chip has" title="点击编辑备注" onclick="editAccountNote(&quot;' + uidAttr + '&quot;)">' + esc(a.note) + '</span>'
           : '<span class="note-chip" title="点击添加备注，比如「批量」/「自用」" onclick="editAccountNote(&quot;' + uidAttr + '&quot;)">+ 备注</span>')
@@ -20473,8 +20476,10 @@ function slotSelectHtml(a){
     opts.push('<option value=""' + (current ? '' : ' selected') + '>直连</option>');
   }
   opts.push.apply(opts, PROXY_SLOTS.map(s =>
-    '<option value="' + esc(s.id) + '"' + (s.id === current ? ' selected' : '') + '>'
-    + esc(s.label || s.name || s.id) + (s.enabled === false ? '（停用）' : '') + '</option>'));
+    '<option value="' + esc(s.id) + '"' + (s.id === current ? ' selected' : '')
+    + ((s.full && s.id !== current) ? ' disabled' : '') + '>'
+    + esc(s.label || s.name || s.id) + ' ' + (s.bound||0) + '/' + (s.cap > 0 ? s.cap : '不限')
+    + (s.full && s.id !== current ? '（已满）' : '') + (s.enabled === false ? '（停用）' : '') + '</option>'));
   const uidAttr = esc(String(a.uid || '').replace(/[^\w.@-]/g, ''));
   return '<select class="slot-select" onchange="setAccountSlot(&quot;' + uidAttr + '&quot;, this.value, this)">'
     + opts.join('') + '</select>';
@@ -20588,14 +20593,14 @@ function renderProxySlots(){
         + '<td data-label="出口">' + slotExitHtml(s) + '</td>'
         + '<td style="text-align:center" data-label="启用"><input type="checkbox" ' + (s.enabled === false ? '' : 'checked')
         +   ' onchange="PROXY_SLOTS[' + i + '].enabled=this.checked; markSlotsDirty()"></td>'
-        + '<td style="text-align:center" data-label="绑定账号">' + (s.bound || 0) + '</td>'
+        + '<td style="text-align:center' + (s.full ? ';color:var(--danger,#c0392b);font-weight:600' : '') + '" data-label="绑定账号">' + (s.bound || 0) + '/' + (s.cap > 0 ? s.cap : '不限') + (s.pending ? ' (+' + s.pending + ' 登录中)' : '') + '</td>'
         + '<td style="text-align:center;white-space:nowrap" data-label="">'
         +   '<button class="sec mini" onclick="testProxySlot(' + i + ', this)">测试</button> '
         +   '<button class="danger mini" onclick="removeProxySlot(' + i + ')">删除</button>'
         + '</td></tr>'
       ).join('')
     + '</tbody></table></div>'
-    + '<div class="legend"><span>「绑定账号」只统计已启用账号；停用账号会自动释放槽位，重新启用后需重新绑定。在网关页账号表的「出口」下拉中调整绑定。名称留空时按出口自动显示「国家 类型」，点「测试」会补全出口信息并据此命名。</span></div>';
+    + '<div class="legend"><span>「绑定账号」为 bound/cap，统计全部绑定账号（含停用，停用保留绑定并占用上限）。在网关页账号表的「出口」下拉中调整绑定。名称留空时按出口自动显示「国家 类型」，点「测试」会补全出口信息并据此命名。</span></div>';
   applyTableSort('slotList');
 }
 
@@ -20726,21 +20731,11 @@ function importDiscovered(){
 }
 
 async function autoAssignSlots(){
-  // Only fills in accounts that have no exit yet: an account that is already
-  // bound keeps its slot, so this is not a rebalancer.
-  const unbound = (window.ACCOUNTS || []).filter(a => a.enabled && !a.proxySlot);
-  if(!unbound.length){ toast('所有已启用账号都已绑定代理出口', 'ok'); return; }
-  const slots = PROXY_SLOTS.filter(s => s.enabled !== false);
-  if(!slots.length){ toast('没有启用的代理槽，请先在「设置 → 账号代理槽」添加并保存', 'warn'); return; }
-  let i = 0;
-  for(const a of unbound){
-    const slot = slots[i % slots.length];
-    i++;
-    try{ await postJSON('/accounts/set', {uid: a.uid, proxySlot: slot.id}); }catch(e){}
-  }
-  await loadAccounts();
-  await loadProxySlots();
-  toast('已为 ' + unbound.length + ' 个未绑定账号分配代理出口', 'ok');
+  try{
+    const r = await postJSON('/accounts/proxy-slots/auto-assign', {});
+    await loadAccounts(); await loadProxySlots();
+    toast('已分配 ' + (r.assigned_count||0) + ' 个' + (r.unassigned_count ? '，槽满未分配 ' + r.unassigned_count + ' 个' : ''), r.unassigned_count ? 'warn' : 'ok');
+  }catch(e){ toast('一键分配失败：' + (e.message||e), 'warn'); }
 }
 
 /* 智能体配置的「一键写入」只在「浏览器和网关进程同一台机器」时成立（issue #246）：

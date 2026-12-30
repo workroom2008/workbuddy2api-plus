@@ -42,7 +42,8 @@ def _pool(slots, bound=(), held=()):
     pool.accounts = [_Acct(s) for s in bound]
     pool.logins = {"st%d" % i: {"proxy_slot": s, "created": time.time()}
                    for i, s in enumerate(held)}
-    pool._login_slot_reserved = set()
+    pool._login_slot_reserved = {}
+    pool._proxy_slot_cap = lambda: 1  # v2.5.2 cap 化：本套件按 cap=1 钉旧语义
     patch = mock.patch.object(wb_accounts.wb_settings, "proxy_slots", return_value=[
         {"id": sid, "url": "u-" + sid, "enabled": en} for sid, en in slots])
     return pool, patch
@@ -78,7 +79,7 @@ class LoginProxyRandomTest(unittest.TestCase):
         with patch:
             self.assertEqual(pool._login_proxy(), ("", ""))
             self.assertEqual(pool._login_proxy(""), ("", ""))
-        self.assertEqual(pool._login_slot_reserved, set())
+        self.assertEqual(pool._login_slot_reserved, {})
 
     def test_default_start_login_is_direct_and_not_auto(self):
         pool, patch = _pool([("s1", True)])
@@ -93,7 +94,7 @@ class LoginProxyRandomTest(unittest.TestCase):
         with patch, self.assertRaises(OSError):
             pool.start_login(proxy_slot=AUTO)
         pool._start_login.assert_called_once_with("intl", "CLI", "s1", "u-s1", True)
-        self.assertEqual(pool._login_slot_reserved, set())
+        self.assertEqual(pool._login_slot_reserved, {})
 
     def test_auto_skips_slots_bound_elsewhere(self):
         pool, patch = _pool([("s1", True), ("s2", True)])
@@ -111,7 +112,9 @@ class LoginProxyRandomTest(unittest.TestCase):
     def test_explicit_choices_win(self):
         pool, patch = _pool([("s1", True), ("s2", True), ("s3", False)], bound=["s1"])
         with patch:
-            self.assertEqual(pool._login_proxy("s1"), ("s1", "u-s1"))
+            with self.assertRaises(wb_accounts.LoginProxySlotError):
+                pool._login_proxy("s1")  # v2.5.2 显式选满槽也被 cap 拦
+            self.assertEqual(pool._login_proxy("s2"), ("s2", "u-s2"))
             with self.assertRaises(wb_accounts.LoginProxySlotError):
                 pool._login_proxy("nope")
             with self.assertRaises(wb_accounts.LoginProxySlotError):
@@ -119,10 +122,10 @@ class LoginProxyRandomTest(unittest.TestCase):
 
     def test_explicit_login_does_not_release_anothers_reservation(self):
         pool, patch = _pool([("s1", True), ("s2", True)])
-        pool._login_slot_reserved.add("s2")  # an in-flight auto pick
+        pool._login_slot_reserved["s2"] = 1  # an in-flight auto pick
         pool._start_login = mock.Mock(side_effect=OSError("down"))
         with patch, self.assertRaises(OSError):
-            pool.start_login(proxy_slot="s2")
+            pool.start_login(proxy_slot="s1")
         self.assertIn("s2", pool._login_slot_reserved)
 
 
@@ -284,7 +287,7 @@ class LoginProxyPanelTest(unittest.TestCase):
 
     def test_new_texts_in_both_dictionaries(self):
         for text in ("登录出口代理（申请授权链接与等待回调都走它）：",
-                     "直连（不走代理槽）", "自动（随机挑选未使用的代理槽）",
+                     "直连（不走代理槽）", "自动（随机挑选未满的代理槽）",
                      "本次登录出口：", "本次登录直连",
                      "没有空闲的代理槽，本次登录直连"):
             self.assertIn("'%s':" % text, self.html, "DICT 缺英文词条：" + text)

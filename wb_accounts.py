@@ -1707,9 +1707,12 @@ class Account(object):
                 # every restart (see RUNTIME_ONLY_FIELDS).
                 for field in RUNTIME_ONLY_FIELDS:
                     payload.pop(field, None)
-                with open(tmp, "w", encoding="utf-8") as fh:
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
                     json.dump(payload, fh, ensure_ascii=False, indent=2)
                 os.replace(tmp, path)
+                try: os.chmod(path, 0o600)
+                except Exception: pass
             except Exception:
                 try:
                     os.unlink(tmp)
@@ -1720,9 +1723,19 @@ class Account(object):
         # 任何一次成功落盘写的都是内存里的当前 token，刷新后的待重试
         # 落盘随之完成（见 _persist_refreshed_token）。
         self._refresh_persist_pending = False
+        # 落盘 token 与 journal result 一致则清 journal，防旧 result 回滚
+        try:
+            jp = self._journal_path()
+            if jp and os.path.exists(jp):
+                with open(jp, encoding="utf-8") as fh: _e = json.load(fh)
+                if _e.get("new_refresh_hash") == self._token_hash(self.refresh_token):
+                    self._journal_clear()
+        except Exception:
+            pass
         return path
 
     def delete(self):
+        self._journal_clear()
         if self.path and os.path.exists(self.path):
             os.remove(self.path)
 
@@ -1739,7 +1752,7 @@ class Account(object):
             return False
         # 临期包豁免保留线：临期积分不用就作废，保留线不该拦着它被烧掉
         try:
-            if self.in_expiring_window() and (self.soonest_expiring_remain() or 0) > 0:
+            if (self.in_expiring_window() or (getattr(self,"expiry_hard_drain",0) and self.expires_today())) and (self.soonest_expiring_remain() or 0) > 0:
                 return False
         except Exception:
             pass
@@ -2703,15 +2716,17 @@ class Account(object):
             return False
         tmp = "%s.%d.tmp" % (path, os.getpid())
         try:
-            with open(tmp, "w", encoding="utf-8") as fh:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 json.dump(payload, fh, ensure_ascii=False)
-                fh.flush()
-                os.fsync(fh.fileno())
+                fh.flush(); os.fsync(fh.fileno())
+            os.replace(tmp, path)
             try:
-                os.chmod(tmp, 0o600)
+                dfd = os.open(os.path.dirname(path) or ".", os.O_RDONLY)
+                try: os.fsync(dfd)
+                finally: os.close(dfd)
             except Exception:
                 pass
-            os.replace(tmp, path)
             return True
         except Exception:
             try:
@@ -2728,17 +2743,25 @@ class Account(object):
             except Exception:
                 pass
 
+    def _journal_baseline(self):
+        return {"old_refresh_hash": self._token_hash(self.refresh_token),
+                "old_sub": jwt_uid(self.access_token) or "",
+                "old_enterprise_id": self.jwt_enterprise_id() or self.enterprise_id or ""}
     def _journal_intent(self):
-        self._journal_write({
-            "v": 1, "state": "intent", "uid": self.uid,
-            "realm": self.realm, "at": time.time(),
-            "old_refresh_hash": self._token_hash(self.refresh_token)})
+        payload = {"v": 2, "state": "intent", "uid": self.uid,
+                   "realm": self.realm, "at": time.time()}
+        payload.update(self._journal_baseline())
+        return self._journal_write(payload)
 
-    def _journal_result(self, access_token, refresh_token):
-        return self._journal_write({
-            "v": 1, "state": "result", "uid": self.uid,
-            "realm": self.realm, "at": time.time(),
-            "accessToken": access_token, "refreshToken": refresh_token})
+    def _journal_result(self, access_token, refresh_token, baseline=None, state="result"):
+        # 明文保留：指纹无法反推新 token，改指纹等于自废崩溃恢复；
+        # 账号档本身明文，journal 0600 且落盘即清，增量风险可控。
+        payload = {"v": 2, "state": state, "uid": self.uid,
+                   "realm": self.realm, "at": time.time(),
+                   "accessToken": access_token, "refreshToken": refresh_token,
+                   "new_refresh_hash": self._token_hash(refresh_token)}
+        payload.update(baseline or self._journal_baseline())
+        return self._journal_write(payload)
 
     def recover_refresh_journal(self):
         """启动恢复：应用未落盘的旋转结果，或恢复未知结果的宽限。
@@ -2761,7 +2784,23 @@ class Account(object):
             self._set_last_error(
                 "refresh journal 身份不一致，已隔离不应用（待人工核对）")
             return "mismatch"
+        # 绑定校验：代际已变不应用；已落盘只清
+        _cur_hash = self._token_hash(self.refresh_token)
+        if entry.get("new_refresh_hash") and entry.get("new_refresh_hash") == _cur_hash:
+            self._journal_clear(); return ""
+        if entry.get("old_refresh_hash") and entry.get("old_refresh_hash") != _cur_hash:
+            self._set_last_error("refresh journal 代际不一致，已隔离不应用（待人工核对）")
+            return "mismatch"
+        if entry.get("state") == "mismatch":
+            self._set_last_error("refresh journal 身份隔离态，待人工核对")
+            return "mismatch"
         if entry.get("state") == "result" and entry.get("accessToken"):
+            _old_sub, _new_sub = entry.get("old_sub") or "", jwt_uid(entry.get("accessToken")) or ""
+            _old_ent = entry.get("old_enterprise_id") or ""
+            _new_ent = self.jwt_enterprise_id(entry.get("accessToken")) or ""
+            if (_old_sub and _new_sub and _old_sub != _new_sub) or (_old_ent and _new_ent and _old_ent != _new_ent):
+                self._set_last_error("refresh journal 身份不一致，已隔离不应用")
+                return "mismatch"
             self.access_token = str(entry["accessToken"])
             if entry.get("refreshToken"):
                 self.refresh_token = str(entry["refreshToken"])
@@ -2779,9 +2818,11 @@ class Account(object):
             at = float(entry.get("at") or time.time())
             self._refresh_ambiguous_streak = max(
                 1, int(getattr(self, "_refresh_ambiguous_streak", 0)))
+            # 陈旧 intent 以恢复时刻为锚给一次性宽限窗
             self._refresh_ambiguous_until = max(
                 getattr(self, "_refresh_ambiguous_until", 0.0),
-                at + REFRESH_AMBIGUOUS_GRACE_SECONDS)
+                at + REFRESH_AMBIGUOUS_GRACE_SECONDS,
+                time.time() + REFRESH_AMBIGUOUS_GRACE_SECONDS if at + REFRESH_AMBIGUOUS_GRACE_SECONDS <= time.time() else 0)
             self._refresh_backoff_until = max(
                 getattr(self, "_refresh_backoff_until", 0.0),
                 min(time.time() + self._refresh_backoff_wait(),
@@ -2863,6 +2904,7 @@ class Account(object):
         }
         if self.enterprise_id:
             headers["X-Enterprise-Id"] = self.enterprise_id
+        _baseline = self._journal_baseline()
         self._journal_intent()
         try:
             # retries=1 是刻意的：刷新是旋转式非幂等操作，http_json 的
@@ -2924,12 +2966,19 @@ class Account(object):
                     "refresh returned no token (%s)" % msg)
             return False
         _resp_uid = str(data.get("uid") or data.get("userId") or data.get("user_id") or "")
-        if _resp_uid and _resp_uid != str(self.uid or ""):
-            self._record_refresh_attempt(False)
-            self._set_last_error("refresh 身份不一致（响应 uid 与账号不符），已拒绝应用新 token")
-            return False
         _new_refresh = data.get("refreshToken") or data.get("refresh_token") or self.refresh_token
-        self._journal_result(token, _new_refresh)
+        _new_sub, _new_ent = jwt_uid(token) or "", self.jwt_enterprise_id(token) or ""
+        if ((_resp_uid and _resp_uid != str(self.uid or ""))
+                or (_baseline["old_sub"] and _new_sub and _baseline["old_sub"] != _new_sub)
+                or (_baseline["old_enterprise_id"] and _new_ent and _baseline["old_enterprise_id"] != _new_ent)):
+            self._record_refresh_attempt(False)
+            # 上游可能已旋转：隔离态 journal 保留待人工，不留裸 intent
+            self._journal_result(token, _new_refresh, baseline=_baseline, state="mismatch")
+            self._set_last_error("refresh 身份不一致（uid/sub/enterprise 与旧 token 基线不符），已隔离新 token 待人工核对")
+            return False
+        self._journal_result(token, _new_refresh, baseline=_baseline)
+        if _new_ent:
+            self.enterprise_id = _new_ent
         self.access_token = token
         self.refresh_token = data.get("refreshToken") or self.refresh_token
         self.expires_at = jwt_exp(token) or self.expires_at
@@ -3762,14 +3811,14 @@ class Account(object):
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
-    def revocation_probe(self):
-        """v2.5.1 吊销探测：一条 heartbeat 上报探活，早发现早停用。
-
-        只认明确信号（401 / 12153 / 吊销文案）才标失效；网络失败/其它
-        返回一律不判死（无样本不盲判）。返回 ok/revoked/unknown。
-        """
+    def revocation_probe(self, source="trigger"):
+        """触发式吊销探测：只登记熔断+suspected，不直接判死。"""
         if self.is_api_key or not self.access_token:
             return "unknown"
+        now = time.time()
+        if now - getattr(self, "_last_revocation_probe", 0) < 300:
+            return "unknown"
+        self._last_revocation_probe = now
         import wb_tasks
         event = wb_tasks.build_event(self, "heartbeat")
         base = None if self.realm == "cn" else self.chat_base_url()
@@ -3779,9 +3828,35 @@ class Account(object):
         text = str(msg or "")
         if code in (401, 12153, "401", "12153") or any(
                 k in text for k in ("吊销", "已失效", "登录已过期", "session dead")):
-            self._mark_token_expired("吊销探测确认凭证失效: %s" % (msg or code))
+            if str(code) == "12153":
+                try: wb_plus.SESSION_DEAD_CIRCUIT.note_dead(self.realm, self.uid)
+                except Exception: pass
+            self._revocation_suspected_at = now
+            self._revocation_suspected_source = source
             return "revoked"
         return "unknown"
+
+    def confirm_revocation(self, source="trigger"):
+        """探测 revoked 后 refresh 定论：判死只认 refresh 内部分类。"""
+        try:
+            if not wb_settings.safety_config(
+                    os.path.dirname(self.path) if self.path else "").get(
+                    "revocation_probe_enabled", True):
+                return "disabled"
+        except Exception:
+            pass
+        res = self.revocation_probe(source=source)
+        if res != "revoked":
+            return res
+        if not self.refresh_token:
+            self._mark_token_expired("吊销探测确认且无 refresh token，请重新登录")
+            return "revoked_confirmed"
+        if self.refresh():
+            self._revocation_suspected_at = 0
+            return "recovered"
+        if self.token_expired:
+            return "revoked_confirmed"
+        return "revoked_unconfirmed"
 
     def report_activity(self):
         """国内版对话活跃上报：一条 /v2/report 点亮官方 growth 连登。
@@ -4548,13 +4623,13 @@ class Account(object):
             self.last_error_detail = ""
 
     def note_error(self, message, cooldown=60, single_account=False, model=None, until=None,
-                   detail=None):
+                   detail=None, mark_expired=True):
         with self._throttle_lock:
             self.last_error = str(message)[:200]
             # The visible label keeps its existing truncation; `detail` carries the
             # untouched upstream body so the panel can show it on hover.
             self.last_error_detail = str(detail)[:2000] if detail else ""
-            if _auth_failure_text(message):
+            if mark_expired and _auth_failure_text(message):
                 if self._refresh_grace_active():
                     # ambiguous 宽限期内紧跟的 401：旧 token 失效可能
                     # 正是那次丢失的旋转造成的，先冷却 + 退避后宽限
@@ -4955,6 +5030,7 @@ class SessionAffinity(object):
         self.max_entries = max_entries
         self.history = max(1, int(history))
         self.bindings = {}
+        self._hard_migrated = {}
         self._lock = threading.Lock()
     def _live(self, key, now):
         """The conversation's unexpired entries, dropping the rest in place."""
@@ -4992,6 +5068,47 @@ class SessionAffinity(object):
                        if entry[0] != uid]
             entries.insert(0, (uid, now + self.ttl))
             self.bindings[key] = entries[:self.history]
+    def _bind_locked(self, key, uid, now):
+        if len(self.bindings) >= self.max_entries:
+            self.bindings = {k: v for k, v in self.bindings.items()
+                             if v and v[0][1] > now}
+        entries = [e for e in (self.bindings.get(key) or []) if e[0] != uid]
+        entries.insert(0, (uid, now + self.ttl))
+        self.bindings[key] = entries[:self.history]
+    def _count_locked(self, uid, now):
+        return sum(1 for entries in self.bindings.values()
+                   if entries and entries[0][0] == uid and entries[0][1] > now)
+    def try_bind(self, key, uid, cap):
+        """原子粘性绑定：锁内查上限+绑定。已绑(含暖号)豁免；满返回 False 不改状态。"""
+        if not key or not uid:
+            return False
+        now = time.time()
+        with self._lock:
+            live = self._live(key, now)
+            already = any(e[0] == uid for e in live)
+            if cap and int(cap) > 0 and not already and self._count_locked(uid, now) >= int(cap):
+                return False
+            self._bind_locked(key, uid, now)
+            return True
+    def counts(self):
+        now = time.time()
+        with self._lock:
+            out = {}
+            for entries in self.bindings.values():
+                if entries and entries[0][1] > now:
+                    out[entries[0][0]] = out.get(entries[0][0], 0) + 1
+            return out
+    def claim_hard_migration(self, key, marker):
+        """每 episode 只迁一次，原子 claim。"""
+        if not key:
+            return False
+        now = time.time()
+        with self._lock:
+            cur = self._hard_migrated.get(key)
+            if cur and cur[0] == marker and cur[1] > now:
+                return False
+            self._hard_migrated[key] = (marker, now + self.ttl)
+            return True
     def count_for(self, uid):
         """How many live conversations are front-bound to this account."""
         if not uid: return 0
@@ -5246,6 +5363,7 @@ class CredentialRefresher(threading.Thread):
         # uid -> (retry epoch, grace deadline epoch) for ambiguous
         # failures being retried on the backoff rhythm.
         self._grace_retries = {}
+        self._grace_exhausted_until = {}
 
     def log(self, msg):
         stamp = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -5283,10 +5401,16 @@ class CredentialRefresher(threading.Thread):
                 continue
             if not getattr(account, "refresh_token", ""):
                 continue
-            if self._parked.get(account.uid, 0) > now:
-                continue
             retry = self._grace_retries.get(account.uid)
             if retry and retry[0] > now:
+                continue
+            # journal ambiguous 必入 due：宽限内退避到点不看 exp lead
+            ambiguous = (getattr(account, "_refresh_ambiguous_until", 0) > now
+                         and getattr(account, "_refresh_backoff_until", 0) <= now
+                         and self._grace_exhausted_until.get(account.uid, 0) <= now)
+            if ambiguous:
+                due.append(account); continue
+            if self._parked.get(account.uid, 0) > now:
                 continue
             exp = account.expires_at or jwt_exp(account.access_token)
             if exp and exp - now <= lead:
@@ -5348,6 +5472,8 @@ class CredentialRefresher(threading.Thread):
                 else:
                     self._grace_retries.pop(account.uid, None)
                 self._parked[account.uid] = now + self._failed_cooldown
+                if grace_until > now:
+                    self._grace_exhausted_until[account.uid] = self._parked[account.uid]
                 self.log("自动刷新 %s 凭证失败，暂缓一小时: %s"
                          % (account.uid[:8], self.last_error))
         self.last_run = now
@@ -5406,7 +5532,7 @@ class AccountPool(object):
         self.accounts = []
         self.logins = {}
         # Slots picked by a login whose auth/state request is still in flight.
-        self._login_slot_reserved = set()
+        self._login_slot_reserved = {}  # slot_id -> count (Counter 语义)
         self._lock = threading.RLock()
         self._cursor = 0
         # Smooth weighted round-robin state for the expiring-credits window,
@@ -5444,13 +5570,25 @@ class AccountPool(object):
                     self.log("account %s unreadable: %s" % (name, exc))
                     continue
                 if account.uid:
+                    _rec = ""
                     try:
-                        account.recover_refresh_journal()
+                        _rec = account.recover_refresh_journal()
                     except Exception:
                         pass
+                    if _rec == "ambiguous":
+                        getattr(self, "_journal_ambiguous", []).append(account) if hasattr(self, "_journal_ambiguous") else setattr(self, "_journal_ambiguous", [account])
                     self.accounts.append(account)
             self.apply_reserve_credits()
             self.apply_expiring_window()
+            try:
+                _cap = self._proxy_slot_cap()
+                if _cap > 0:
+                    from collections import Counter as _C
+                    for _sid, _n in _C(a.proxy_slot for a in self.accounts if a.proxy_slot).items():
+                        if _n > _cap:
+                            self.log("代理槽 %s 存量绑定 %d 超上限 %d（保留不解绑）" % (_sid, _n, _cap))
+            except Exception:
+                pass
             # 6004 的恢复时间跨重启有效：把还在恢复时间内的组合重新挂成模型
             # 冷却，否则重启会把它们重新放出去，直到下次撞 429 才又停。
             self.restore_model_caps()
@@ -5459,6 +5597,14 @@ class AccountPool(object):
             # 凭证档的 modelCaps，读不到它。不补这一次，重启后这些窗口就只对
             # 探针可见：池子照常派单（每单再吃一次 429），面板「当前禁用」也空着。
             self.restore_window_cooldowns()
+            _amb = getattr(self, "_journal_ambiguous", [])
+            self._journal_ambiguous = []
+            if _amb:
+                def _confirm():
+                    for _a in _amb:
+                        try: _a.confirm_revocation("journal-ambiguous")
+                        except Exception: pass
+                threading.Thread(target=_confirm, daemon=True).start()
             return self.accounts
 
     def restore_model_caps(self, now=None):
@@ -5524,8 +5670,19 @@ class AccountPool(object):
 
     def list_public(self, realm=None):
         with self._lock:
-            accs = self.accounts if (not realm or realm == "all") else [a for a in self.accounts if a.realm == realm]
-            return [a.public() for a in accs]
+            accs = list(self.accounts if (not realm or realm == "all") else [a for a in self.accounts if a.realm == realm])
+        counts = self.affinity.counts()
+        try:
+            cap = int(wb_settings.safety_config(self.dir).get("sticky_session_cap", 0))
+        except Exception:
+            cap = 0
+        rows = []
+        for a in accs:
+            row = a.public()
+            row["stickySessions"] = counts.get(a.uid, 0)
+            row["stickySessionCap"] = cap
+            rows.append(row)
+        return rows
 
     def get(self, uid):
         with self._lock:
@@ -5536,6 +5693,13 @@ class AccountPool(object):
     def add(self, account):
         with self._lock:
             existing = self.get(account.uid)
+            if account.proxy_slot and not (existing and existing.proxy_slot == account.proxy_slot):
+                try:
+                    self._check_slot_capacity(account.proxy_slot, exclude_uid=account.uid)
+                except ValueError as exc:
+                    self.log("account %s 代理槽超限不绑槽: %s" % (str(account.uid)[:8], exc))
+                    account.proxy_slot = existing.proxy_slot if existing else ""
+                    account._proxy_slot_warning = str(exc)
             if existing is not None:
                 account.added_at = existing.added_at
                 account.path = existing.path
@@ -5588,7 +5752,7 @@ class AccountPool(object):
         Shares the same accept/skip rules as import_rows() so a dry run cannot
         disagree with the real thing.
         """
-        preview = {"added": [], "updated": [], "skipped": [], "invalid": []}
+        preview = {"added": [], "updated": [], "skipped": [], "invalid": [], "slot_skipped": []}
         known = {a.uid for a in self.accounts}
         seen = set()
         for index, row in enumerate(rows):
@@ -5598,6 +5762,14 @@ class AccountPool(object):
                 preview["invalid"].append({"index": index + 1, "reason": str(exc)})
                 continue
             uid = kwargs["uid"]
+            _slot = kwargs.get("proxySlot") or ""
+            if _slot and not (uid in known and any(a.uid == uid and a.proxy_slot == _slot for a in self.accounts)):
+                _cap = self._proxy_slot_cap()
+                _sim = getattr(self, "_preview_slot_counts", None)
+                if _cap > 0 and self._slot_used(_slot, exclude_uid=uid) + preview.get("_slot_sim", {}).get(_slot, 0) >= _cap:
+                    preview["slot_skipped"].append({"uid": uid, "reason": "代理槽 %s 已达独占上限 %d" % (_slot, _cap)})
+                else:
+                    preview.setdefault("_slot_sim", {})[_slot] = preview.get("_slot_sim", {}).get(_slot, 0) + 1
             if uid in seen:
                 preview["skipped"].append({"uid": uid, "reason": "duplicate inside the document"})
             elif uid in known and not overwrite:
@@ -5607,6 +5779,7 @@ class AccountPool(object):
             else:
                 preview["added"].append(uid)
             seen.add(uid)
+        preview.pop("_slot_sim", None)
         return preview
 
     def import_rows(self, rows, realm=None, overwrite=False):
@@ -5621,7 +5794,7 @@ class AccountPool(object):
         Nothing is written until a row parses cleanly, so one bad entry does
         not abort the rest of the file.
         """
-        added, updated, skipped, invalid = [], [], [], []
+        added, updated, skipped, invalid, slot_skipped = [], [], [], [], []
         seen = set()
         for index, row in enumerate(rows):
             try:
@@ -5631,6 +5804,14 @@ class AccountPool(object):
                 continue
 
             uid = kwargs["uid"]
+            _slot = kwargs.get("proxySlot") or ""
+            if _slot and not (uid in known and any(a.uid == uid and a.proxy_slot == _slot for a in self.accounts)):
+                _cap = self._proxy_slot_cap()
+                _sim = getattr(self, "_preview_slot_counts", None)
+                if _cap > 0 and self._slot_used(_slot, exclude_uid=uid) + preview.get("_slot_sim", {}).get(_slot, 0) >= _cap:
+                    preview["slot_skipped"].append({"uid": uid, "reason": "代理槽 %s 已达独占上限 %d" % (_slot, _cap)})
+                else:
+                    preview.setdefault("_slot_sim", {})[_slot] = preview.get("_slot_sim", {}).get(_slot, 0) + 1
             if uid in seen:
                 skipped.append({"uid": uid, "reason": "duplicate inside the document"})
                 continue
@@ -5651,7 +5832,10 @@ class AccountPool(object):
             except Exception:
                 pass
             try:
-                self.add(Account(kwargs))
+                _acc = Account(kwargs)
+                self.add(_acc)
+                if getattr(_acc, "_proxy_slot_warning", ""):
+                    slot_skipped.append({"uid": uid, "reason": _acc._proxy_slot_warning})
             except Exception as exc:
                 invalid.append({"index": index + 1, "reason": str(exc)})
                 continue
@@ -5665,6 +5849,7 @@ class AccountPool(object):
             "updated": updated,
             "skipped": skipped,
             "invalid": invalid,
+            "slot_skipped": slot_skipped,
         }
 
     def set_enabled(self, uid, enabled, tasks_enabled=None):
@@ -5742,11 +5927,65 @@ class AccountPool(object):
         account.save(self.dir)
         return account.public()
 
+    def _proxy_slot_cap(self):
+        try:
+            return int(wb_settings.safety_config(self.dir).get("proxy_slot_account_cap", 3))
+        except Exception:
+            return 3
+    def _slot_used(self, slot_id, exclude_uid=None, exclude_state=None):
+        """绑定账号(含停用)+未过期 pending 登录+预留。调用方持锁或接受近似。"""
+        now = time.time()
+        used = sum(1 for a in self.accounts
+                   if a.proxy_slot == slot_id and a.uid != exclude_uid)
+        used += sum(1 for st, i in self.logins.items()
+                    if st != exclude_state and i.get("proxy_slot") == slot_id
+                    and now - i.get("created", 0) <= LOGIN_TTL_SECONDS)
+        _res = self._login_slot_reserved
+        used += int(_res.get(slot_id, 0)) if isinstance(_res, dict) else (1 if slot_id in _res else 0)
+        return used
+    def _reserve_slot(self, slot_id):
+        if not isinstance(self._login_slot_reserved, dict):
+            self._login_slot_reserved = {k: 1 for k in self._login_slot_reserved}
+        self._login_slot_reserved[slot_id] = self._login_slot_reserved.get(slot_id, 0) + 1
+    def _check_slot_capacity(self, slot_id, exclude_uid=None, exclude_state=None):
+        cap = self._proxy_slot_cap()
+        if cap > 0 and slot_id:
+            used = self._slot_used(slot_id, exclude_uid, exclude_state)
+            if used >= cap:
+                raise ValueError("代理槽 %s 已绑 %d 个账号，达到独占上限 %d" % (slot_id, used, cap))
+        return cap
+    def auto_assign_proxy_slots(self):
+        """一键分配：持锁按占用最少分配，返回实数明细。"""
+        slots = [x for x in wb_settings.proxy_slots(self.dir) if x.get("enabled")]
+        assigned, unassigned = [], []
+        with self._lock:
+            for a in list(self.accounts):
+                if not a.enabled or a.proxy_slot:
+                    continue
+                cap = self._proxy_slot_cap()
+                cands = [x for x in slots if cap <= 0 or self._slot_used(x["id"], exclude_uid=a.uid) < cap]
+                if not cands:
+                    unassigned.append(a.uid); continue
+                pick = min(cands, key=lambda x: self._slot_used(x["id"], exclude_uid=a.uid))
+                a.proxy_slot = pick["id"]; a.save(self.dir); assigned.append(a.uid)
+            self.apply_proxy_slots()
+        return {"assigned": assigned, "unassigned": unassigned,
+                "assigned_count": len(assigned), "unassigned_count": len(unassigned)}
+
     def set_proxy(self, uid, proxy):
         account = self.get(uid)
         if account is None:
             return None
-        account.proxy_legacy = str(proxy or "").strip()
+        proxy = str(proxy or "").strip()
+        if proxy and proxy != account.proxy_legacy:
+            cap = self._proxy_slot_cap()
+            if cap > 0:
+                with self._lock:
+                    used = sum(1 for a in self.accounts if a.uid != uid and
+                               (a.proxy_legacy == proxy or a.proxy == proxy))
+                if used >= cap:
+                    raise ValueError("出口 %s 已被 %d 个账号使用，达到独占上限 %d" % (proxy, used, cap))
+        account.proxy_legacy = proxy
         account.save(self.dir)
         self.apply_proxy_slots()
         return account.public()
@@ -5793,7 +6032,7 @@ class AccountPool(object):
                         free_models.get(account.realm) or ())
         return values
 
-    def apply_expiring_window(self, values=None):
+    def apply_expiring_window(self, values=None, free_models=None):
         """Re-resolve the expiring-credits window for every account.
 
         Same shape as apply_reserve_credits(): settings.json holds the window
@@ -5814,6 +6053,8 @@ class AccountPool(object):
             for account in self.accounts:
                 account.expiring_window_days = _realm_limit(values, account.realm)
                 account.expiry_hard_drain = _realm_limit(drain, account.realm)
+                if free_models is not None:
+                    account.free_models = frozenset(free_models.get(account.realm) or ())
         return values
 
     def apply_remaining_weights(self, weights):
@@ -5949,34 +6190,19 @@ class AccountPool(object):
         return values
 
     def set_proxy_slot(self, uid, slot_id):
-        account = self.get(uid)
-        if account is None:
-            return None
-        slot_id = str(slot_id or "").strip()
-        # v2.5.1 代理槽独占上限：同一出口最多绑 N 个账号（0=不限），
-        # 超限拒绝并说明，避免多号同 IP 关联；已绑该槽的不受影响。
-        if slot_id and slot_id != account.proxy_slot:
-            try:
-                _cap = int(wb_settings.safety_config(self.dir).get(
-                    "proxy_slot_account_cap", 0))
-            except Exception:
-                _cap = 0
-            if _cap > 0:
-                _used = sum(1 for a in self.accounts
-                            if a.proxy_slot == slot_id and a.uid != uid)
-                if _used >= _cap:
-                    raise ValueError(
-                        "代理槽 %s 已绑 %d 个账号，达到独占上限 %d"
-                        % (slot_id, _used, _cap))
-        account.proxy_slot = slot_id
-        if not slot_id:
-            # Selecting "direct" must mean direct. A stale legacy URL left in
-            # place kept routing traffic through it, so the panel showed
-            # direct while the account was still proxied.
-            account.proxy_legacy = ""
-        account.save(self.dir)
-        self.apply_proxy_slots()
-        return account.public()
+        with self._lock:
+            account = self.get(uid)
+            if account is None:
+                return None
+            slot_id = str(slot_id or "").strip()
+            if slot_id and slot_id != account.proxy_slot:
+                self._check_slot_capacity(slot_id, exclude_uid=uid)
+            account.proxy_slot = slot_id
+            if not slot_id:
+                account.proxy_legacy = ""
+            account.save(self.dir)
+            self.apply_proxy_slots()
+            return account.public()
 
     def set_all_enabled(self, enabled, realm=None):
         with self._lock:
@@ -6067,6 +6293,9 @@ class AccountPool(object):
             except (TypeError, ValueError, IndexError):
                 whole_pool_page = False
         if session_key and (page is None or whole_pool_page):
+            migrated = self._maybe_hard_migrate(session_key, realm, exclude, model, allowed)
+            if migrated is not None:
+                return migrated
             for uid in self.affinity.recent(session_key):
                 if uid in exclude:
                     continue
@@ -6098,14 +6327,16 @@ class AccountPool(object):
                     "sticky_session_cap", 0))
             except Exception:
                 _cap = 0
-            if (_cap > 0 and account.uid not in self.affinity.recent(session_key)
-                    and self.affinity.count_for(account.uid) >= _cap):
-                _alt = self.pick(realm=realm,
-                                 exclude=set(exclude) | {account.uid},
-                                 model=model, allowed=allowed)
-                if _alt is not None:
-                    account = _alt
-            self.affinity.bind(session_key, account.uid)
+            first, tried = account, set(exclude)
+            while not self.affinity.try_bind(session_key, account.uid, _cap):
+                tried.add(account.uid)
+                nxt = self.pick(realm=realm, exclude=tried, model=model, allowed=allowed)
+                if nxt is None or nxt.uid in tried:
+                    # 全满 fail-open：绑回首选照常服务，不拒单
+                    self.affinity.bind(session_key, first.uid)
+                    account = first
+                    break
+                account = nxt
         return account
 
     def pick(self, realm=None, exclude=None, model=None, page=None, allowed=None):
@@ -6131,6 +6362,10 @@ class AccountPool(object):
         # 流量也多，但同层之内仍有轮转，谁也不独占。它们此刻都不可用（冷却、
         # 限额、被排除）时照旧落回下面的自动偏好与轮询，一条偏好卡不住池子。
         # 全部权重都是 1（默认）时这一层直接返回 None，分派与从前完全一致。
+        # v2.5.2 硬排空层最高：今日到期积分不烧就作废，压过手动权重
+        account = self._pick_hard_drain_first(snapshot, exclude, model)
+        if account is not None:
+            return account
         account = self._pick_weighted_first(snapshot, exclude, model)
         if account is not None:
             return account
@@ -6182,6 +6417,70 @@ class AccountPool(object):
             self._plus_weights = {}
         return self._smooth_weighted_pick(ready, "_plus_weights")
 
+    def _model_free_for(self, account, model):
+        return bool(model) and (account.model_is_free(model)
+                                or is_free_cap_model(account.realm, model))
+    def _hard_drain_candidates(self, snapshot, exclude, model):
+        out = []
+        for a in snapshot:
+            if a.uid in exclude:
+                continue
+            if not getattr(a, "expiry_hard_drain", 0):
+                continue
+            if self._model_free_for(a, model):
+                continue
+            if not a.expires_today() or (a.soonest_expiring_remain() or 0) <= 0:
+                continue
+            if not a.ready(model=model):
+                continue
+            out.append(a)
+        return out
+    def _pick_hard_drain_first(self, snapshot, exclude, model):
+        ready = self._hard_drain_candidates(snapshot, exclude, model)
+        if not ready:
+            return None
+        return self._weighted_pick(ready)
+    def _maybe_hard_migrate(self, session_key, realm, exclude, model, allowed):
+        """存量绑定会话向硬账号迁移一次/episode。"""
+        recent = self.affinity.recent(session_key)
+        if not recent:
+            return None
+        front_uid = recent[0]
+        if front_uid in exclude or (allowed is not None and front_uid not in allowed):
+            return None
+        front = self.get(front_uid)
+        if not front or front.realm != realm or not front.ready(model=model):
+            return None
+        with self._lock:
+            snapshot = [a for a in self.accounts if not realm or a.realm == realm]
+        if allowed is not None:
+            snapshot = [a for a in snapshot if a.uid in allowed]
+        # 廉价预筛：无硬 flag 直接跳过
+        if not any(getattr(a, "expiry_hard_drain", 0) for a in snapshot):
+            return None
+        if front in self._hard_drain_candidates(snapshot, exclude, model):
+            return None
+        cands = [a for a in self._hard_drain_candidates(snapshot, exclude, model)
+                 if a.uid != front_uid]
+        if not cands:
+            return None
+        # sticky cap 计入迁移，满则不迁不消费标记
+        try:
+            cap = int(wb_settings.safety_config(self.dir).get("sticky_session_cap", 0))
+        except Exception:
+            cap = 0
+        cands = [a for a in cands if cap <= 0 or a.uid in recent
+                 or self.affinity.count_for(a.uid) < cap]
+        if not cands:
+            return None
+        chosen = self._weighted_pick(cands)
+        marker = (chosen.uid, time.strftime("%Y-%m-%d"))
+        if not self.affinity.claim_hard_migration(session_key, marker):
+            return None
+        if not self.affinity.try_bind(session_key, chosen.uid, cap):
+            return None
+        return chosen
+
     def _pick_weighted_first(self, snapshot, exclude, model):
         """手动权重 > 1 的账号优先接单，或 None（没有可交的）。
 
@@ -6219,17 +6518,13 @@ class AccountPool(object):
         """
         # 全包风险分 >0 即入层（含窗口外渐隐带）；今日到期硬排空开关
         # 打开时，24 小时内到期的账号独占这一层先排空（默认关）。
-        urgent = [a for a in snapshot if a.expiry_risk_score() > 0 or a.in_expiring_window()]
+        urgent = [a for a in snapshot if (a.expiry_risk_score() > 0 or a.in_expiring_window())
+                  and not self._model_free_for(a, model)]
         if not urgent:
             return None
         ready = [a for a in urgent if a.uid not in exclude and a.ready(model=model)]
         if not ready:
             return None
-        if any(getattr(a, "expiry_hard_drain", 0) for a in ready):
-            today = [a for a in ready if a.expires_today()]
-            if today:
-                ready = today
-                return self._weighted_pick(ready)
         # v2.5.1 两层清仓（misakano 借鉴）：第一层「紧迫层」= soonest 在
         # urgent_hours 内且仍有临期余额，独占本层先清；第二层其余临期
         # 账号按风险分加权（原 _weighted_pick）。与硬排空整合：硬排空
@@ -6280,11 +6575,14 @@ class AccountPool(object):
         """
         score = account.expiry_risk_score()
         if score <= 0:
-            return 1
+            # 窗口=0 时硬层仍按 1 天窗口算风险分区分份额
+            score = account.expiry_risk_score(window_days=1)
+            if score <= 0:
+                return 1
         # 风险分开方压缩 × 紧迫度因子 + 封顶：拉开份额，极端悬殊不独占
         days = account.soonest_expiring_days()
         try:
-            window = float(account.expiring_window_days or 0)
+            window = float(account.expiring_window_days or 0) or 1.0
         except (TypeError, ValueError):
             window = 0.0
         urgency = 1.0
@@ -6489,42 +6787,35 @@ class AccountPool(object):
         return None, "was not found"
 
     def _login_proxy(self, slot_id=None, taken_slots=()):
-        """Resolve the egress used by one OAuth login (start + poll).
-
-        Order: explicit slot id > LOGIN_SLOT_AUTO (a random enabled slot that
-        is not bound to an account - here or in `taken_slots`, the caller's
-        other pools - and not held by another pending login). Nothing given means direct, exactly as before
-        this option existed - configured slots are only used when asked for.
-        Random rather than list order, so new accounts spread over the free
-        exits instead of always taking the head of the list.
-        Returns (slot_id, proxy_url); ("", "") means direct. An auto-picked
-        slot is reserved until start_login records (or drops) its state, so two
-        concurrent logins cannot pick the same slot; logins past their TTL no
-        longer hold one.
-        """
         wanted = str(slot_id or "").strip()
         if not wanted:
             return "", ""
-        slots = [s for s in wb_settings.proxy_slots(self.dir) if s.get("enabled")]
-        for s in slots:
-            if s["id"] == wanted:
-                return s["id"], s["url"]
-        if wanted != LOGIN_SLOT_AUTO:
-            raise LoginProxySlotError(
-                "proxy slot %s does not exist or is disabled" % wanted)
-        now = time.time()
+        slots = [x for x in wb_settings.proxy_slots(self.dir) if x.get("enabled")]
+        cap = self._proxy_slot_cap()
         with self._lock:
-            taken = {a.proxy_slot for a in self.accounts if a.proxy_slot}
-            taken |= {str(t) for t in (taken_slots or ()) if t}
-            taken |= {str(i.get("proxy_slot") or "") for i in self.logins.values()
-                      if now - i.get("created", 0) <= LOGIN_TTL_SECONDS}
-            taken |= self._login_slot_reserved
-            free = [s for s in slots if s["id"] not in taken]
-            if not free:
+            if wanted != LOGIN_SLOT_AUTO:
+                for x in slots:
+                    if x["id"] == wanted:
+                        # 显式选槽也查 cap 并预留，poll 落绑再复查
+                        if cap > 0 and self._slot_used(wanted) >= cap:
+                            raise LoginProxySlotError(
+                                "代理槽 %s 已达独占上限 %d" % (wanted, cap))
+                        self._reserve_slot(wanted)
+                        return x["id"], x["url"]
+                raise LoginProxySlotError(
+                    "proxy slot %s does not exist or is disabled" % wanted)
+            taken_counts = {}
+            for t in (taken_slots or ()):
+                if t: taken_counts[str(t)] = taken_counts.get(str(t), 0) + 1
+            def used(x):
+                return self._slot_used(x["id"]) + taken_counts.get(x["id"], 0)
+            cands = [x for x in slots if cap <= 0 or used(x) < cap]
+            if not cands:
                 return "", ""
-            pick = random.choice(free)
-            self._login_slot_reserved.add(pick["id"])
-        return pick["id"], pick["url"]
+            least = min(used(x) for x in cands)
+            pick = random.choice([x for x in cands if used(x) == least])
+            self._reserve_slot(pick["id"])
+            return pick["id"], pick["url"]
 
     def start_login(self, realm="intl", platform="CLI", proxy_slot=None,
                     taken_slots=()):
@@ -6550,9 +6841,14 @@ class AccountPool(object):
         try:
             return self._start_login(realm, platform, slot_id, proxy_url, auto_slot)
         finally:
-            if auto_slot and slot_id:  # explicit picks never reserved anything
+            if slot_id:
                 with self._lock:
-                    self._login_slot_reserved.discard(slot_id)
+                    if isinstance(self._login_slot_reserved, dict):
+                        n = self._login_slot_reserved.get(slot_id, 0) - 1
+                        if n > 0: self._login_slot_reserved[slot_id] = n
+                        else: self._login_slot_reserved.pop(slot_id, None)
+                    else:
+                        self._login_slot_reserved.discard(slot_id)
 
     def _start_login(self, realm, platform, slot_id, proxy_url, auto_slot):
         cfg = get_realm_config(realm)
@@ -6654,11 +6950,15 @@ class AccountPool(object):
             "proxySlot": slot_id,
         })
         self.add(account)
+        _slot_warn = getattr(account, "_proxy_slot_warning", "")
         if realm == "cn":
             try: account.checkin(trigger="account_add")
             except Exception: pass
         with self._lock: self.logins.pop(state, None)
-        return {"status": "ok", "account": account.public()}
+        out = {"status": "ok", "account": account.public()}
+        if _slot_warn:
+            out["proxySlotWarning"] = _slot_warn
+        return out
 
     def cancel_login(self, state):
         with self._lock: return self.logins.pop(state, None) is not None
@@ -7060,6 +7360,7 @@ def normalise_import_row(row, realm=None):
                       else normalize_epoch(pick("expiresAt")) or jwt_exp(token)),
         "source": str(pick("source") or (SOURCE_API_KEY if api_key else "import")),
         "group": str(pick("group") or "").strip()[:64],
+        "proxySlot": str(pick("proxySlot") or "").strip(),
         "enabled": True,
         # v2.5.1 导入默认关任务（止损）：新导入账号不立刻跑奖励任务，
         # 操作者确认后再开；导出文件显式带的开关仍尊重。

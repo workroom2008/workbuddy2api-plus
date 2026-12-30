@@ -1,3 +1,25 @@
+## v2.5.2
+
+- **硬排空优先级**：硬层抽出压过手动权重；存量绑定会话每 episode
+  向硬账号迁移一次（旧号留 history 兜底，计入粘性上限）；免费模型
+  不进硬/临期层（目录判定启动与设置保存时灌入）；窗口=0 时硬层
+  与窗口解耦，保留线豁免同步。
+- **代理槽上限全路径**：统一计数（绑定含停用+pending+预留 Counter）；
+  显式选槽查 cap+预留、自动选槽按占用最少挑未满槽、poll/add 落绑
+  复查超限不绑并 warning、导入恢复 proxySlot 超限行 slot_skipped、
+  一键分配后端原子接口报实数、legacy 同 URL 计入上限、面板
+  bound/cap 显示与满槽禁用、存量超限 grandfather 日志点名。
+- **粘性上限原子化**：SessionAffinity.try_bind 锁内判定，候选循环
+  逐个试、全满 fail-open 绑首选；账号行显示粘性 n/上限。
+- **journal 绑定与守卫**：intent/result 带 old/new 哈希与旧 token
+  sub/enterprise 基线，恢复验代际、已落盘只清、mismatch 隔离态；
+  ambiguous 号必入 refresher due（不看 exp lead，宽限耗尽 park 不
+  绕过）；明文 result 保留——指纹无法反推新 token，改指纹即丢
+  崩溃恢复，0600 创建+目录 fsync+落盘即清+删号连带删。
+- **吊销探测触发式**：删调度周期探测，journal ambiguous 恢复与
+  401 命中异步触发（300s 去抖）；revoked 只登记 12153 熔断+
+  refresh 定论，判死只认 refresh 内部分类，派发 401 只冷却不判死。
+
 ## v2.5.1
 
 - **CN Linux 5.11.8 身份（实验性，默认关）**：设置→自动化→⑤ 开关，

@@ -218,8 +218,9 @@ check(
     repr(u1.proxy),
 )
 check(
-    "the slot counts only the enabled account as in use",
-    {v["id"]: v for v in P.proxy_slots_view()}["slot-2"]["bound"] == 1,
+    "bound counts all incl disabled, bound_enabled separate (v2.5.2)",
+    {v["id"]: v for v in P.proxy_slots_view()}["slot-2"]["bound"] == 2
+    and {v["id"]: v for v in P.proxy_slots_view()}["slot-2"]["bound_enabled"] == 1,
     P.proxy_slots_view(),
 )
 check("enabled account keeps its slot", pool.get("u-2").proxy_slot == "slot-2")

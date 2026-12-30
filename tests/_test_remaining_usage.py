@@ -1504,8 +1504,9 @@ class RemainingPriorityTests(unittest.TestCase):
         urgent = account("acct-A")
         urgent.in_expiring_window = lambda: True
         pool = self._pool([urgent, account("acct-B")],
-                          weights={("acct-B", MODEL): 4})
-        picked = {pool.pick(realm="intl", model=MODEL).uid for _ in range(4)}
+                          weights={("acct-B", "glm-5.4"): 4})
+        # 付费模型才进临期层（免费模型 v2.5.2 不进层）
+        picked = {pool.pick(realm="intl", model="glm-5.4").uid for _ in range(4)}
         self.assertEqual(picked, {"acct-A"})
 
     def test_many_threads_pick_without_errors_and_keep_the_share(self):
