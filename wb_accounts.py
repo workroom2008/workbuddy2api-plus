@@ -5044,8 +5044,8 @@ class CredentialRefresher(threading.Thread):
         for _idx, account in enumerate(due):
             if _idx and jitter.get("enabled"):
                 time.sleep(random.uniform(
-                    max(1.0, float(jitter.get("min_gap_s", 20)) / 4),
-                    max(2.0, float(jitter.get("max_gap_s", 90)) / 4)))
+                    max(0.0, float(jitter.get("min_gap_s", 20))),
+                    max(1.0, float(jitter.get("max_gap_s", 90)))))
             try:
                 ok = account.refresh()
             except Exception as exc:

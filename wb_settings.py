@@ -2561,6 +2561,11 @@ def automation_jitter(accounts_dir):
     out = dict(AUTOMATION_JITTER_DEFAULTS)
     if isinstance(raw.get("enabled"), bool):
         out["enabled"] = raw["enabled"]
+    # 运维/测试总开关：WB_AUTOMATION_JITTER=off 时全路径关闭错峰
+    # （面板设置值保留，环境变量去掉即恢复）。
+    if os.environ.get("WB_AUTOMATION_JITTER", "").strip().lower() in (
+            "off", "0", "false", "no"):
+        out["enabled"] = False
     out["min_gap_s"] = _jitter_int(raw.get("min_gap_s"), out["min_gap_s"],
                                    0, AUTOMATION_JITTER_MAX_GAP_S)
     out["max_gap_s"] = _jitter_int(raw.get("max_gap_s"), out["max_gap_s"],

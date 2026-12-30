@@ -285,8 +285,26 @@ def _run_due_locked(pool, accounts_dir, log, limit, now):
         due = [dict(r) for r in _load(accounts_dir, now).values()
                if float(r.get("reset_at") or 0) <= now]
     due.sort(key=lambda r: float(r.get("reset_at") or 0))
+    _jitter = {}
+    try:
+        import wb_settings
+        _jitter = wb_settings.automation_jitter(accounts_dir)
+    except Exception:
+        _jitter = {}
+    _batch = due[:max(1, int(limit or BATCH_LIMIT))]
+    if _jitter.get("enabled") and len(_batch) > 1:
+        import random as _random
+        _random.shuffle(_batch)
+        log("随机错峰已启用（窗口探针）：%d 个窗口打乱顺序，间隔 %d~%d 秒"
+            % (len(_batch), _jitter["min_gap_s"], _jitter["max_gap_s"]))
     sent = 0
-    for row in due[:max(1, int(limit or BATCH_LIMIT))]:
+    for _idx, row in enumerate(_batch):
+        if _idx and _jitter.get("enabled"):
+            import random as _random
+            _wait = _random.uniform(float(_jitter["min_gap_s"]),
+                                    float(_jitter["max_gap_s"]))
+            log("随机错峰（窗口探针）：等待 %d 秒后探下一个" % round(_wait))
+            time.sleep(_wait)
         uid = str(row.get("uid") or "")
         model = str(row.get("model") or "")
         account = pool.get(uid)
@@ -303,7 +321,8 @@ def _run_due_locked(pool, accounts_dir, log, limit, now):
         except Exception as exc:
             log("窗口探针：账号 [%s] 的 %s 执行异常: %s" % (uid[:8], model, exc))
         # 多个窗口同时到点时错开，别在同一秒向上游打一串请求。
-        time.sleep(PROBE_GAP)
+        if not _jitter.get("enabled"):
+            time.sleep(PROBE_GAP)
     return sent
 
 

@@ -271,14 +271,30 @@ def run_due(pool, log=None, limit=BATCH_LIMIT, now=None, force=False):
         targets = due_targets(pool, accounts_dir, now=stamp, limit=limit,
                               force=force)
         sent = 0
-        for account, model in targets:
+        _jitter = {}
+        try:
+            import wb_settings
+            _jitter = wb_settings.automation_jitter(accounts_dir)
+        except Exception:
+            _jitter = {}
+        if _jitter.get("enabled") and len(targets) > 1:
+            random.shuffle(targets)
+            log("随机错峰已启用（额度查询）：%d 个组合打乱顺序，间隔 %d~%d 秒"
+                % (len(targets), _jitter["min_gap_s"], _jitter["max_gap_s"]))
+        for _idx, (account, model) in enumerate(targets):
+            if _idx and _jitter.get("enabled"):
+                _wait = random.uniform(float(_jitter["min_gap_s"]),
+                                       float(_jitter["max_gap_s"]))
+                log("随机错峰（额度查询）：等待 %d 秒后查询下一个" % round(_wait))
+                time.sleep(_wait)
             sent += 1
             try:
                 _scan(accounts_dir, account, model, log, now=stamp)
             except Exception as exc:
                 log("额度查询：账号 [%s] 的 %s 执行异常: %s"
                     % (str(account.uid)[:8], model, exc))
-            time.sleep(random.uniform(SCAN_GAP, SCAN_GAP * 3))
+            if not _jitter.get("enabled"):
+                time.sleep(random.uniform(SCAN_GAP, SCAN_GAP * 3))
         return sent
     finally:
         _run_lock.release()

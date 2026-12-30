@@ -7,6 +7,7 @@
 Run with: python tests/_test_daily_chat_pending_route.py
 """
 import os
+os.environ["WB_AUTOMATION_JITTER"] = "off"  # 本套件测旧节奏/顺序，错峰另有专项
 import sys
 import unittest
 from unittest import mock

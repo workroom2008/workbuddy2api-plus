@@ -1,5 +1,6 @@
 """Account groups: persisted label, filter source, and group-scoped batch actions."""
 import os
+os.environ["WB_AUTOMATION_JITTER"] = "off"  # 本套件测旧节奏/顺序，错峰另有专项
 import sys
 import tempfile
 import unittest

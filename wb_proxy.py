@@ -6917,11 +6917,18 @@ def _credits_sweep(targets, paced=True):
     """
     lo, hi = _credits_sweep_gap_seconds() if paced else (0.0, 0.0)
     results = []
+    if paced:
+        targets, _waits, _stagger_on = _manual_stagger_plan(
+            targets, "批量刷新积分")
+    else:
+        _waits, _stagger_on = [0.0] * len(targets), False
     first = True
-    for account in targets:
+    for _i, account in enumerate(targets):
         if account is None:
             continue
-        if not first and hi > 0:
+        if _stagger_on:
+            _manual_stagger_wait(_waits[_i], "批量刷新积分")
+        elif not first and hi > 0:
             time.sleep(lo if hi <= lo else random.uniform(lo, hi))
         first = False
         try:
@@ -6971,6 +6978,48 @@ def _task_job_snapshot(job):
     }
 
 
+def _manual_stagger_plan(targets, label, emit=None):
+    """手动批量也走自动化随机错峰（老板定：不管自动手动都加）。
+
+    返回 (ordered, waits, enabled)：顺序打乱、账号间随机间隔（设置
+    automation_jitter 的开关/范围/窗口），首账号立即开始不做起始偏移。
+    关闭或单账号时 waits 全 0，调用方保留旧固定间隔。进度逐行可见：
+    计划一行 + 每次等待一行（emit 或运行日志），不看起来卡死。
+    """
+    targets = [t for t in targets if t is not None]
+    if len(targets) <= 1:
+        return targets, [0.0] * len(targets), False
+    try:
+        cfg = wb_settings.automation_jitter(ACCOUNTS_DIR)
+    except Exception:
+        cfg = {"enabled": False}
+    if not cfg.get("enabled"):
+        return targets, [0.0] * len(targets), False
+    import wb_scheduler
+    ordered = wb_scheduler.shuffled_accounts(targets, cfg)
+    offsets = wb_scheduler.plan_stagger_offsets(len(ordered), cfg)
+    base = offsets[0] if offsets else 0.0
+    offsets = [o - base for o in offsets]
+    waits = [0.0] + [max(0.0, offsets[i] - offsets[i - 1])
+                     for i in range(1, len(offsets))]
+    line = ("随机错峰已启用（%s）：%d 个账号打乱顺序，间隔 %d~%d 秒，"
+            "整批窗口 %d 分钟" % (label, len(ordered), cfg["min_gap_s"],
+                                 cfg["max_gap_s"], cfg["window_minutes"]))
+    if emit:
+        emit(line)
+    add_log_entry("[任务福利] " + line, tag="tasks")
+    return ordered, waits, True
+
+
+def _manual_stagger_wait(seconds, label, emit=None):
+    if seconds and seconds > 0:
+        line = "随机错峰（%s）：等待 %d 秒后执行下一个账号" % (
+            label, round(seconds))
+        if emit:
+            emit(line)
+        add_log_entry("[任务福利] " + line, tag="tasks")
+        time.sleep(seconds)
+
 def run_tasks_batch(targets, claim=True, emit=None):
     """逐账号跑成长任务流水，返回汇总 dict（同步/异步共用同一条路）。
 
@@ -6992,7 +7041,10 @@ def run_tasks_batch(targets, claim=True, emit=None):
     total_credit = 0
     results = []
     reconcile_warnings = []
+    targets, _waits, _stagger_on = _manual_stagger_plan(
+        targets, "一键做任务领积分", emit=_emit)
     for i, acc in enumerate(targets):
+        _manual_stagger_wait(_waits[i], "一键做任务领积分", emit=_emit)
         _baseline_remain = None
         try:
             if isinstance(getattr(acc, "credits", None), dict):
@@ -7113,7 +7165,7 @@ def run_tasks_batch(targets, claim=True, emit=None):
         results.append({"uid": acc.uid, "nickname": nick, "ok": ok,
                         "earned_credit": earned, "error": reason,
                         "reconcile": reconcile})
-        if i < len(targets) - 1:
+        if i < len(targets) - 1 and not _stagger_on:
             time.sleep(1.5)
     ok_count = sum(1 for r in results if r["ok"])
     fail_count = len(results) - ok_count
@@ -17817,7 +17869,13 @@ def probe_account(account, model=None, timeout=30):
            "realm": account.realm, "model": logical_model, "ok": False, "elapsed_ms": 0,
            "status": None, "reply": "", "error": "", "network": False}
     chat_url = account.chat_base_url() + CHAT_PATH
-    test_body = {"model": upstream_model, "messages": [{"role": "user", "content": "hi"}],
+    # 探活句随机抽：多账号同刻同句 "hi" 也是批量特征（同类 jin66god
+    # 随机探活句）；内容仍是最小请求，不改变测试语义。
+    _probe_text = random.choice((
+        "hi", "hello", "你好", "在吗", "ping", "早上好", "hi there",
+        "你好呀", "hello!", "嗨"))
+    test_body = {"model": upstream_model,
+                 "messages": [{"role": "user", "content": _probe_text}],
                  "stream": False}
     probe_body = build_upstream_body(test_body)
     cli_identity = account.is_cli_identity()
@@ -25038,7 +25096,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json_panel(200, {"ok": False, "msg": "未找到参与任务的国内版账号"})
         from wb_tasks import run_streak_bonus
         results = []
+        targets, _waits, _stagger_on = _manual_stagger_plan(
+            targets, "连登管家与抽奖")
         for i, acc in enumerate(targets):
+            _manual_stagger_wait(_waits[i], "连登管家与抽奖")
             uid_str = acc.uid[:8] if acc.uid else "?"
             nick = acc.nickname or uid_str
             try:
@@ -25047,7 +25108,7 @@ class Handler(BaseHTTPRequestHandler):
                 res = {"ok": False, "msg": f"执行异常: {exc}"}
             results.append(f"{nick}: {res.get('msg')}")
             add_log_entry(f"[任务福利] 账号 [{nick}] 连登管家与抽奖: {res.get('msg')}", tag="tasks")
-            if i < len(targets) - 1:
+            if i < len(targets) - 1 and not _stagger_on:
                 time.sleep(1.0)
         return self._json_panel(200, {"ok": True, "msg": chr(10).join(results)})
 
@@ -25067,7 +25128,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json_panel(200, {"ok": False, "msg": "未找到参与任务的国内版账号"})
         from wb_tasks import do_cat_travel
         results = []
+        targets, _waits, _stagger_on = _manual_stagger_plan(
+            targets, "猫猫旅行")
         for i, acc in enumerate(targets):
+            _manual_stagger_wait(_waits[i], "猫猫旅行")
             uid_str = acc.uid[:8] if acc.uid else "?"
             nick = acc.nickname or uid_str
             try:
@@ -25083,7 +25147,7 @@ class Handler(BaseHTTPRequestHandler):
                 # do_cat_travel() returns the amount as "credit".
                 "reward_credit": res.get("credit", 0)
             })
-            if i < len(targets) - 1:
+            if i < len(targets) - 1 and not _stagger_on:
                 time.sleep(1.0)
         summary_msg = chr(10).join([f"{r['nickname']}: {r['msg']}" for r in results])
         for r in results:
@@ -25285,9 +25349,10 @@ class Handler(BaseHTTPRequestHandler):
                          and a.task_active()
                          and not a.uses_enterprise_billing()])
         results = []
-        for account in targets:
-            if account is None:
-                continue
+        targets, _waits, _stagger_on = _manual_stagger_plan(
+            targets, "批量签到")
+        for _i, account in enumerate(targets):
+            _manual_stagger_wait(_waits[_i], "批量签到")
             res = account.checkin(trigger="manual")
             if res.get("ok"):
                 # 签到包进快照并推进福利台账，今日新增当场可见；
@@ -25320,9 +25385,10 @@ class Handler(BaseHTTPRequestHandler):
         else:
             targets = POOL.task_accounts("intl")
         results = []
-        for account in targets:
-            if account is None:
-                continue
+        targets, _waits, _stagger_on = _manual_stagger_plan(
+            targets, "每日活跃打卡")
+        for _i, account in enumerate(targets):
+            _manual_stagger_wait(_waits[_i], "每日活跃打卡")
             res = account.daily_chat(trigger="manual")
             # 与网页通道打卡那条一样把结果写进运行日志：msg 里带着网页通道是
             # completed 还是失败原因，面板上光看 toast 的「成功」看不出来。
@@ -25344,9 +25410,10 @@ class Handler(BaseHTTPRequestHandler):
         else:
             targets = POOL.task_accounts("intl")
         results = []
-        for account in targets:
-            if account is None:
-                continue
+        targets, _waits, _stagger_on = _manual_stagger_plan(
+            targets, "网页通道打卡")
+        for _i, account in enumerate(targets):
+            _manual_stagger_wait(_waits[_i], "网页通道打卡")
             res = account.daily_chat_web(trigger="manual")
             nick = account.nickname or account.uid[:8]
             log(f"[任务福利] 账号 [{nick}] 网页通道打卡: {res.get('conversation') if res.get('ok') else res.get('error')}",
@@ -25459,9 +25526,10 @@ class Handler(BaseHTTPRequestHandler):
         if group:
             targets = [a for a in targets if a is not None and a.group == group]
         results = []
-        for account in targets:
-            if account is None:
-                continue
+        targets, _waits, _stagger_on = _manual_stagger_plan(
+            targets, "批量刷新凭证")
+        for _i, account in enumerate(targets):
+            _manual_stagger_wait(_waits[_i], "批量刷新凭证")
             ok = account.refresh()
             account.save(ACCOUNTS_DIR)
             results.append({"uid": account.uid, "ok": ok, "error": account.last_error})
@@ -25484,9 +25552,10 @@ class Handler(BaseHTTPRequestHandler):
             targets = list(POOL.accounts)
         updated = []
         failed = []
-        for account in targets:
-            if account is None:
-                continue
+        targets, _waits, _stagger_on = _manual_stagger_plan(
+            targets, "批量同步昵称")
+        for _i, account in enumerate(targets):
+            _manual_stagger_wait(_waits[_i], "批量同步昵称")
             try:
                 nickname = account.sync_nickname()
             except Exception as exc:
@@ -25547,7 +25616,13 @@ class Handler(BaseHTTPRequestHandler):
         started = time.time()
         network = probe_local_network(realm)
         rows = []
-        if targets:
+        targets, _waits, _stagger_on = _manual_stagger_plan(
+            targets, "批量测试")
+        if targets and _stagger_on:
+            for _i, acc in enumerate(targets):
+                _manual_stagger_wait(_waits[_i], "批量测试")
+                rows.append(probe_account(acc, model))
+        elif targets:
             from concurrent.futures import ThreadPoolExecutor
             with ThreadPoolExecutor(max_workers=min(PROBE_CONCURRENCY, len(targets))) as pool:
                 rows = list(pool.map(lambda acc: probe_account(acc, model), targets))
