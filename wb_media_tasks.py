@@ -673,3 +673,115 @@ class MediaTaskStore(object):
             self._tasks[task["id"]] = task
             self._order.append(task["id"])
         self._log("media tasks: 读回 %d 条历史任务" % len(self._order))
+
+
+class IdempotencyStore(object):
+    """媒体幂等键（v2.5.4）：客户端超时重发不双扣。
+
+    scope = key_id|path|idempotency_key 的哈希；fingerprint = 请求体哈希。
+    claim 成功才真正执行；同键同体已完成 → 重放原响应；同键同体进行中
+    → 409；同键异体 → 409 冲突。成功才落 completed，失败 release 允许
+    客户端改参/重试。持久化到 media 目录，重启后仍能重放（视频任务 id
+    不丢）。TTL 24 小时，上限 500 条，响应体超 256KB 只记完成标记。
+    """
+
+    TTL_SECONDS = 24 * 3600
+    MAX_RECORDS = 500
+    MAX_BODY_BYTES = 256 * 1024
+
+    def __init__(self, out_dir=None, clock=None):
+        self.out_dir = out_dir or default_out_dir()
+        self.state_path = os.path.join(self.out_dir, "idempotency.json")
+        self._clock = clock or time.time
+        self._lock = threading.Lock()
+        self._records = {}
+        self._load()
+
+    def _load(self):
+        try:
+            with open(self.state_path, encoding="utf-8") as fh:
+                data = json.load(fh)
+            if isinstance(data, dict):
+                self._records = {k: v for k, v in data.items()
+                                 if isinstance(v, dict)}
+        except (OSError, ValueError):
+            self._records = {}
+        # 重启时进行中的记录：执行线程已死，标为可重试（钱可能已花，
+        # 但没有产物可重放；保留 fingerprint 供冲突判定，状态回 released）
+        for rec in self._records.values():
+            if rec.get("state") == "in_progress":
+                rec["state"] = "released"
+
+    def _save_locked(self):
+        try:
+            os.makedirs(self.out_dir, exist_ok=True)
+            tmp = self.state_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(self._records, fh, ensure_ascii=False)
+            os.replace(tmp, self.state_path)
+        except OSError:
+            pass
+
+    def _prune_locked(self, now):
+        stale = [k for k, v in self._records.items()
+                 if now - float(v.get("at") or 0) > self.TTL_SECONDS]
+        for k in stale:
+            del self._records[k]
+        if len(self._records) > self.MAX_RECORDS:
+            ordered = sorted(self._records.items(),
+                             key=lambda kv: float(kv[1].get("at") or 0))
+            for k, _v in ordered[:len(self._records) - self.MAX_RECORDS]:
+                del self._records[k]
+
+    @staticmethod
+    def scope_of(key_id, path, idem_key):
+        raw = "%s|%s|%s" % (key_id or "", path or "", idem_key or "")
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def fingerprint_of(payload):
+        blob = json.dumps(payload or {}, ensure_ascii=False,
+                          sort_keys=True, default=str).encode("utf-8")
+        return hashlib.sha256(blob).hexdigest()
+
+    def claim(self, scope, fingerprint):
+        """-> (state, record|None): claimed/replay/in_progress/conflict."""
+        now = self._clock()
+        with self._lock:
+            self._prune_locked(now)
+            rec = self._records.get(scope)
+            if rec is not None and rec.get("state") != "released":
+                if rec.get("fingerprint") != fingerprint:
+                    return "conflict", rec
+                if rec.get("state") == "completed":
+                    return "replay", dict(rec)
+                return "in_progress", dict(rec)
+            self._records[scope] = {"state": "in_progress",
+                                    "fingerprint": fingerprint, "at": now}
+            self._save_locked()
+            return "claimed", None
+
+    def complete(self, scope, status, body):
+        now = self._clock()
+        stored = body
+        try:
+            if len(json.dumps(body, ensure_ascii=False).encode("utf-8")) \
+                    > self.MAX_BODY_BYTES:
+                stored = None
+        except (TypeError, ValueError):
+            stored = None
+        with self._lock:
+            rec = self._records.get(scope) or {}
+            rec.update({"state": "completed", "status": int(status),
+                        "body": stored, "at": now})
+            self._records[scope] = rec
+            self._prune_locked(now)
+            self._save_locked()
+
+    def release(self, scope):
+        with self._lock:
+            rec = self._records.get(scope)
+            if rec is not None and rec.get("state") == "in_progress":
+                rec["state"] = "released"
+                rec["at"] = self._clock()
+                self._save_locked()

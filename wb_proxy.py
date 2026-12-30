@@ -946,6 +946,16 @@ def _pick_media_account_for(realm, model_id, cost_hint, excluded, config=None):
     return account
 
 
+_MEDIA_IDEMPOTENCY = None
+def media_idempotency():
+    global _MEDIA_IDEMPOTENCY
+    if _MEDIA_IDEMPOTENCY is None:
+        with _MEDIA_TASKS_LOCK:
+            if _MEDIA_IDEMPOTENCY is None:
+                _MEDIA_IDEMPOTENCY = wb_media_tasks.IdempotencyStore()
+    return _MEDIA_IDEMPOTENCY
+
+
 def media_tasks():
     """生视频任务表的懒单例。
 
@@ -1221,9 +1231,11 @@ def resize_chat_slots(ready_accounts):
         % wanted)
     return wanted
 _login_attempts = {}  # ip -> list of timestamp
-def _prune_login_attempts(now=None, window=60):
+_login_lockouts = {}  # ip -> locked_until (epoch); v2.5.4 second layer
+def _prune_login_attempts(now=None, window=3600):
     """Drop stale per-IP entries so the dict cannot grow without bound.
-    Caller must hold _login_lock.
+    Caller must hold _login_lock. Window is 1h for the cumulative lockout;
+    the first-layer 5/60s check counts only the last minute itself.
     """
     now = now or time.time()
     for ip in list(_login_attempts.keys()):
@@ -1232,6 +1244,23 @@ def _prune_login_attempts(now=None, window=60):
             _login_attempts[ip] = recent
         else:
             del _login_attempts[ip]
+    for ip in list(_login_lockouts.keys()):
+        if _login_lockouts[ip] <= now:
+            del _login_lockouts[ip]
+def panel_login_lockouts():
+    """Current lockouts for the settings screen: [{ip, locked_until}]."""
+    now = time.time()
+    with _login_lock:
+        _prune_login_attempts(now)
+        return [{"ip": ip, "locked_until": until}
+                for ip, until in sorted(_login_lockouts.items())]
+def panel_login_unlock(ip):
+    """Clear one IP's lockout + failure history. Returns True if it existed."""
+    with _login_lock:
+        existed = ip in _login_lockouts or ip in _login_attempts
+        _login_lockouts.pop(ip, None)
+        _login_attempts.pop(ip, None)
+        return existed
 # --------------------------------------------------- 面板登录限流的来源判定
 # 限流按「客户端 IP」分桶（每 IP 5 次失败 / 60 秒），但反代部署下 socket 对端
 # 永远不是真实客户端：路由器上 nginx 把 ai.home 转给 127.0.0.1:8788，所有请求
@@ -1675,10 +1704,19 @@ def _best_cached_tokens(usage):
     return 0
 
 
+def session_hash(session_key):
+    """账本里的会话标识：只存哈希短串，原值（可能是 prompt_cache_key /
+    用户标识）永不进账本。pfx- 兜底键本身已是哈希，同样再哈希统一形状。"""
+    if not session_key:
+        return "", ""
+    src = "prefix" if str(session_key).startswith("pfx-") else "explicit"
+    return hashlib.sha256(str(session_key).encode("utf-8")).hexdigest()[:16], src
+
+
 def record_usage(model, usage, stream=None, elapsed_ms=None, ttft_ms=None, gen_ms=None, fp=None,
                 account=None, outcome="completed", key=None, effort=None,
                 requested_model=None, realm=None, proxy_slot=None, proxy_exit=None,
-                kind="chat", media=None):
+                kind="chat", media=None, session=None):
     """Record one finished request as exactly one JSONL row.
 
     A request without a usage block still gets a row (flagged usage_missing):
@@ -1740,6 +1778,12 @@ def record_usage(model, usage, stream=None, elapsed_ms=None, ttft_ms=None, gen_m
     # existed; the dashboard reports those as two different buckets, and a
     # missing field is the only evidence of the cutover that survives.
     row["key"] = key or ""
+    # 会话成本维度（v2.5.4）：恒写 session/session_src，旧行缺字段与新行
+    # 空串分开（同 key 三桶口径）。session 入参是 (hash, src) 或原始键。
+    if isinstance(session, (tuple, list)):
+        row["session"], row["session_src"] = (list(session) + ["", ""])[:2]
+    else:
+        row["session"], row["session_src"] = session_hash(session)
     if key:
         _ku = wb_plus.__dict__.setdefault("_KEY_USAGE", {})
         _cur = _ku.get(key, {"tokens": 0, "credits": 0})
@@ -1800,6 +1844,8 @@ def record_upstream_usage(upstream, requested_model, usage, **kwargs):
     billed_model = getattr(upstream, "_wb_billed_model", requested_model)
     # 出口归因（#743）：每条完成行都带上响应对象的账号槽位与实际出口。
     account = POOL.get(getattr(upstream, "_wb_account_uid", "")) if POOL else None
+    if getattr(upstream, "_wb_session", None):
+        kwargs.setdefault("session", upstream._wb_session)
     if account is not None:
         kwargs.setdefault("proxy_slot", account.proxy_slot)
         kwargs.setdefault("proxy_exit", egress_exit(account.proxy))
@@ -1848,7 +1894,7 @@ def upstream_failure_response(handler, model, exc, t_start, key_id=None):
 def record_error(model, status, message, elapsed_ms=None, account=None,
                  usage=None, stream=None, ttft_ms=None, gen_ms=None, fp=None,
                  outcome="failed", key=None, realm=None, proxy_slot=None,
-                 proxy_exit=None):
+                 proxy_exit=None, session=None):
     """Record one failed request as exactly one JSONL row.
 
     Passing the account uid records which account the request was bound to, so
@@ -1900,6 +1946,10 @@ def record_error(model, status, message, elapsed_ms=None, account=None,
     if proxy_exit:
         row["proxy_exit"] = proxy_exit
     row["key"] = key or ""
+    if isinstance(session, (tuple, list)):
+        row["session"], row["session_src"] = (list(session) + ["", ""])[:2]
+    else:
+        row["session"], row["session_src"] = session_hash(session)
     if key:
         _ku = wb_plus.__dict__.setdefault("_KEY_USAGE", {})
         _cur = _ku.get(key, {"tokens": 0, "credits": 0})
@@ -7904,6 +7954,104 @@ def compute_usage_analytics(ttl=None, realm=None, range=None, since=None, until=
     return data
 
 
+_by_session_cache = {}
+_by_session_lock = threading.Lock()
+
+def usage_by_session(realm=None, range=None, since=None, until=None, limit=50):
+    """会话成本维度（v2.5.4）：按会话键哈希聚合窗口内用量。
+
+    独立扫描不进 analytics 增量体系：会话基数无界，进 all-time map +
+    日/小时桶 + checkpoint 会全线膨胀。按需拉取 + 30 秒 TTL 缓存兜住
+    全表扫描成本。旧行（无 session 字段）与无会话键行分两桶。
+    """
+    lo, hi = range_window(range, since, until)
+    scope = realm_scope(realm)
+    try:
+        limit = max(1, min(200, int(limit or 50)))
+    except (TypeError, ValueError):
+        limit = 50
+    cache_key = (scope, lo, hi, limit)
+    now = time.time()
+    with _by_session_lock:
+        hit = _by_session_cache.get(cache_key)
+        if hit and now - hit[0] < 30:
+            return hit[1]
+    sessions = {}
+    unattributed = {"before": _new_analytics_stat(), "none": _new_analytics_stat()}
+    pricing = _pricing_inputs(None)
+    try:
+        fh = open(USAGE_LOG, encoding="utf-8")
+    except OSError:
+        fh = None
+    if fh is not None:
+        with fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(row, dict):
+                    continue
+                at = row.get("at") or 0
+                if lo is not None and at < lo:
+                    continue
+                if hi is not None and at >= hi:
+                    continue
+                if scope and not row_matches_realm(row, scope):
+                    continue
+                if row_outcome(row) == "client_aborted":
+                    continue
+                is_err = row_outcome(row) != "completed"
+                cost = _row_cost(row, pricing, None)
+                cost_cny = cost["cny"] if cost.get("known") else 0.0
+                vals = _analytics_row_values(row)
+                if "session" not in row:
+                    _feed_analytics(unattributed["before"], vals, is_err, cost_cny)
+                    continue
+                sid = row.get("session") or ""
+                if not sid:
+                    _feed_analytics(unattributed["none"], vals, is_err, cost_cny)
+                    continue
+                entry = sessions.get(sid)
+                if entry is None:
+                    entry = sessions[sid] = {
+                        "session": sid, "src": row.get("session_src") or "",
+                        "window": _new_analytics_stat(), "models": {},
+                        "accounts": set(), "keys": set(),
+                        "first_at": at, "last_at": at}
+                _feed_analytics(entry["window"], vals, is_err, cost_cny)
+                _bump_analytics_models(entry["models"], row.get("model") or "(unknown)",
+                                       vals, is_err, cost_cny)
+                if row.get("account"):
+                    entry["accounts"].add(row["account"])
+                if row.get("key"):
+                    entry["keys"].add(row["key"])
+                if at:
+                    entry["first_at"] = min(entry["first_at"] or at, at)
+                    entry["last_at"] = max(entry["last_at"] or at, at)
+    ranked = sorted(sessions.values(),
+                    key=lambda e: (e["window"]["cost_cny"], e["window"]["credit"],
+                                   e["window"]["total_tokens"]), reverse=True)
+    out_sessions = []
+    for e in ranked[:limit]:
+        models = sorted(e["models"].items(),
+                        key=lambda kv: kv[1]["cost_cny"], reverse=True)[:5]
+        out_sessions.append({
+            "session": e["session"], "src": e["src"], "window": e["window"],
+            "models": {k: v for k, v in models},
+            "accounts": len(e["accounts"]), "keys": sorted(e["keys"]),
+            "first_at": e["first_at"], "last_at": e["last_at"]})
+    data = {"window": {"since": lo, "until": hi}, "realm": scope,
+            "total_sessions": len(sessions), "sessions": out_sessions,
+            "unattributed": unattributed}
+    with _by_session_lock:
+        _by_session_cache.clear()
+        _by_session_cache[cache_key] = (now, data)
+    return data
+
 def usage_analytics_etag(realm=None, range=None, since=None, until=None):
     """compute_usage_analytics() 当前缓存条目的 ETag；无条目返回 None。
 
@@ -11782,6 +11930,7 @@ def runtime_settings_view():
         "daily_activity": wb_settings.daily_activity_enabled(ACCOUNTS_DIR),
         "automation_jitter": wb_settings.automation_jitter(ACCOUNTS_DIR),
         "safety": wb_settings.safety_config(ACCOUNTS_DIR),
+        "panel_login_lockouts": panel_login_lockouts(),
         "daily_chat_web": wb_settings.daily_chat_web(ACCOUNTS_DIR),
         "daily_chat_web_timeout":
             wb_settings.daily_chat_web_timeout(ACCOUNTS_DIR,
@@ -17108,6 +17257,10 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                 resp._wb_account_uid = account.uid
             except Exception:
                 pass
+            try:
+                resp._wb_session = session_hash(session_key)
+            except Exception:
+                pass
             if model != requested_model:
                 try:
                     resp._wb_billed_model = model
@@ -21038,6 +21191,9 @@ class Handler(BaseHTTPRequestHandler):
             pass
         log(fmt % args)
     def _json(self, code, obj):
+        capture = getattr(self, "_idem_capture", None)
+        if capture is not None:
+            capture.append((code, obj))
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         # 第5批 静态/大 JSON gzip：>32KB 且客户端接受时压缩
         _gz = False
@@ -21893,6 +22049,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._get_accounts_login_poll(query)
         if path == "/usage/analytics":
             return self._get_usage_analytics(query)
+        if path == "/usage/by-session":
+            return self._get_usage_by_session(query)
         if path == "/usage/by-account":
             return self._get_usage_by_account()
         if path == "/usage/remaining":
@@ -22342,6 +22500,16 @@ class Handler(BaseHTTPRequestHandler):
                                             since=req_since, until=req_until),
             lambda: usage_analytics_etag(realm=req_realm, range=req_range,
                                          since=req_since, until=req_until))
+
+    def _get_usage_by_session(self, query):
+        if not self._authorized():
+            return
+        req_realm = query.get("realm", [None])[0] or None
+        req_range, req_since, req_until = range_query(query)
+        limit = (query.get("limit") or [50])[0]
+        return self._json_panel(200, usage_by_session(
+            realm=req_realm, range=req_range, since=req_since,
+            until=req_until, limit=limit))
 
     def _get_usage_by_account(self):
         if not self._authorized():
@@ -22984,6 +23152,58 @@ class Handler(BaseHTTPRequestHandler):
             realm=realm, kind=kind)
 
     def _handle_media_post(self, path, payload):
+        """媒体 POST 入口 + 幂等键（v2.5.4）：带 Idempotency-Key 头（或
+        payload.idempotency_key）的请求，超时重发重放原响应不双扣；
+        进行中重复提交 409；同键异体 409。无键行为与旧版一致。"""
+        idem_key = ""
+        try:
+            idem_key = (self.headers.get("Idempotency-Key")
+                        or self.headers.get("X-Idempotency-Key") or "")
+        except Exception:
+            idem_key = ""
+        if not idem_key and isinstance(payload, dict):
+            idem_key = str(payload.get("idempotency_key") or "")
+        idem_key = str(idem_key).strip()[:200]
+        if not idem_key:
+            return self._handle_media_post_inner(path, payload)
+        store = media_idempotency()
+        scope = store.scope_of(self._key_id() or "", path, idem_key)
+        fingerprint = store.fingerprint_of(
+            {k: v for k, v in (payload or {}).items()
+             if k != "idempotency_key"})
+        state, rec = store.claim(scope, fingerprint)
+        if state == "replay":
+            if rec.get("body") is not None:
+                return self._json(int(rec.get("status") or 200), rec["body"])
+            return self._error(
+                409, "idempotency key already completed (response too "
+                     "large to replay); do not resubmit",
+                "invalid_request_error")
+        if state == "in_progress":
+            return self._error(
+                409, "a request with this idempotency key is still in "
+                     "progress; wait and retry with the same key",
+                "invalid_request_error")
+        if state == "conflict":
+            return self._error(
+                409, "idempotency key was already used with a different "
+                     "request body", "invalid_request_error")
+        capture = []
+        self._idem_capture = capture
+        try:
+            result = self._handle_media_post_inner(path, payload)
+        except Exception:
+            store.release(scope)
+            raise
+        finally:
+            self._idem_capture = None
+        if capture and 200 <= capture[-1][0] < 300:
+            store.complete(scope, capture[-1][0], capture[-1][1])
+        else:
+            store.release(scope)
+        return result
+
+    def _handle_media_post_inner(self, path, payload):
         """媒体 POST 的入口：开关 → 参数 → 限流 → 并发槽 → 选号 → 发请求 → 记账。"""
         if path in ("/v1/videos", "/videos"):
             # 生视频是异步任务，流程与生图完全不同（提交 / 轮询 / 下载），单独一条。
@@ -24908,8 +25128,16 @@ class Handler(BaseHTTPRequestHandler):
             now = time.time()
             with _login_lock:
                 _prune_login_attempts(now)
-                attempts = [t for t in _login_attempts.get(client_ip, []) if now - t < 60]
-                _login_attempts[client_ip] = attempts
+                locked_until = _login_lockouts.get(client_ip) or 0
+                if locked_until > now:
+                    return self._error(
+                        429, "panel login locked for this IP after repeated "
+                             "failures; wait %ds or unlock it from an "
+                             "existing panel session / restart the gateway"
+                             % max(1, int(locked_until - now)),
+                        "rate_limit_error", reset_at=locked_until)
+                attempts = [t for t in _login_attempts.get(client_ip, [])
+                            if now - t < 60]
                 if len(attempts) >= 5:
                     wait_sec = int(60 - (now - attempts[0]))
                     return self._error(
@@ -24923,12 +25151,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self._error(500, str(exc), "server_error")
             if not valid:
                 with _login_lock:
-                    _login_attempts.setdefault(client_ip, []).append(now)
+                    hist = _login_attempts.setdefault(client_ip, [])
+                    hist.append(now)
+                    cfg = wb_settings.safety_config(ACCOUNTS_DIR)
+                    threshold = int(cfg.get("panel_login_lock_threshold") or 0)
+                    if threshold and len(hist) >= threshold:
+                        minutes = int(cfg.get("panel_login_lock_minutes") or 30)
+                        _login_lockouts[client_ip] = now + minutes * 60
+                        _login_attempts.pop(client_ip, None)
+                        log("panel      : login locked for %s (%d failures "
+                            "in 1h, %d min)" % (client_ip, len(hist), minutes))
                 # Small backoff delay to mitigate automated brute force
                 time.sleep(0.5)
                 return self._error(401, "invalid panel password", "invalid_request_error")
             with _login_lock:
                 _login_attempts.pop(client_ip, None)
+                _login_lockouts.pop(client_ip, None)
             token = PANEL.create(self._panel_bind())
             return self._json(200, {
                 "ok": True,
@@ -24941,6 +25179,15 @@ class Handler(BaseHTTPRequestHandler):
         # Everything past this point requires an authenticated panel session.
         if not self._panel_ok():
             return self._error(401, "panel password required", "invalid_request_error")
+        if path == "/panel/login-unlock":
+            ip = str(payload.get("ip") or "").strip()
+            if not ip:
+                return self._json(200, {"ok": True,
+                                        "lockouts": panel_login_lockouts()})
+            existed = panel_login_unlock(ip)
+            log("panel      : login lockout cleared for %s" % ip)
+            return self._json(200, {"ok": True, "existed": existed,
+                                    "lockouts": panel_login_lockouts()})
         if path == "/panel/password":
             current = str(payload.get("current") or "")
             new = str(payload.get("new") or "")
@@ -27091,7 +27338,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/agents/apply":
                 return self._handle_agents_apply(payload)
             return self._handle_agents_restore(payload)
-        if path in ("/panel/login", "/panel/logout", "/panel/password"):
+        if path in ("/panel/login", "/panel/logout", "/panel/password",
+                    "/panel/login-unlock"):
             return self._handle_panel(path)
         if self._is_panel_route(path) and not self._panel_ok():
             return self._error(401, "panel password required", "invalid_request_error")

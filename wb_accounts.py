@@ -2362,6 +2362,18 @@ class Account(object):
         """出站身份是不是官方 CodeBuddy CLI（决定 chat 的 wire 形态）。"""
         return self.product == wb_identity.PRODUCT_CLI
 
+    def _private_data_override(self):
+        """显式 X-Private-Data 设置（true/false）；auto 返回空串。
+
+        chat/media 已在身份构造里处理 auto 默认值；billing/web 路径官方
+        不发此头，只在老板显式选 true/false 时才补发，auto 逐字不变。"""
+        try:
+            value = wb_settings.identity_private_data(
+                os.path.dirname(self.path)) if self.path else "auto"
+        except Exception:
+            return ""
+        return value if value in ("true", "false") else ""
+
     def headers(self, purpose="chat", session_key=None, turn_request_id=None,
                 model=None, conversation_id=None, media_identity=None):
         """组出这一轮的出站标头。
@@ -2468,6 +2480,9 @@ class Account(object):
                 "X-Machine-ID": derive_id(self.uid, "machine"),
                 "X-Session-ID": session_id(self.uid),
             }
+            _pd = self._private_data_override()
+            if _pd:
+                headers["X-Private-Data"] = _pd
             # 静态 API Key：与 chat 链路口径一致，两个鉴权头都发。计费端点
             # 本身任一个都认，但统一形态省得两条路径各写一套。
             if self.is_api_key:
@@ -3048,7 +3063,7 @@ class Account(object):
 
     def web_headers(self):
         """网页版 app 的出站头：只有 bearer 与 X-User-Id，没有桌面端指纹。"""
-        return {
+        headers = {
             "Authorization": "Bearer " + self.access_token,
             "X-User-Id": self.uid,
             "Content-Type": "application/json",
@@ -3057,6 +3072,10 @@ class Account(object):
             "Referer": WEB_ORIGIN + "/app",
             "User-Agent": WEB_USER_AGENT,
         }
+        _pd = self._private_data_override()
+        if _pd:
+            headers["X-Private-Data"] = _pd
+        return headers
 
     def daily_chat_model(self):
         """Which model the desktop-identity leg of the activity runs on.

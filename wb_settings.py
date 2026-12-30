@@ -2639,6 +2639,9 @@ SAFETY_DEFAULTS = {
     "revocation_probe_interval_hours": 6,
     "sticky_session_cap": 20,
     "proxy_slot_account_cap": 3,
+    # 6 面板登录失败锁定（第二层；第一层 5 次/60 秒硬编码在 wb_proxy）
+    "panel_login_lock_threshold": 20,
+    "panel_login_lock_minutes": 30,
 }
 _SAFETY_BOOL = ("cn_linux_identity", "expiry_two_layer",
                 "checkin_block_until_midnight", "import_tasks_default_off",
@@ -2650,6 +2653,8 @@ _SAFETY_INT = {  # key -> (lo, hi)
     "revocation_probe_interval_hours": (1, 168),
     "sticky_session_cap": (0, 1000),
     "proxy_slot_account_cap": (0, 100),
+    "panel_login_lock_threshold": (0, 200),
+    "panel_login_lock_minutes": (1, 1440),
 }
 
 

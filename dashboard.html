@@ -8073,6 +8073,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
         <button data-dim="model" class="on">按模型 <span class="cnt" id="cntModel">0</span></button>
         <button data-dim="account">按账号 <span class="cnt" id="cntAccount">0</span></button>
         <button data-dim="key">按 API Key <span class="cnt" id="cntKey">0</span></button>
+        <button data-dim="session">按会话 <span class="cnt" id="cntSession">0</span></button>
       </div>
       <button type="button" class="dim-columns-btn" id="dimColumnsBtn" aria-expanded="false" aria-controls="dimColumnsMenu">列</button>
       <div class="dim-columns-menu" id="dimColumnsMenu" hidden></div>
@@ -8889,9 +8890,11 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">每 <input aria-label="吊销探测间隔小时" id="setProbeInterval" type="number" min="1" max="168" step="1" style="width:70px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setprobeinterval"> 小时/号</label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">单号粘性上限 <input aria-label="单号粘性会话上限" id="setStickyCap" type="number" min="0" max="1000" step="1" style="width:70px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setstickycap"> 会话</label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">代理槽上限 <input aria-label="代理槽账号上限" id="setProxySlotCap" type="number" min="0" max="100" step="1" style="width:70px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setproxyslotcap"> 号/槽</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">面板登录锁定 1小时失败 <input aria-label="面板登录锁定阈值" id="setPanelLockThreshold" type="number" min="0" max="200" step="1" style="width:70px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setpanellockthreshold"> 次锁 <input aria-label="面板登录锁定时长分钟" id="setPanelLockMinutes" type="number" min="1" max="1440" step="1" style="width:70px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setpanellockminutes"> 分钟（0=关）</label>
+            <span id="panelLockouts" style="font-size:12px;color:var(--dim)"></span>
           </div>
           <div style="font-size:12px;color:var(--dim);margin-top:6px">
-            止损闸门默认保守：两层清仓先花紧迫层积分；新号预热期内调度不跑奖励任务；导入账号默认不开任务；吊销探测每轮至多探一号、只认明确失效信号；粘性/代理槽上限填 0 = 不限。刷新 journal 与身份守卫常开，无需设置。
+            面板登录锁定：1 小时内失败达阈值锁该 IP，恢复路=到期自动解锁、已有会话在此解锁、或重启网关（内存态清零）。止损闸门默认保守：两层清仓先花紧迫层积分；新号预热期内调度不跑奖励任务；导入账号默认不开任务；吊销探测每轮至多探一号、只认明确失效信号；粘性/代理槽上限填 0 = 不限。刷新 journal 与身份守卫常开，无需设置。
           </div>
         </div>
 
@@ -17519,6 +17522,9 @@ async function loadSettings(showToast){
       _setNum('setProbeInterval', safetyCfg.revocation_probe_interval_hours, 6);
       _setNum('setStickyCap', safetyCfg.sticky_session_cap, 20);
       _setNum('setProxySlotCap', safetyCfg.proxy_slot_account_cap, 3);
+      _setNum('setPanelLockThreshold', safetyCfg.panel_login_lock_threshold, 20);
+      _setNum('setPanelLockMinutes', safetyCfg.panel_login_lock_minutes, 30);
+      renderPanelLockouts(data.panel_login_lockouts || []);
       const dailyWeb = data.daily_chat_web !== false;
       const dailyWebInput = document.getElementById('setDailyChatWeb');
       if(dailyWebInput) dailyWebInput.checked = dailyWeb;
@@ -18738,6 +18744,20 @@ function resetDailyChatTimes(){
   renderDailyChatTimes([]);
 }
 
+function renderPanelLockouts(list){
+  const el = document.getElementById('panelLockouts'); if(!el) return;
+  if(!list || !list.length){ el.textContent = '当前无锁定 IP'; return; }
+  el.innerHTML = '已锁定：' + list.map(x =>
+    `${x.ip}（至 ${new Date(x.locked_until * 1000).toLocaleTimeString()}）` +
+    ` <button type="button" class="sec" onclick="unlockPanelLogin('${x.ip}')">解锁</button>`
+  ).join(' ');
+}
+async function unlockPanelLogin(ip){
+  try {
+    const r = await postJSON('/panel/login-unlock', {ip});
+    renderPanelLockouts((r && r.lockouts) || []);
+  } catch(e){ console.error('unlock failed', e); }
+}
 async function saveDailyChatModule(btn){
   const activityEl = document.getElementById('setDailyActivity');
   const webEl = document.getElementById('setDailyChatWeb');
@@ -18784,7 +18804,9 @@ async function saveDailyChatModule(btn){
       revocation_probe_enabled: _chk('setRevocationProbe'),
       revocation_probe_interval_hours: _num('setProbeInterval', 6),
       sticky_session_cap: _num('setStickyCap', 20),
-      proxy_slot_account_cap: _num('setProxySlotCap', 3)
+      proxy_slot_account_cap: _num('setProxySlotCap', 3),
+      panel_login_lock_threshold: _num('setPanelLockThreshold', 20),
+      panel_login_lock_minutes: _num('setPanelLockMinutes', 30)
     };
   }
   if(activityEl && activityEl.dataset && activityEl.dataset.loaded === '1'){
@@ -23679,6 +23701,33 @@ const dimDefs = {
       }));
     }
   },
+  session: {
+    head: ['会话键', '请求', 'Token', '平均速度', '缓存命中', '消耗积分', '花费'],
+    columns: [
+      {id:'who', label:'会话键'}, {id:'req', label:'请求', align:'num'},
+      {id:'tok', label:'Token'}, {id:'speed', label:'平均速度', align:'num'},
+      {id:'cache', label:'缓存命中', align:'num'}, {id:'credit', label:'消耗积分', align:'num'},
+      {id:'cost', label:'花费', align:'num'},
+    ],
+    rows(){
+      const d = state.bySession; if (!d) return [];
+      return (d.sessions || []).map(x => {
+        const w = x.window || {};
+        const last = x.last_at ? new Date(x.last_at * 1000).toLocaleString() : '';
+        return {
+          key: 'session:' + x.session,
+          who: `<div class="who"><b>${x.session}</b><span>${x.src === 'prefix' ? '内容前缀' : '显式会话键'} · ${x.accounts || 0} 个账号 · 最近 ${last}</span></div>`,
+          req: w.requests,
+          tok: w.total_tokens,
+          tokSub: `思考 ${fmtCompact(w.reasoning_tokens || 0)} · 缓存 ${fmtCompact(w.cached_tokens || 0)}`,
+          speed: w.speed_n ? w.speed_sum / w.speed_n : null,
+          cache: w.prompt_tokens ? w.cached_tokens * 100 / w.prompt_tokens : null,
+          credit: w.credit != null ? Number(w.credit).toFixed(2) : '—',
+          cost: w.cost_cny,
+        };
+      });
+    }
+  },
 };
 const DIM_LAYOUT_KEY = 'wb-analytics-dim-layout-v1';
 function dimLayout(dim){
@@ -23731,12 +23780,15 @@ function renderDim(){
     $('cntModel').textContent = a ? cnt('model') : 0;
     $('cntAccount').textContent = a ? cnt('account') : 0;
     $('cntKey').textContent = a ? cnt('key') : 0;
+    const cs = $('cntSession'); if(cs) cs.textContent = state.bySession ? (state.bySession.total_sessions || 0) : 0;
   }
   const def = dimDefs[state.dim];
   const columns = visibleDimColumns(state.dim);
   const rows = def.rows()
     .filter(r => (r.req || 0) > 0 || (r.tok || 0) > 0)
-    .sort((a, b) => (b.tok || 0) - (a.tok || 0));
+    .sort((a, b) => state.dim === 'session'
+      ? ((b.cost || 0) - (a.cost || 0)) || ((b.tok || 0) - (a.tok || 0))
+      : (b.tok || 0) - (a.tok || 0));
   $('dimHead').innerHTML = '<tr>' + columns.map(c => `<th data-dim-col="${c.id}" draggable="true" class="${c.align === 'num' ? 'num' : ''}">${c.label}</th>`).join('') + '</tr>';
   if (!rows.length){
     // 三态分清：取数失败 = 错误态 + 重试；还没取到 = 加载中；
@@ -23753,7 +23805,7 @@ function renderDim(){
   }
   const maxTok = Math.max(1, ...rows.map(r => r.tok || 0));
   const colors = ['var(--accent)', 'var(--blue)', 'var(--green)', 'var(--gold)', 'var(--red)'];
-  const canExpand = state.dim !== 'key';
+  const canExpand = state.dim !== 'key' && state.dim !== 'session';
   $('dimBody').innerHTML = rows.map((r, ri) => {
     const pct = (r.tok || 0) / maxTok * 100;
     const cacheCls = r.cache == null ? '' : r.cache >= 90 ? 'ratio-ok' : r.cache >= 60 ? 'ratio-gold' : 'ratio-bad';
@@ -23920,6 +23972,8 @@ $('rangeSeg').addEventListener('click', ev => {
   const btn = ev.target.closest('button'); if (!btn) return;
   [...$('rangeSeg').children].forEach(b => b.classList.toggle('on', b === btn));
   state.range = btn.dataset.range;
+  state.bySessionKey = null;
+  if(state.dim === 'session') loadBySession();
   // 新区间的数字还没到：先把页头的旧读数清成占位，别让「全部」标题下面继续挂着本月的
   // 数字（那一段是页头最长的一行，误读代价最大）。取回后 renderKpis() 会重新写满。
   $('pageSub').textContent = '—';
@@ -23931,11 +23985,24 @@ $('metricSeg').addEventListener('click', ev => {
   state.metric = btn.dataset.metric;
   safeRender('drawSeries', drawSeries);
 });
+async function loadBySession(){
+  const rp = rangeParams(state.range, null);
+  if(state.bySessionKey === rp && state.bySession) return;
+  state.bySessionKey = rp;
+  try {
+    state.bySession = await api(`/usage/by-session?realm=all&limit=50&${rp}`);
+  } catch(e) {
+    state.bySession = {sessions: [], total_sessions: 0};
+    console.error('load by-session failed', e);
+  }
+  if(state.dim === 'session') safeRender('renderDim', renderDim);
+}
 $('dimTabs').addEventListener('click', ev => {
   const btn = ev.target.closest('button'); if (!btn) return;
   [...$('dimTabs').children].forEach(b => b.classList.toggle('on', b === btn));
   state.dim = btn.dataset.dim;
   state.openKey = null;
+  if(state.dim === 'session') loadBySession();
   safeRender('renderDim', renderDim);
   safeRender('renderDimColumnsMenu', renderDimColumnsMenu);
 });
