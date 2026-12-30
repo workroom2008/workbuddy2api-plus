@@ -22,7 +22,7 @@ import wb_settings
 
 def clear_device_token_cache():
     with wb_accounts._DEVICE_TOKEN_LOCK:
-        wb_accounts._DEVICE_TOKEN_CACHE.update({"key": None, "token": "", "at": 0.0})
+        wb_accounts._DEVICE_TOKEN_CACHE.clear()
 
 
 class UpstreamSettingsTests(unittest.TestCase):
@@ -34,6 +34,8 @@ class UpstreamSettingsTests(unittest.TestCase):
             "idle_timeout_seconds": 300,
             "device_token": "",
             "device_token_file": "",
+            "device_token_dir": "",
+            "device_token_max_age_s": 0,
         })
 
     def test_partial_patch_merges_and_persists(self):
@@ -126,9 +128,9 @@ class DeviceTokenTests(unittest.TestCase):
                 self.assertEqual(wb_accounts.resolve_device_token(directory), "tok-file")
             with open(token_file, "w", encoding="utf-8") as fh:
                 fh.write("tok-rotated")
-            with mock.patch.object(wb_accounts.time, "time", return_value=1299.0):
+            with mock.patch.object(wb_accounts.time, "time", return_value=1004.0):
                 self.assertEqual(wb_accounts.resolve_device_token(directory), "tok-file")
-            with mock.patch.object(wb_accounts.time, "time", return_value=1301.0):
+            with mock.patch.object(wb_accounts.time, "time", return_value=1006.0):
                 self.assertEqual(wb_accounts.resolve_device_token(directory), "tok-rotated")
 
     def test_literal_wins_over_the_file(self):
@@ -144,7 +146,7 @@ class DeviceTokenTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             token_file = os.path.join(directory, "device_token")
             with open(token_file, "w", encoding="utf-8") as fh:
-                fh.write("x" * 1025)
+                fh.write("x" * (128 * 1024 + 1))
             wb_settings.set_upstream_config(directory, {"device_token_file": token_file})
             self.assertEqual(wb_accounts.resolve_device_token(directory), "")
             self.assertNotIn("X-Device-Token", self.make_account(directory).headers("chat"))

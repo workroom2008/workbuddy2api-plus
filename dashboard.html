@@ -2054,6 +2054,14 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
   var ATTRS = ['title', 'placeholder', 'aria-label', 'data-label', 'alt'];
   var SKIP = {SCRIPT: 1, STYLE: 1, TEXTAREA: 1, NOSCRIPT: 1};
   var DICT = {
+    '国内版设备令牌（X-Device-Token）': 'China-realm device token (X-Device-Token)',
+    '仅国内版非 CLI 身份发送，国际版不发。按号目录优先：填了目录就严格按 <目录>/<uid>.txt 取每个账号自己的令牌，缺号或超期不回退全局，避免多账号串到同一台设备。未填目录时用单文件或字面量（旧行为）。令牌明文不回显、不进日志；字面量留空保存表示不改。': 'Sent only by China-realm non-CLI identities, never by the Global realm. Per-account directory first: with a directory set, each account strictly uses <dir>/<uid>.txt; a missing or expired file never falls back to the global token, so accounts cannot share one device identity. Without a directory, the single file or literal applies (legacy behaviour). The token is never echoed back or logged; leave the literal blank to keep it unchanged.',
+    '按号令牌目录 device_token_dir': 'Per-account token directory (device_token_dir)',
+    '单文件 device_token_file': 'Single file (device_token_file)',
+    '最大年龄（秒，0=不限）': 'Max age (seconds, 0 = unlimited)',
+    '字面量 device_token（留空不改）': 'Literal device_token (blank = unchanged)',
+    '清除已保存字面量': 'Clear the saved literal',
+    '当前监听非回环地址，且没有面板 API Key、网关 Key 为空或占位符：能访问此端口的人都可消耗账号额度。请尽快在「API 与出口」添加 API Key，或改绑 127.0.0.1。': 'Listening on a non-loopback address with no panel API key and an empty or placeholder gateway key: anyone who can reach this port can spend account quota. Add an API key under API & Exit, or bind 127.0.0.1.',
     '远程模式：配置生成后在目标电脑上执行': 'Remote mode: run the generated setup on the target computer',
     '下载一键脚本 (Windows)': 'Download setup script (Windows)',
     '复制命令': 'Copy command',
@@ -8212,6 +8220,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
       <h2 style="margin:0;font-size:17px;color:var(--fg);font-family:var(--serif);font-weight:600;letter-spacing:.02em">网关设置</h2>
       <div style="font-size:12px;color:var(--dim);margin-top:4px">面板密码与界面语言、API Key 与出口绑定、代理槽与限额、价格估算、出站身份与本地网络工具。媒体（生图 / 生视频）的开关与限额在「媒体」页，不在这里重复设置。<button type="button" class="sec mini" style="margin-left:8px" onclick="switchMainTab('media')">去媒体页</button></div>
     </div>
+    <div id="weakKeyAlert" style="display:none;grid-column:1/-1;column-span:all;break-inside:avoid;border:1px solid var(--warn);border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:13px;color:var(--warn)">当前监听非回环地址，且没有面板 API Key、网关 Key 为空或占位符：能访问此端口的人都可消耗账号额度。请尽快在「API 与出口」添加 API Key，或改绑 127.0.0.1。</div>
     <!-- 二级分类胶囊导航 -->
     <div id="settingsCatBar" class="settings-cat-bar">
       <button type="button" class="settings-cat-btn active" data-cat="all" onclick="filterSettingsCategory('all')">全部 <span class="cat-count">37</span></button>
@@ -9110,6 +9119,31 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
             </label>
             <button onclick="saveHeaderTimeout(this)">保存</button>
           </div>
+        </div>
+      </section>
+
+      <section data-cat="network">
+        <h2 style="margin:0">国内版设备令牌（X-Device-Token） <em id="setDeviceTokenState"></em></h2>
+        <div style="font-size:12px;color:var(--dim);margin-top:4px">仅国内版非 CLI 身份发送，国际版不发。按号目录优先：填了目录就严格按 &lt;目录&gt;/&lt;uid&gt;.txt 取每个账号自己的令牌，缺号或超期不回退全局，避免多账号串到同一台设备。未填目录时用单文件或字面量（旧行为）。令牌明文不回显、不进日志；字面量留空保存表示不改。</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">
+          <label style="flex:2;min-width:220px;font-size:13px">按号令牌目录 device_token_dir
+            <input id="setDeviceTokenDir" type="text" placeholder="/path/to/device-tokens" style="width:100%;margin-top:4px">
+          </label>
+          <label style="flex:2;min-width:220px;font-size:13px">单文件 device_token_file
+            <input id="setDeviceTokenFile" type="text" placeholder="/path/to/device_token" style="width:100%;margin-top:4px">
+          </label>
+          <label style="flex:1;min-width:160px;font-size:13px">最大年龄（秒，0=不限）
+            <input id="setDeviceTokenMaxAge" type="number" min="0" step="1" style="width:100%;margin-top:4px">
+          </label>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
+          <label style="flex:2;min-width:220px;font-size:13px">字面量 device_token（留空不改）
+            <input id="setDeviceTokenLiteral" type="password" autocomplete="off" placeholder="已设置则留空保持不变" style="width:100%;margin-top:4px">
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+            <input id="setDeviceTokenClear" type="checkbox" style="width:16px;height:16px">清除已保存字面量
+          </label>
+          <button onclick="saveDeviceToken(this)">保存</button>
         </div>
       </section>
 
@@ -17642,6 +17676,26 @@ async function loadSettings(showToast){
         headerTimeoutState.textContent = headerTimeoutDefault ? '(默认 120 秒)' : '(' + headerTimeout + ' 秒)';
         headerTimeoutState.style.color = headerTimeoutDefault ? 'var(--dim)' : 'var(--accent2)';
       }
+      const upstreamCfg = data.upstream || {};
+      const dtDir = document.getElementById('setDeviceTokenDir');
+      if(dtDir) dtDir.value = upstreamCfg.device_token_dir || '';
+      const dtFile = document.getElementById('setDeviceTokenFile');
+      if(dtFile) dtFile.value = upstreamCfg.device_token_file || '';
+      const dtAge = document.getElementById('setDeviceTokenMaxAge');
+      if(dtAge) dtAge.value = (typeof upstreamCfg.device_token_max_age_s === 'number') ? upstreamCfg.device_token_max_age_s : 0;
+      const dtLiteral = document.getElementById('setDeviceTokenLiteral');
+      if(dtLiteral) dtLiteral.value = '';
+      const dtClear = document.getElementById('setDeviceTokenClear');
+      if(dtClear) dtClear.checked = false;
+      const dtState = document.getElementById('setDeviceTokenState');
+      if(dtState){
+        dtState.textContent = upstreamCfg.device_token_dir ? '(按号目录优先)'
+          : (upstreamCfg.device_token_set ? '(字面量已设置)'
+          : (upstreamCfg.device_token_file ? '(单文件)' : '(未配置)'));
+        dtState.style.color = (upstreamCfg.device_token_dir || upstreamCfg.device_token_set || upstreamCfg.device_token_file) ? 'var(--accent2)' : 'var(--dim)';
+      }
+      const weakKeyAlert = document.getElementById('weakKeyAlert');
+      if(weakKeyAlert) weakKeyAlert.style.display = data.weak_key_warning ? 'block' : 'none';
       const logDbEnabled = data.log_db_enabled === true;
       const logDbEnabledInput = document.getElementById('setLogDbEnabled');
       if(logDbEnabledInput) logDbEnabledInput.checked = logDbEnabled;
@@ -18977,6 +19031,29 @@ async function saveHeaderTimeout(btn){
   try {
     await postJSON('/settings/save', {upstream: {header_timeout_seconds: value}});
     toast('已保存：上游响应头超时 ' + value + ' 秒', 'ok');
+    loadSettings();
+  } catch(e) {
+    toast('保存失败: ' + e.message, 'bad');
+  } finally {
+    if(btn) btn.disabled = false;
+  }
+}
+async function saveDeviceToken(btn){
+  const dir = (document.getElementById('setDeviceTokenDir') || {}).value || '';
+  const file = (document.getElementById('setDeviceTokenFile') || {}).value || '';
+  const ageRaw = (document.getElementById('setDeviceTokenMaxAge') || {}).value;
+  const age = Math.floor(Number(ageRaw));
+  if(!isFinite(age) || age < 0){ toast('最大年龄请输入不小于 0 的整数秒', 'bad'); return; }
+  const literal = (document.getElementById('setDeviceTokenLiteral') || {}).value || '';
+  const clear = !!((document.getElementById('setDeviceTokenClear') || {}).checked);
+  const upstream = {device_token_dir: dir.trim(), device_token_file: file.trim(),
+                    device_token_max_age_s: age};
+  if(clear) upstream.device_token = '';
+  else if(literal.trim()) upstream.device_token = literal.trim();
+  if(btn) btn.disabled = true;
+  try {
+    await postJSON('/settings/save', {upstream: upstream});
+    toast('已保存：国内版设备令牌设置', 'ok');
     loadSettings();
   } catch(e) {
     toast('保存失败: ' + e.message, 'bad');
@@ -24776,7 +24853,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
     api: {
       title: 'API 与出口',
       desc: 'API Key、接入方式、代理槽、账号限额和出站身份。',
-      items: ['API Key', '接入方式', '账号代理槽', '账号限额', '自动切换出站身份', '出站身份版本号', '跨出口回退']
+      items: ['API Key', '接入方式', '账号代理槽', '账号限额', '自动切换出站身份', '出站身份版本号', '跨出口回退', '国内版设备令牌']
     },
     model: {
       title: '模型与定价',

@@ -35,6 +35,12 @@ UPSTREAM_ERROR_POLICY = {
     14003: {"scope": "model", "penalty": "model", "action": "rotate",
             "cooldown_s": 60, "label": "model busy / too many requests",
             "hint": "该账号的这个模型正忙；只停「账号×模型」组合，其余模型与账号不受影响。"},
+    # 14024 = UsageLimitExceededModelPool：模型池用量超限，scope 只到
+    # 「账号×模型」，不是账号级限额。冷却参考 14003 量级取 60s
+    # （同类项目 12-26~12-30 共同补入；上游未给重置墙钟时不编造更长窗口）。
+    14024: {"scope": "model", "penalty": "model", "action": "rotate",
+            "cooldown_s": 60, "label": "model pool usage limit exceeded",
+            "hint": "该账号的这个模型池用量已超限（14024）；只停「账号×模型」组合并换号，其余模型与账号不受影响。"},
     6021: {"scope": "channel", "penalty": "none", "action": "same",
            "cooldown_s": 0, "wait_s": 2.0, "label": "queue.full",
            "hint": "上游准入队列已满（渠道级容量），不是账号问题，换号无意义；已在请求内短暂等待重试。"},
@@ -119,6 +125,115 @@ class ModelUnavailableRegistry:
 
 
 MODEL_UNAVAILABLE = ModelUnavailableRegistry()
+
+# ------------------------------------------------- 12153 会话吊销熔断门
+SESSION_DEAD_CODE = 12153
+
+
+class SessionDeadCircuit:
+    """12153（会话被吊销）短窗多号熔断的纯逻辑注册表。
+
+    同一 realm 在 window_s 内有 >= threshold 个**不同**账号报 12153，
+    判定为上游成片吊销会话：熔断 hold_s 秒，期间派发层零上游快速失败。
+    规则钉死三条：
+      * 单号 12153 不触发整池熔断（走既有单号 401/失效处置）；
+      * 已熔断期间新 12153 不续期（until 只在触发瞬间定死）；
+      * 任意账号上游成功即解除熔断并清事件窗。
+    """
+
+    def __init__(self, window_s=60.0, threshold=2, hold_s=120.0):
+        self.window_s = window_s
+        self.threshold = threshold
+        self.hold_s = hold_s
+        self._lock = threading.Lock()
+        self._hits = {}    # realm -> {uid: epoch}
+        self._until = {}   # realm -> epoch
+
+    def note_dead(self, realm, uid, now=None):
+        """登记一次 12153；触发/已熔断时返回熔断截止 epoch，否则 0。"""
+        now = time.time() if now is None else now
+        realm = realm or ""
+        with self._lock:
+            until = self._until.get(realm, 0.0)
+            if until > now:
+                return until          # 已熔断：不续期、不延长
+            hits = {u: t for u, t in self._hits.get(realm, {}).items()
+                    if now - t <= self.window_s}
+            hits[str(uid or "-")] = now
+            self._hits[realm] = hits
+            if len(hits) >= self.threshold:
+                self._until[realm] = now + self.hold_s
+                return self._until[realm]
+            return 0.0
+
+    def note_success(self, realm, uid=None, now=None):
+        """任意账号上游成功：解除该 realm 熔断并清事件窗。返回是否曾熔断。"""
+        realm = realm or ""
+        with self._lock:
+            was = self._until.pop(realm, 0.0) > 0
+            self._hits.pop(realm, None)
+            return was
+
+    def remaining(self, realm, now=None):
+        now = time.time() if now is None else now
+        with self._lock:
+            return max(0.0, self._until.get(realm or "", 0.0) - now)
+
+    def snapshot(self, now=None):
+        now = time.time() if now is None else now
+        with self._lock:
+            return [{"realm": r, "retry_after_s": int(u - now)}
+                    for r, u in sorted(self._until.items()) if u > now]
+
+    def clear(self):
+        with self._lock:
+            self._hits.clear()
+            self._until.clear()
+
+
+SESSION_DEAD_CIRCUIT = SessionDeadCircuit()
+
+# ------------------------------------------------- 非回环弱 key 闸（纯判定）
+_PLACEHOLDER_KEYS = frozenset((
+    "", "changeme", "change-me", "change_me", "placeholder", "your-api-key",
+    "your_api_key", "your-key", "sk-xxxx", "xxxx", "xxxxxxxx", "example",
+    "default", "admin", "password", "test", "demo", "none", "null",
+))
+
+
+def host_is_loopback(host):
+    """监听地址是否确证回环。空/通配/主机名一律按非回环（无法确证）。"""
+    host = str(host or "").strip().strip("[]").lower()
+    if host in ("localhost", "::1"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def weak_key_risk(host, panel_keys, effective_key, auth_disabled=False):
+    """非回环监听且没有任何真 Key 时的暴露风险判定。
+
+    仅当三条同时成立才报风险，绝不误伤已有 Key 的现网部署：
+      * 监听非回环；
+      * 面板 Key 列表为空；
+      * 生效 Key（env API_KEY / 启动器生成 / 面板覆盖后的实际值）
+        为空或占位符。
+    auth_disabled 是运营者显式关鉴权，不重复告警。
+    返回 (risk: bool, reason: str)。
+    """
+    if auth_disabled:
+        return False, ""
+    if host_is_loopback(host):
+        return False, ""
+    if panel_keys:
+        return False, ""
+    key = str(effective_key or "").strip()
+    if key.lower() not in _PLACEHOLDER_KEYS:
+        return False, ""
+    return True, ("non-loopback bind (%s) with no panel API key and an "
+                  "empty/placeholder gateway key" % (host or "0.0.0.0"))
 
 # ------------------------------------------------- 缓存亲和：会话键（第1批）
 def session_key_from(headers, payload):

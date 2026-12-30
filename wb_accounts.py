@@ -871,44 +871,94 @@ def desktop_effective_realm(hint, token, domain=None):
         return evidence
     return hint if hint in ("intl", "cn") else "intl"
 
-_DEVICE_TOKEN_CACHE = {"key": None, "token": "", "at": 0.0}
+_DEVICE_TOKEN_CACHE = {}   # cache key -> (token, cached_at, file_mtime)
 _DEVICE_TOKEN_LOCK = threading.Lock()
-_DEVICE_TOKEN_TTL = 300
-_DEVICE_TOKEN_MAX_BYTES = 1024
+# 真机 Turing Shield 令牌实测 22–38KB：旧上限 1KB 会把真令牌误拒，
+# 文件缓存 300s 又让轮换后的新令牌迟迟不生效。现上限 128KiB、
+# 热读缓存 5s（同类项目 12-26~12-30 的共同修正）。
+_DEVICE_TOKEN_TTL = 5
+_DEVICE_TOKEN_MAX_BYTES = 128 * 1024
 
 
-def resolve_device_token(accounts_dir):
-    """X-Device-Token fallback: a literal value, or a desktop token file.
+def _device_token_file_token(path, max_age_s, now):
+    """Read one token file; "" on missing/oversized/expired/unreadable.
 
-    Mirrors the panel's device_token.go: the desktop client writes its
-    token to a file, the gateway reads it (max 1KB, trimmed) and caches
-    the result for five minutes so the header hot path stays cheap.
-    Failures degrade to an empty token instead of breaking a request.
+    超期（max_age_s > 0 且 mtime 太旧）硬作废：返回 ""，调用方不回落旧源。
+    """
+    try:
+        stat = os.stat(path)
+    except Exception:
+        return "", 0.0
+    mtime = stat.st_mtime
+    if max_age_s > 0 and now - mtime > max_age_s:
+        return "", mtime
+    if stat.st_size > _DEVICE_TOKEN_MAX_BYTES:
+        return "", mtime
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read(_DEVICE_TOKEN_MAX_BYTES + 1).strip(), mtime
+    except Exception:
+        return "", mtime
+
+
+def resolve_device_token(accounts_dir, uid=None):
+    """X-Device-Token 来源解析（仅国内版非 CLI 身份会发，见 headers）。
+
+    优先级：
+      1. device_token_dir（按号目录 <dir>/<uid>.txt）——配置后严格按号，
+         缺号/超期/超限一律返回 ""，绝不回退全局，避免多账号串同一设备；
+      2. device_token 字面量（旧行为）；
+      3. device_token_file 单文件（旧行为）。
+    device_token_max_age_s > 0 时文件源按 mtime 超期硬作废、不回落旧源。
+    令牌明文不进日志；失败一律降级为空，不打断请求。
     """
     try:
         cfg = wb_settings.upstream_config(accounts_dir)
     except Exception:
         return ""
-    literal = str(cfg.get("device_token") or "").strip()
-    path = str(cfg.get("device_token_file") or "").strip()
-    key = literal or path
-    if not key:
-        return ""
+    try:
+        max_age_s = int(cfg.get("device_token_max_age_s") or 0)
+    except (TypeError, ValueError):
+        max_age_s = 0
+    if max_age_s < 0:
+        max_age_s = 0
+    token_dir = str(cfg.get("device_token_dir") or "").strip()
     now = time.time()
+    if token_dir:
+        uid = str(uid or "").strip()
+        # uid 直接拼文件名：拒绝路径分隔与上级引用，防目录穿越读任意 .txt。
+        if not uid or uid in (".", "..") or "/" in uid or "\\" in uid \
+                or "\x00" in uid:
+            return ""
+        path = os.path.join(token_dir, uid + ".txt")
+        key = ("dir", path, max_age_s)
+        with _DEVICE_TOKEN_LOCK:
+            hit = _DEVICE_TOKEN_CACHE.get(key)
+            if hit and now - hit[1] < _DEVICE_TOKEN_TTL:
+                # 热缓存也不能把已超期的令牌再发出去。
+                if max_age_s > 0 and hit[0] and now - hit[2] > max_age_s:
+                    return ""
+                return hit[0]
+        token, mtime = _device_token_file_token(path, max_age_s, now)
+        with _DEVICE_TOKEN_LOCK:
+            _DEVICE_TOKEN_CACHE[key] = (token, now, mtime)
+        return token
+    literal = str(cfg.get("device_token") or "").strip()
+    if literal:
+        return literal[:_DEVICE_TOKEN_MAX_BYTES]
+    path = str(cfg.get("device_token_file") or "").strip()
+    if not path:
+        return ""
+    key = ("file", path, max_age_s)
     with _DEVICE_TOKEN_LOCK:
-        if (_DEVICE_TOKEN_CACHE["key"] == key
-                and now - _DEVICE_TOKEN_CACHE["at"] < _DEVICE_TOKEN_TTL):
-            return _DEVICE_TOKEN_CACHE["token"]
-    token = literal
-    if not token and path:
-        try:
-            if os.path.getsize(path) <= _DEVICE_TOKEN_MAX_BYTES:
-                with open(path, encoding="utf-8") as fh:
-                    token = fh.read().strip()
-        except Exception:
-            token = ""
+        hit = _DEVICE_TOKEN_CACHE.get(key)
+        if hit and now - hit[1] < _DEVICE_TOKEN_TTL:
+            if max_age_s > 0 and hit[0] and now - hit[2] > max_age_s:
+                return ""
+            return hit[0]
+    token, mtime = _device_token_file_token(path, max_age_s, now)
     with _DEVICE_TOKEN_LOCK:
-        _DEVICE_TOKEN_CACHE.update({"key": key, "token": token, "at": now})
+        _DEVICE_TOKEN_CACHE[key] = (token, now, mtime)
     return token
 
 
@@ -2455,7 +2505,7 @@ class Account(object):
         directory = getattr(self, "accounts_dir", "")
         if not directory:
             return ""
-        return resolve_device_token(directory)
+        return resolve_device_token(directory, uid=getattr(self, "uid", ""))
 
     def sync_nickname(self):
         """Manual web-console nickname refresh.

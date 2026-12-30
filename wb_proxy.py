@@ -919,6 +919,12 @@ def _pick_media_account_for(realm, model_id, cost_hint, excluded, config=None):
         raise wb_media.MediaError(
             "RATE_LIMIT",
             "上游账号级限制生效中（整池暂停），%d 秒后再试" % (int(hold) + 1))
+    _dead = wb_plus.SESSION_DEAD_CIRCUIT.remaining(realm)
+    if _dead > 0:
+        raise wb_media.MediaError(
+            "RATE_LIMIT",
+            "上游成片吊销会话（12153），网关熔断停派发 %d 秒"
+            "（session_dead_circuit_open）" % (int(_dead) + 1))
     pinned = pinned_account()
     if pinned is not None:
         if pinned.realm != realm:
@@ -1356,6 +1362,25 @@ def configured_keys():
     except Exception as exc:
         log("could not read api keys: %s" % exc)
         return []
+def weak_key_warning():
+    """非回环 + 无面板 Key + 生效 Key 空/占位 → (True, reason)。
+
+    只告警不拒启动/拒保存：容器内绑 0.0.0.0 是常态，是否真暴露取决于
+    宿主机端口发布与反代，网关自身无法确证；拒启动会误伤靠宿主机
+    回环发布/反代鉴权的现网部署。已有任一 Key（面板/生成/覆盖）不报。
+    """
+    try:
+        return wb_plus.weak_key_risk(
+            BIND_HOST, configured_keys(), API_KEY,
+            auth_disabled=wb_settings.auth_disabled(ACCOUNTS_DIR))
+    except Exception:
+        return False, ""
+def upstream_view():
+    """面板可见的上游设置：设备令牌字面量永不回显明文，只报是否已设置。"""
+    cfg = dict(wb_settings.upstream_config(ACCOUNTS_DIR))
+    cfg["device_token_set"] = bool(str(cfg.pop("device_token", "") or "").strip())
+    cfg["device_token"] = ""
+    return cfg
 def auth_required():
     """Whether /v1 calls must present a key at all."""
     if wb_settings.auth_disabled(ACCOUNTS_DIR):
@@ -7324,6 +7349,7 @@ def save_persisted_realm(realm):
             log("failed to persist active realm: %s" % exc)
     return CURRENT_REALM
 API_KEY = None
+BIND_HOST = "127.0.0.1"   # 实际监听地址（bootstrap 写入），弱 key 判定用
 SYSTEM_PROMPT = DEFAULT_SYSTEM_PROMPT
 def import_desktop_accounts(realm=None):
     imported = []
@@ -11707,6 +11733,9 @@ def runtime_settings_view():
         "api_key_set_by_panel": API_KEY_FILE_SET,
         "api_key_masked": masked,
         "auth_required": auth_required(),
+        "weak_key_warning": weak_key_warning()[0],
+        "bind_host": BIND_HOST,
+        "session_dead_circuit": wb_plus.SESSION_DEAD_CIRCUIT.snapshot(),
         "api_keys": keys,
         "limits": wb_settings.limits_snapshot(ACCOUNTS_DIR),
         "reserve_credits": wb_settings.reserve_credits(ACCOUNTS_DIR),
@@ -11813,7 +11842,7 @@ def runtime_settings_view():
         ],
         "keep_backups": wb_settings.keep_backups(ACCOUNTS_DIR),
         "keep_backups_max": wb_settings.MAX_KEEP_BACKUPS,
-        "upstream": wb_settings.upstream_config(ACCOUNTS_DIR),
+        "upstream": upstream_view(),
         "max_payload_mb": wb_settings.max_payload_mb(ACCOUNTS_DIR),
         "max_payload_bytes_effective": (wb_settings.max_payload_mb(ACCOUNTS_DIR) * 1024 * 1024
                                         if wb_settings.max_payload_mb(ACCOUNTS_DIR) is not None
@@ -15385,6 +15414,28 @@ class RateLimited(Exception):
         super().__init__("upstream rate limit: %s" % (self.detail[:200] or "429"))
 
 
+class SessionDeadCircuitOpen(Exception):
+    """12153 会话吊销熔断中：零上游派发，客户端回 503 + Retry-After。
+
+    与 RateLimited 分开：这不是限流（429），是上游成片吊销会话时
+    网关主动停派发，避免把剩余账号逐个送去撞吊销。
+    """
+
+    code = "session_dead_circuit_open"
+
+    def __init__(self, realm="", wait=120):
+        self.realm = realm or ""
+        self.wait = max(1, int(wait or 120))
+        self.detail = self.code
+        self.message = (
+            "上游成片吊销会话（code 12153，60 秒内多个账号命中），网关已熔断"
+            "停派发 %d 秒，期间不发上游请求；任意账号恢复成功或熔断到期后"
+            "自动解除。Upstream revoked sessions on multiple accounts "
+            "(code 12153); dispatch paused %ds (session_dead_circuit_open)."
+            % (self.wait, self.wait))
+        super().__init__(self.message)
+
+
 def gateway_hint(status, message):
     """A gateway-side note that sits beside the raw upstream message.
 
@@ -15718,7 +15769,7 @@ def is_transient(exc):
 # credential. 11134 = model provider temporarily unavailable, 11102 =
 # service info not found, 11150 = reasoning effort unsupported, 11158 =
 # model not available, 11129 = invalid function parameters.
-MODEL_SCOPED_ERROR_CODES = frozenset((6020, 6021, 11102, 11129, 11134, 11150, 11158, 14003))
+MODEL_SCOPED_ERROR_CODES = frozenset((6020, 6021, 11102, 11129, 11134, 11150, 11158, 14003, 14024))
 
 
 def upstream_error_code(detail):
@@ -16201,7 +16252,7 @@ def exc_detail(exc, limit=180):
 # neither is present - from repetition, and then only on one model.
 SOFT_LIMIT_MARKERS = ("usage exceeds frequency limit", "too many requests",
                       "请求过于频繁")
-SOFT_LIMIT_CODES = (14003,)     # intl, observed on a real 429
+SOFT_LIMIT_CODES = (14003, 14024)   # 14003 intl 实测 429；14024 模型池用量超限，同为模型级软限
 
 # Wording that scopes a 429 to the credential itself. These are matched as whole
 # words or explicit phrases, never as bare substrings: a 429 body carries
@@ -16732,6 +16783,11 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
                           wait=int(hold) + 1,
                           message=restriction_hold_message(realm, hold),
                           reset_at=time.time() + int(hold) + 1)
+    # 12153 会话吊销熔断：60s 内 ≥2 个不同账号被吊销 → 停派发 120s，
+    # 零上游回 503 + Retry-After（不续期；任意账号成功解除）。
+    _dead = wb_plus.SESSION_DEAD_CIRCUIT.remaining(realm)
+    if _dead > 0:
+        raise SessionDeadCircuitOpen(realm, wait=int(_dead) + 1)
     # 第3批 模型黑名单 + 第1批 整体不可用提升：快速失败，不遍历池子。
     try:
         _plus = wb_settings.plus_config(ACCOUNTS_DIR)
@@ -17018,6 +17074,8 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
             _apply_stream_idle_timeout(resp, idle_timeout)
             wb_plus.LATENCY.note(account.uid, (time.time() - attempt_started) * 1000.0)
             account.note_success(model=model)
+            # 任意账号上游成功即解除 12153 熔断（会话吊销波已过去）。
+            wb_plus.SESSION_DEAD_CIRCUIT.note_success(realm, account.uid)
             if egress_backoff and not defer_egress_success:
                 # This outbound path just served a request, so its transient
                 # streak is over (same rule as the account's note_success).
@@ -17068,14 +17126,25 @@ def open_upstream(payload, session_key=None, target_realm=None, prebuilt_body=No
             # 14003/6004 仍走下方既有窗口逻辑（带重置墙钟），不在此拦截。
             _pol_detail = ""
             _pol_code = None
-            if exc.code not in (401, 402, 403):
-                try:
-                    _pol_detail = http_error_detail(exc, 600)
-                except Exception:
-                    _pol_detail = ""
-                _pol_code = upstream_error_code(_pol_detail)
+            # 所有状态都窥一眼错误码：12153 会话吊销多以 401 形态出现，
+            # 只看非 401/402/403 会漏登记。http_error_detail 把 body 缓存
+            # 在异常上，下方各分支 read_http_error 读到的仍是同一份字节，
+            # 单号既有 401/失效处置不变。
+            try:
+                _pol_detail = http_error_detail(exc, 600)
+            except Exception:
+                _pol_detail = ""
+            _pol_code = upstream_error_code(_pol_detail)
+            if _pol_code == wb_plus.SESSION_DEAD_CODE:
+                _until = wb_plus.SESSION_DEAD_CIRCUIT.note_dead(
+                    realm, account.uid)
+                if _until:
+                    log("session-dead circuit open on %s: multiple accounts "
+                        "revoked (12153) within 60s; pausing dispatch "
+                        "until +%ds" % (realm, max(0, int(_until - time.time()))))
             _pol = wb_plus.error_policy(_pol_code) if _pol_code else None
-            if _pol and not (exc.code == 429 and _pol_code not in wb_plus.QUEUE_WAIT_CODES) \
+            if _pol and exc.code not in (401, 402, 403) \
+                    and not (exc.code == 429 and _pol_code not in wb_plus.QUEUE_WAIT_CODES) \
                     and not (_pol_code == 11134 and model_scoped_errors_penalize_account()):
                 if _pol_code in wb_plus.QUEUE_WAIT_CODES:
                     wait_q = wb_plus.queue_wait_seconds(_pol_code, queue_rounds)
@@ -21371,6 +21440,30 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _session_dead_circuit(self, exc, anthropic=False):
+        """503 + Retry-After + 可读错误码 session_dead_circuit_open。"""
+        wait = max(1, int(getattr(exc, "wait", 120) or 120))
+        text = getattr(exc, "message", "") or str(exc)
+        self._handle_expect_continue()
+        self._discard_body()
+        if anthropic:
+            obj = anthropic_error_obj(503, text, "api_error")
+            obj["error"]["code"] = SessionDeadCircuitOpen.code
+            obj["error"]["retry_after"] = wait
+        else:
+            obj = {"error": {"message": text, "type": "server_error",
+                             "code": SessionDeadCircuitOpen.code,
+                             "retry_after": wait}}
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(503)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Retry-After", str(wait))
+        if cors_origin_allowed(self.path):
+            self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(body)
+
     def _download(self, filename, obj):
         """Send a JSON document as a browser download.
         Content-Disposition is quoted because the filename is generated from
@@ -24068,7 +24161,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 return self._error(400, str(exc), "invalid_request_error")
             wb_settings.set_upstream_config(ACCOUNTS_DIR, patch)
-            reply["upstream"] = wb_settings.upstream_config(ACCOUNTS_DIR)
+            reply["upstream"] = upstream_view()
         if "usage" in payload:
             raw = payload.get("usage")
             if not isinstance(raw, dict):
@@ -25982,6 +26075,11 @@ class Handler(BaseHTTPRequestHandler):
                          elapsed_ms=int((time.time() - t_start) * 1000),
                          key=self._key_id())
             return self._error(502, str(exc), "invalid_request_error")
+        except SessionDeadCircuitOpen as exc:
+            record_error(model, 503, exc.code,
+                         elapsed_ms=int((time.time() - t_start) * 1000),
+                         key=self._key_id())
+            return self._session_dead_circuit(exc)
         except RateLimited as exc:
             t = time.time() - t_start
             record_error(model, 429, exc.detail[:200], elapsed_ms=int(t * 1000),
@@ -26346,6 +26444,11 @@ class Handler(BaseHTTPRequestHandler):
                          elapsed_ms=int((time.time() - t_start) * 1000),
                          key=self._key_id())
             return self._anthropic_error(502, str(exc), "api_error")
+        except SessionDeadCircuitOpen as exc:
+            record_error(model, 503, exc.code,
+                         elapsed_ms=int((time.time() - t_start) * 1000),
+                         key=self._key_id())
+            return self._session_dead_circuit(exc, anthropic=True)
         except RateLimited as exc:
             record_error(model, 429, exc.detail[:200],
                          elapsed_ms=int((time.time() - t_start) * 1000),
@@ -27136,6 +27239,11 @@ class Handler(BaseHTTPRequestHandler):
                          elapsed_ms=int((time.time() - t_start) * 1000),
                          key=self._key_id())
             return self._error(502, str(exc), "invalid_request_error")
+        except SessionDeadCircuitOpen as exc:
+            record_error(model, 503, exc.code,
+                         elapsed_ms=int((time.time() - t_start) * 1000),
+                         key=self._key_id())
+            return self._session_dead_circuit(exc)
         except RateLimited as exc:
             record_error(model, 429, exc.detail[:200],
                          elapsed_ms=int((time.time() - t_start) * 1000),
@@ -27773,9 +27881,10 @@ def _probe_running_instance(args):
     return False
 
 def _bootstrap_runtime(args):
-    global POOL, ACCOUNTS_DIR, API_KEY, SYSTEM_PROMPT
+    global POOL, ACCOUNTS_DIR, API_KEY, SYSTEM_PROMPT, BIND_HOST
     global API_KEY_FILE_SET, SCHEDULER, LOG_STORE
     api_key_generated = False
+    BIND_HOST = args.host or "0.0.0.0"
     API_KEY = args.api_key
     SYSTEM_PROMPT = args.system_prompt
     if args.accounts_dir:
@@ -27798,6 +27907,14 @@ def _bootstrap_runtime(args):
     if key_from_panel and not args.api_key:
         API_KEY = saved_key
         API_KEY_FILE_SET = True
+    # 非回环弱 key 闸：只启动告警 + 面板横幅，不拒启动（容器内绑
+    # 0.0.0.0 靠宿主机回环发布/反代鉴权的部署无法在此确证暴露面，
+    # 拒启动会误伤现网）。已有任一真 Key 时 weak_key_warning 恒假。
+    _weak, _weak_reason = weak_key_warning()
+    if _weak:
+        log("WARN: %s - anyone who can reach this port can spend account "
+            "quota; set a panel API key or a strong API_KEY, or bind "
+            "127.0.0.1（非回环监听且无可用 Key，请尽快设置）" % _weak_reason)
     crypto_ok, crypto_reason = wb_settings.check_pbkdf2_available()
     if not crypto_ok:
         log("WARN: Python 解释器缺少 hashlib.pbkdf2_hmac 支持 (%s)" % crypto_reason)

@@ -1747,6 +1747,12 @@ UPSTREAM_DEFAULTS = {
     "idle_timeout_seconds": 300,
     "device_token": "",
     "device_token_file": "",
+    # 按账号的设备令牌目录：<dir>/<uid>.txt。配置后严格按号取令牌，
+    # 缺号/超期绝不回退全局字面量或单文件（防多账号串到同一台设备）。
+    "device_token_dir": "",
+    # 令牌文件最大年龄（秒，按 mtime）；0 = 不限。>0 时超期硬作废，
+    # 不回落任何旧源。
+    "device_token_max_age_s": 0,
 }
 
 
@@ -1760,10 +1766,16 @@ def validate_upstream_patch(raw):
             if value < 1:
                 raise ValueError("%s cannot be less than 1" % key)
             out[key] = value
-        elif key in ("device_token", "device_token_file"):
+        elif key in ("device_token", "device_token_file", "device_token_dir"):
             if not isinstance(value, str):
                 raise ValueError("%s must be a string" % key)
             out[key] = value.strip()
+        elif key == "device_token_max_age_s":
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise ValueError("%s must be a whole number of seconds" % key)
+            if value < 0:
+                raise ValueError("%s cannot be less than 0" % key)
+            out[key] = value
         else:
             raise ValueError("unknown upstream setting %r" % key)
     return out
@@ -1779,6 +1791,9 @@ def upstream_config(accounts_dir):
         if key in ("header_timeout_seconds", "idle_timeout_seconds"):
             out[key] = (value if isinstance(value, int) and not isinstance(value, bool)
                         and value >= 1 else default)
+        elif key == "device_token_max_age_s":
+            out[key] = (value if isinstance(value, int) and not isinstance(value, bool)
+                        and value >= 0 else default)
         else:
             out[key] = value.strip() if isinstance(value, str) else default
     return out
