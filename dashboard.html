@@ -1317,7 +1317,7 @@ button.page-nav-top:hover{background:var(--panel2);border-color:var(--accent);co
 #pageAnalytics .foot-note{color:var(--dim2);font-size:11px;text-align:center;margin-top:20px}
 
 /* ── 自定义下拉（Custom Select）────────────────────────────────────
-   原生 <select> 的展开列表由浏览器绘制，CSS 无法美化：深色模式下
+   原生 <select autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"> 的展开列表由浏览器绘制，CSS 无法美化：深色模式下
    会出现突兀的直角白框/系统蓝高亮，与暖色主题割裂。
    这里用渐进增强：原生 select 仍在（表单值、change 事件、无障碍不变），
    仅视觉上被隐藏，由同尺寸的触发器 + 自绘面板接管。
@@ -7172,7 +7172,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
                   border-radius:8px;padding:9px 12px;color:var(--fg);font:inherit">
     <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);margin:10px 0 0">
       <input id="panelRemember" type="checkbox" style="width:15px;height:15px"
-             onchange="panelRememberChanged(this)">
+             onchange="panelRememberChanged(this)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
       保持登录
     </label>
     <div id="panelLoginMsg" style="font-size:12px;color:var(--bad);min-height:17px;margin:8px 0 12px;word-break:break-word;line-height:1.4"></div>
@@ -7466,8 +7466,8 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
     </div>
     <div id="recent" class="table-wrap"></div>
     <div class="console-filterbar" aria-label="最近请求筛选">
-      <input id="recentModelFilter" class="console-search" type="search" placeholder="搜索模型、账号或 API Key" aria-label="搜索最近请求" oninput="RECENT_FILTERS.query=this.value;renderRecentView()">
-      <select id="recentOutcomeFilter" aria-label="请求结果" onchange="RECENT_FILTERS.outcome=this.value;renderRecentView()">
+      <input id="recentModelFilter" class="console-search" type="search" placeholder="搜索模型、昵称或 API Key" aria-label="搜索最近请求" oninput="RECENT_FILTERS.query=this.value;renderRecentView()" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-recentmodelfilter" readonly onfocus="this.removeAttribute('readonly')">
+      <select id="recentOutcomeFilter" aria-label="请求结果" onchange="RECENT_FILTERS.outcome=this.value;renderRecentView()" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
         <option value="">全部结果</option><option value="completed">完成</option><option value="failed">失败</option><option value="client_aborted">客户端取消</option><option value="upstream_aborted">上游中断</option>
       </select>
       <span class="console-filter-count" id="recentFilterCount">当前页全部记录</span>
@@ -7515,7 +7515,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
          客户端，不改网关路由（未勾选的模型在网关侧照常可用）。选择是全局一份，
          不按版本视图分开；服务端没存过时按默认五模型画。 -->
     <div class="console-filterbar" aria-label="模型清单筛选">
-      <input id="modelCatalogFilter" class="console-search" type="search" placeholder="搜索模型 ID、名称或能力" aria-label="搜索模型清单" oninput="MODEL_CATALOG_FILTER=this.value;renderAvailableModels()">
+      <input id="modelCatalogFilter" class="console-search" type="search" placeholder="搜索模型 ID、名称或能力" aria-label="搜索模型清单" oninput="MODEL_CATALOG_FILTER=this.value;renderAvailableModels()" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-modelcatalogfilter" readonly onfocus="this.removeAttribute('readonly')">
       <span class="console-filter-count" id="modelCatalogFilterCount"></span>
       <button type="button" class="sec mini" onclick="clearModelCatalogFilter()">清除筛选</button>
     </div>
@@ -7579,11 +7579,11 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
     <div id="accountsBody" class="collapse">
       <div class="collapse-inner">
     <div class="console-filterbar account-filterbar" aria-label="账号列表筛选">
-      <input id="accountSearchFilter" class="console-search" type="search" placeholder="搜索昵称、备注或 UID" aria-label="搜索账号" oninput="ACCOUNT_FILTERS.query=this.value;renderAccounts()">
-      <select id="accountStatusFilter" aria-label="账号状态" onchange="setAccountStatusFilter(this.value)">
+      <input id="wbAccountFilterQ" name="wb-account-filter-q" class="console-search" type="search" placeholder="搜索昵称、备注或 UID" aria-label="列表筛选" oninput="ACCOUNT_FILTERS.query=this.value;renderAccounts()" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" readonly onfocus="this.removeAttribute('readonly')">
+      <select id="accountStatusFilter" aria-label="账号状态" onchange="setAccountStatusFilter(this.value)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
         <option value="">全部状态</option><option value="healthy">可用</option><option value="attention">需关注</option><option value="disabled">本地停用</option>
       </select>
-      <select id="accountGroupFilter" aria-label="账号分组" onchange="setAccountGroupFilter(this.value)">
+      <select id="accountGroupFilter" aria-label="账号分组" onchange="setAccountGroupFilter(this.value)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
         <option value="">全部分组</option>
       </select>
       <!-- 手机端表头被隐藏（卡片模式），多选漏斗改放筛选栏；桌面端隐藏，
@@ -7662,7 +7662,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
       <h2 style="margin:0">签到与活跃记录 <em id="activityCount"></em></h2>
       <div style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <select id="activityRange" class="slot-select" onchange="loadActivityBoard()" aria-label="时间区间">
+        <select id="activityRange" class="slot-select" onchange="loadActivityBoard()" aria-label="时间区间" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
           <option value="today">今日</option>
           <option value="1d">近 1 天</option>
           <option value="7d" selected>近 7 天</option>
@@ -7670,17 +7670,17 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           <option value="90d">近 90 天</option>
           <option value="all">全部</option>
         </select>
-        <select id="activityTask" class="slot-select" onchange="loadActivityBoard()" aria-label="任务">
+        <select id="activityTask" class="slot-select" onchange="loadActivityBoard()" aria-label="任务" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
           <option value="">全部任务</option>
           <option value="checkin">国内版签到</option>
           <option value="daily_chat">国际版每日活跃</option>
         </select>
-        <select id="activityResult" class="slot-select" onchange="loadActivityBoard()" aria-label="结果">
+        <select id="activityResult" class="slot-select" onchange="loadActivityBoard()" aria-label="结果" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
           <option value="">全部结果</option>
           <option value="ok">成功</option>
           <option value="failed">失败</option>
         </select>
-        <select id="activityAccount" class="slot-select" onchange="loadActivityBoard()" aria-label="账号">
+        <select id="activityAccount" class="slot-select" onchange="loadActivityBoard()" aria-label="账号" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
           <option value="">全部账号</option>
         </select>
         <button class="sec mini" id="btnActivityRefresh" onclick="loadActivityBoard(true)">刷新</button>
@@ -7742,11 +7742,11 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
         <div style="font-size:12px;color:var(--dim)">全自动批量接取、事件上报点亮并领取官方成长积分，以及猫猫日常与打卡</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <select id="growthAcctSelect" onchange="switchGrowthAccount(this.value)" style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--fg);font-family:inherit">
+        <select id="growthAcctSelect" onchange="switchGrowthAccount(this.value)" style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--fg);font-family:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
           <option value="all">全部国内账号 (批量)</option>
         </select>
         <label style="font-size:12px;color:var(--dim);display:flex;align-items:center;gap:4px">
-          <input type="checkbox" id="growthAutoClaim" checked onchange="saveGrowthAutoClaim(this.checked)"> 自动领取
+          <input type="checkbox" id="growthAutoClaim" checked onchange="saveGrowthAutoClaim(this.checked)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"> 自动领取
         </label>
         <button class="primary" id="btnPageCheckin" onclick="triggerBuddyCheckin(this)">Buddy 加油站签到</button>
         <button class="primary" id="btnRunTasks" onclick="runGrowthTasks(this)">一键做任务领积分</button>
@@ -7851,39 +7851,39 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
       </div>
       <div id="mediaSettingsRow" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">
         <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:58px">
-          <input aria-label="根本不存在" id="setMediaEnabled" type="checkbox" style="width:16px;height:16px">
+          <input aria-label="根本不存在" id="setMediaEnabled" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
           开启生图 / 生视频路由
         </label>
         <div id="mediaEnableHint" style="flex-basis:100%;font-size:12px;color:var(--warn);display:none"></div>
         <div style="min-width:150px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">媒体出口</div>
-          <select id="setMediaRealm" onchange="renderMediaCatalog()" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          <select id="setMediaRealm" onchange="renderMediaCatalog()" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
             <option value="cn">国内版</option>
             <option value="intl">国际版</option>
           </select>
         </div>
         <div style="min-width:150px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">出站身份</div>
-          <select id="setMediaIdentity" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          <select id="setMediaIdentity" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
             <option value="desktop">桌面身份</option>
             <option value="cli">CLI 身份</option>
           </select>
         </div>
         <div style="min-width:130px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">每分钟生图上限</div>
-          <input aria-label="每分钟生图上限" id="setMediaImageRate" type="number" min="1" max="60" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          <input aria-label="每分钟生图上限" id="setMediaImageRate" type="number" min="1" max="60" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setmediaimagerate">
         </div>
         <div style="min-width:130px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">视频时长上限（秒）</div>
-          <input aria-label="视频时长上限（秒）" id="setMediaVideoSeconds" type="number" min="1" max="60" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          <input aria-label="视频时长上限（秒）" id="setMediaVideoSeconds" type="number" min="1" max="60" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setmediavideoseconds">
         </div>
         <div style="min-width:130px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">生视频并发</div>
-          <input aria-label="生视频并发" id="setMediaVideoConcurrency" type="number" min="1" max="8" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          <input aria-label="生视频并发" id="setMediaVideoConcurrency" type="number" min="1" max="8" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setmediavideoconcurrency">
         </div>
         <div style="min-width:150px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">每 Key 每日积分上限</div>
-          <input aria-label="每 Key 每日积分上限" id="setMediaDailyCredits" type="number" min="0" max="100000" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          <input aria-label="每 Key 每日积分上限" id="setMediaDailyCredits" type="number" min="0" max="100000" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setmediadailycredits">
         </div>
         <button onclick="saveMediaConfig(this)" style="height:38px;margin-top:20px">保存</button>
       </div>
@@ -8241,12 +8241,12 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
         <div style="flex:1;min-width:180px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">当前密码</div>
           <input aria-label="当前密码" id="setPwdCurrent" type="password" placeholder="当前密码"
-                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="current-password" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setpwdcurrent">
         </div>
         <div style="flex:1;min-width:180px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">新密码</div>
           <input aria-label="新密码" id="setPwdNew" type="password" placeholder="至少 4 位"
-                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setpwdnew">
         </div>
         <button onclick="savePanelPassword(this)">修改密码</button>
       </div>
@@ -8260,7 +8260,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
         <div style="flex:1;min-width:220px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">实例默认语言</div>
-          <select id="setUiLanguage" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+          <select id="setUiLanguage" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
             <option value="zh">简体中文</option>
             <option value="zh-Hant">正體中文（台灣）</option>
             <option value="en">English</option>
@@ -8293,7 +8293,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-            <input id="setAccountsSeparate" type="checkbox" style="width:16px;height:16px">
+            <input id="setAccountsSeparate" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
             账号单独一页
           </label>
           <button onclick="saveAccountsSeparateTab(this)">保存</button>
@@ -8309,7 +8309,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span style="font-size:12px;color:var(--dim)">窗口最高高度（像素，0 = 不限）</span>
         <input aria-label="窗口最高高度（像素，0 = 不限）" id="setWinMaxHeight" type="number" min="0" max="4000" step="20" value="640"
-               style="width:110px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);font:inherit">
+               style="width:110px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setwinmaxheight">
         <button class="sec" onclick="saveWinMaxHeight(this)">保存</button>
       </div>
     </section>
@@ -8387,7 +8387,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
             <input aria-label="继承全局" id="setLimitsPerRealm" type="checkbox" style="width:16px;height:16px"
-                   onchange="toggleLimitRealms(this.checked)">
+                   onchange="toggleLimitRealms(this.checked)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
             分别设置国际版 / 国内版
           </label>
           <button onclick="saveLimits(this)">保存限额</button>
@@ -8412,9 +8412,9 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
                   账号余额低于该值时不再接单，避免余额被用尽后触发上游的短信提醒。
                 </div>
               </td>
-              <td data-label="全局默认"><input aria-label="保留积分 全局默认" id="limitGlobalReserve"</td>
-              <td class="limit-realm-col" style="display:none" data-label="国际版"><input aria-label="保留积分 国际版" id="limitIntlReserve"</td>
-              <td class="limit-realm-col" style="display:none" data-label="国内版"><input aria-label="保留积分 国内版" id="limitCnReserve"</td>
+              <td data-label="全局默认"><input aria-label="保留积分 全局默认" id="limitGlobalReserve"</td autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-limitglobalreserve">
+              <td class="limit-realm-col" style="display:none" data-label="国际版"><input aria-label="保留积分 国际版" id="limitIntlReserve"</td autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-limitintlreserve">
+              <td class="limit-realm-col" style="display:none" data-label="国内版"><input aria-label="保留积分 国内版" id="limitCnReserve"</td autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-limitcnreserve">
             </tr>
             <tr>
               <td class="limit-name">
@@ -8423,9 +8423,9 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
                   账号当日消耗的 token 达到该值后暂停接单，请求自动切到其他账号；本地时间 0 点后自动恢复。与「保留积分」各自独立，任一命中都会暂停接单。
                 </div>
               </td>
-              <td data-label="全局默认"><input aria-label="每日 Token 限额 全局默认" id="limitGlobalDailyToken"</td>
-              <td class="limit-realm-col" style="display:none" data-label="国际版"><input aria-label="每日 Token 限额 国际版" id="limitIntlDailyToken"</td>
-              <td class="limit-realm-col" style="display:none" data-label="国内版"><input aria-label="每日 Token 限额 国内版" id="limitCnDailyToken"</td>
+              <td data-label="全局默认"><input aria-label="每日 Token 限额 全局默认" id="limitGlobalDailyToken"</td autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-limitglobaldailytoken">
+              <td class="limit-realm-col" style="display:none" data-label="国际版"><input aria-label="每日 Token 限额 国际版" id="limitIntlDailyToken"</td autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-limitintldailytoken">
+              <td class="limit-realm-col" style="display:none" data-label="国内版"><input aria-label="每日 Token 限额 国内版" id="limitCnDailyToken"</td autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-limitcndailytoken">
             </tr>
             <tr>
               <td class="limit-name">
@@ -8434,9 +8434,9 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
                   账号当日消费的积分达到该值后，只允许请求免费模型（目录中标记为 x0.00 的模型），需要花费积分的模型自动切到其他账号；本地时间 0 点后自动恢复。
                 </div>
               </td>
-              <td data-label="全局默认"><input aria-label="每日积分限额 全局默认" id="limitGlobalDailyCredit"</td>
-              <td class="limit-realm-col" style="display:none" data-label="国际版"><input aria-label="每日积分限额 国际版" id="limitIntlDailyCredit"</td>
-              <td class="limit-realm-col" style="display:none" data-label="国内版"><input aria-label="每日积分限额 国内版" id="limitCnDailyCredit"</td>
+              <td data-label="全局默认"><input aria-label="每日积分限额 全局默认" id="limitGlobalDailyCredit"</td autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-limitglobaldailycredit">
+              <td class="limit-realm-col" style="display:none" data-label="国际版"><input aria-label="每日积分限额 国际版" id="limitIntlDailyCredit"</td autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-limitintldailycredit">
+              <td class="limit-realm-col" style="display:none" data-label="国内版"><input aria-label="每日积分限额 国内版" id="limitCnDailyCredit"</td autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-limitcndailycredit">
             </tr>
             <tr>
               <td class="limit-name">
@@ -8445,9 +8445,9 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
                   账号在单个模型上当日消耗的 token 达到该值后，该模型自动切到其他账号（同一账号的其他模型不受影响）；本地时间 0 点后自动恢复。
                 </div>
               </td>
-              <td data-label="全局默认"><input aria-label="按模型每日 Token 限额 全局默认" id="limitGlobalModelDailyToken"</td>
-              <td class="limit-realm-col" style="display:none" data-label="国际版"><input aria-label="按模型每日 Token 限额 国际版" id="limitIntlModelDailyToken"</td>
-              <td class="limit-realm-col" style="display:none" data-label="国内版"><input aria-label="按模型每日 Token 限额 国内版" id="limitCnModelDailyToken"</td>
+              <td data-label="全局默认"><input aria-label="按模型每日 Token 限额 全局默认" id="limitGlobalModelDailyToken"</td autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-limitglobalmodeldailytoken">
+              <td class="limit-realm-col" style="display:none" data-label="国际版"><input aria-label="按模型每日 Token 限额 国际版" id="limitIntlModelDailyToken"</td autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-limitintlmodeldailytoken">
+              <td class="limit-realm-col" style="display:none" data-label="国内版"><input aria-label="按模型每日 Token 限额 国内版" id="limitCnModelDailyToken"</td autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-limitcnmodeldailytoken">
             </tr>
             <tr>
               <td class="limit-name">
@@ -8456,36 +8456,36 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
                   账号「最早到期的积分包」（还有剩余、且到期会真正作废的那些）距今不超过该天数时，分派优先使用临期积分的账号——份额同时看两件事：离到期越近越大，包里剩的积分越多也越大（对数压缩，剩 30 分不会变成 30 倍）；但不会全压在一个账号上，到期日与剩余量都相同的账号彼此等权轮流。这些账号暂时都不可用（冷却、达日限额等）时，其他账号照常顶上。填 0 表示关闭；天数取自各账号最近一次刷新的积分数据。
                 </div>
                 <label class="switch" style="margin-top:8px">
-                  <input id="setExpiringWindowToggle" type="checkbox" onchange="toggleExpiringWindow(this)">
+                  <input id="setExpiringWindowToggle" type="checkbox" onchange="toggleExpiringWindow(this)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
                   <span class="switch-track"></span>
                   <span style="font-size:12px">启用临期优先</span>
                 </label>
                 <label class="switch" style="margin-top:8px">
-                  <input aria-label="启用临期优先" id="setExpiryHardDrainToggle" type="checkbox" onchange="toggleExpiryHardDrain(this)">
+                  <input aria-label="启用临期优先" id="setExpiryHardDrainToggle" type="checkbox" onchange="toggleExpiryHardDrain(this)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
                   <span class="switch-track"></span>
                   <span style="font-size:12px">今日到期硬排空（24 小时内到期的账号优先排空，默认关）</span>
                 </label>
                 <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
                   <span style="font-size:12px;color:var(--dim)">积分数据刷新间隔（小时）</span>
                   <input aria-label="积分数据刷新间隔（小时）" id="setCreditsRefreshHours" type="number" min="0" step="1" value="12"
-                         style="width:90px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);font:inherit">
+                         style="width:90px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setcreditsrefreshhours">
                   <button class="sec" onclick="saveCreditsRefreshHours(this)">保存</button>
                 </div>
                 <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
-                  <label style="font-size:12px;color:var(--dim)"><input id="setCredentialRefreshEnabled" type="checkbox" checked> 凭证到期前自动刷新</label>
+                  <label style="font-size:12px;color:var(--dim)"><input id="setCredentialRefreshEnabled" type="checkbox" checked autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"> 凭证到期前自动刷新</label>
                   <span style="font-size:12px;color:var(--dim)">提前（小时）</span>
                   <input aria-label="提前（小时）" id="setCredentialRefreshLeadHours" type="number" min="0.1" step="0.5" value="6"
-                         style="width:80px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);font:inherit">
+                         style="width:80px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setcredentialrefreshleadhours">
                   <span style="font-size:12px;color:var(--dim)">扫描间隔（分钟）</span>
                   <input aria-label="扫描间隔（分钟）" id="setCredentialRefreshIntervalMinutes" type="number" min="1" step="1" value="10"
-                         style="width:80px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);font:inherit">
+                         style="width:80px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setcredentialrefreshintervalminutes">
                   <button class="sec" onclick="saveCredentialRefresh(this)">保存</button>
                 </div>
                 <div style="font-size:12px;color:var(--dim);margin-top:4px">后台提前刷新 OAuth 账号凭证，避免闲置账号过期后要重新登录；静态 API Key 账号不受影响。</div>
               </td>
-              <td data-label="全局默认"><input aria-label="临期积分优先 全局默认" id="limitGlobalExpiringWindow"</td>
-              <td class="limit-realm-col" style="display:none" data-label="国际版"><input aria-label="临期积分优先 国际版" id="limitIntlExpiringWindow"</td>
-              <td class="limit-realm-col" style="display:none" data-label="国内版"><input aria-label="临期积分优先 国内版" id="limitCnExpiringWindow"</td>
+              <td data-label="全局默认"><input aria-label="临期积分优先 全局默认" id="limitGlobalExpiringWindow"</td autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-limitglobalexpiringwindow">
+              <td class="limit-realm-col" style="display:none" data-label="国际版"><input aria-label="临期积分优先 国际版" id="limitIntlExpiringWindow"</td autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-limitintlexpiringwindow">
+              <td class="limit-realm-col" style="display:none" data-label="国内版"><input aria-label="临期积分优先 国内版" id="limitCnExpiringWindow"</td autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-limitcnexpiringwindow">
             </tr>
           </tbody>
         </table>
@@ -8517,7 +8517,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label class="switch">
-              <input aria-label="变体后缀继承" id="setPricingEnabled" type="checkbox" onchange="savePricingEnabled(this)">
+              <input aria-label="变体后缀继承" id="setPricingEnabled" type="checkbox" onchange="savePricingEnabled(this)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               <span class="switch-track"></span>
               <span>启用价估算</span>
             </label>
@@ -8525,12 +8525,12 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
             <div>
               <div style="font-size:12px;color:var(--dim);margin-bottom:4px">刷新间隔（分钟）</div>
               <input aria-label="刷新间隔（分钟）" id="setPricingMinutes" type="number" min="0" step="1" value="5"
-                     style="width:150px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+                     style="width:150px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setpricingminutes">
             </div>
             <button onclick="savePricingMinutes(this)">保存</button>
             <button onclick="refreshPricingNow(this)">立即取价</button>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setPricingVariant" type="checkbox" style="width:16px;height:16px">
+              <input id="setPricingVariant" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               变体后缀继承
             </label>
             <button onclick="savePricingVariant(this)">保存</button>
@@ -8552,7 +8552,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setAnthropicMessages" type="checkbox" style="width:16px;height:16px">
+              <input id="setAnthropicMessages" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               启用 Messages 接口
             </label>
             <button onclick="saveAnthropicMessages(this)">保存</button>
@@ -8570,7 +8570,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setReasoningEffortMap" type="checkbox" style="width:16px;height:16px">
+              <input id="setReasoningEffortMap" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               启用映射
             </label>
             <button onclick="saveReasoningEffortMap(this)">保存</button>
@@ -8588,7 +8588,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setFilterModelsByKey" type="checkbox" style="width:16px;height:16px">
+              <input id="setFilterModelsByKey" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               启用过滤
             </label>
             <button onclick="saveFilterModelsByKey(this)">保存</button>
@@ -8606,7 +8606,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setModelsOnlyAvailable" type="checkbox" style="width:16px;height:16px">
+              <input id="setModelsOnlyAvailable" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               只列可用
             </label>
             <button onclick="saveModelsOnlyAvailable(this)">保存</button>
@@ -8627,19 +8627,19 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setAutoSwitch" type="checkbox" style="width:16px;height:16px">
+              <input id="setAutoSwitch" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               启用自动切换
             </label>
             <div style="display:flex;align-items:center;gap:10px;font-size:13px;min-height:40px;flex-wrap:wrap">
               允许切换的身份：
               <label style="display:flex;align-items:center;gap:4px">
-                <input aria-label="启用自动切换" id="setAutoSwitchWB" type="checkbox" style="width:16px;height:16px">WB
+                <input aria-label="启用自动切换" id="setAutoSwitchWB" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">WB
               </label>
               <label style="display:flex;align-items:center;gap:4px">
-                <input aria-label="WB" id="setAutoSwitchVSC" type="checkbox" style="width:16px;height:16px">VSC
+                <input aria-label="WB" id="setAutoSwitchVSC" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">VSC
               </label>
               <label style="display:flex;align-items:center;gap:4px">
-                <input aria-label="VSC" id="setAutoSwitchCLI" type="checkbox" style="width:16px;height:16px">CLI
+                <input aria-label="VSC" id="setAutoSwitchCLI" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">CLI
               </label>
             </div>
             <button onclick="saveAutoSwitchProduct(this)">保存</button>
@@ -8659,7 +8659,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
-            <select id="setPrivateData" style="min-width:240px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+            <select id="setPrivateData" style="min-width:240px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               <option value="auto">跟随官方默认 (auto)</option>
               <option value="true">不参与模型优化 (true)</option>
               <option value="false">允许参与模型优化 (false)</option>
@@ -8688,33 +8688,33 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
         <div id="identityVersionEditor" style="display:none;margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:10px">
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px">
             <label style="font-size:12px;color:var(--dim)">WorkBuddy 国际版
-              <input id="setIdentityVerDesktopIntl" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+              <input id="setIdentityVerDesktopIntl" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setidentityverdesktopintl">
             </label>
             <label style="font-size:12px;color:var(--dim)">WorkBuddy 国内版
-              <input id="setIdentityVerDesktopCn" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+              <input id="setIdentityVerDesktopCn" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setidentityverdesktopcn">
             </label>
             <label style="font-size:12px;color:var(--dim)">桌面端内置 CLI
-              <input id="setIdentityVerDesktopCli" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+              <input id="setIdentityVerDesktopCli" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setidentityverdesktopcli">
             </label>
             <label style="font-size:12px;color:var(--dim)">VSCode 扩展
-              <input id="setIdentityVerVscodeProduct" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+              <input id="setIdentityVerVscodeProduct" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setidentityvervscodeproduct">
             </label>
             <label style="font-size:12px;color:var(--dim)">宿主 VSCode
-              <input id="setIdentityVerVscodeIde" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+              <input id="setIdentityVerVscodeIde" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setidentityvervscodeide">
             </label>
             <label style="font-size:12px;color:var(--dim)">CodeBuddy CLI
-              <input id="setIdentityVerCli" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+              <input id="setIdentityVerCli" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setidentityvercli">
             </label>
             <label style="font-size:12px;color:var(--dim)">OpenAI Node SDK
-              <input id="setIdentityVerSdk" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+              <input id="setIdentityVerSdk" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setidentityversdk">
             </label>
             <label style="font-size:12px;color:var(--dim)">Node 版本
-              <input id="setIdentityVerNode" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+              <input id="setIdentityVerNode" type="text" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setidentityvernode">
             </label>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">
             <label style="font-size:13px;color:var(--dim)">面板密码
-              <input id="setIdentityVersionPassword" type="password" autocomplete="current-password" style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+              <input id="setIdentityVersionPassword" type="password" style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setidentityversionpassword">
             </label>
             <button onclick="saveIdentityVersions(this)">保存版本号</button>
             <span style="font-size:12px;color:var(--warn)">保存后立即生效；输入框留空表示恢复默认</span>
@@ -8732,16 +8732,16 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px" title="关闭后调度器不再自动打卡（定时、启动补跑、立即巡检保活都跳过）；账号上的手动打卡不受影响">
-              <input id="setDailyActivity" type="checkbox" checked style="width:16px;height:16px">
+              <input id="setDailyActivity" type="checkbox" checked style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               定时自动打卡
               <em id="setDailyActivityState" style="font-style:normal;font-size:12px;color:var(--dim)"></em>
             </label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setDailyChatWeb" type="checkbox" style="width:16px;height:16px">
+              <input id="setDailyChatWeb" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               走网页通道
             </label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input aria-label="走网页通道" id="setDailyChatActivityFallback" type="checkbox" style="width:16px;height:16px">
+              <input aria-label="走网页通道" id="setDailyChatActivityFallback" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               证书失败改走活跃上报
               <em id="setDailyChatActivityFallbackState" style="font-style:normal;font-size:12px;color:var(--dim)"></em>
             </label>
@@ -8752,7 +8752,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <strong style="font-size:13px">① 时段</strong>
             <span id="setDailyChatTimesState" style="font-size:12px;color:var(--dim)"></span>
-            <input aria-label="① 时段" id="setDailyChatTimeInput" type="time" style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg)">
+            <input aria-label="① 时段" id="setDailyChatTimeInput" type="time" style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setdailychattimeinput">
             <button class="sec mini" onclick="addDailyChatTime()">添加时间</button>
             <button class="sec mini" onclick="resetDailyChatTimes()">恢复随机</button>
           </div>
@@ -8773,7 +8773,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           <div id="setDailyChatModelList" style="display:flex;flex-direction:column;gap:4px;margin-top:8px"></div>
           <div id="setDailyChatModelPicker" style="display:none;border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:6px">
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
-              <input id="setDailyChatModelSearch" aria-label="搜索模型" placeholder="搜索模型" oninput="filterDailyChatModelPicker()" style="flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+              <input id="setDailyChatModelSearch" aria-label="搜索模型" placeholder="搜索模型" oninput="filterDailyChatModelPicker()" style="flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setdailychatmodelsearch" readonly onfocus="this.removeAttribute('readonly')">
               <button class="sec mini" onclick="setDailyChatModelAll(true)">全选</button>
               <button class="sec mini" onclick="setDailyChatModelAll(false)">全不选</button>
             </div>
@@ -8790,22 +8790,22 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
             <strong style="font-size:13px">③ 预算</strong>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
               单账号
-              <input aria-label="③ 预算" id="setDailyChatBudget" type="number" min="0" step="30" style="width:90px">
+              <input aria-label="③ 预算" id="setDailyChatBudget" type="number" min="0" step="30" style="width:90px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setdailychatbudget">
               秒
             </label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
               单轮最长
-              <input aria-label="秒" id="setDailyChatTurnTimeout" type="number" min="30" step="10" style="width:90px">
+              <input aria-label="秒" id="setDailyChatTurnTimeout" type="number" min="30" step="10" style="width:90px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setdailychatturntimeout">
               秒
             </label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
               并发
-              <input aria-label="秒" id="setDailyChatWebConcurrency" type="number" min="1" step="1" style="width:70px">
+              <input aria-label="秒" id="setDailyChatWebConcurrency" type="number" min="1" step="1" style="width:70px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setdailychatwebconcurrency">
               个账号
             </label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
               建会话退避
-              <input aria-label="个账号" id="setDailyChatWebRetryBackoff" type="number" min="0" step="1" style="width:70px">
+              <input aria-label="个账号" id="setDailyChatWebRetryBackoff" type="number" min="0" step="1" style="width:70px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setdailychatwebretrybackoff">
               秒
             </label>
           </div>
@@ -8815,7 +8815,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">
             <label class="switch">
-              <input aria-label="秒" id="setDailyChatStartupCatchup" type="checkbox">
+              <input aria-label="秒" id="setDailyChatStartupCatchup" type="checkbox" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               <span class="switch-track"></span>
               <span>启动补跑</span>
             </label>
@@ -8826,7 +8826,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px">
             <label class="switch">
-              <input id="setDailyChatRandomPrompt" type="checkbox" onchange="saveDailyChatRandomPrompt()">
+              <input id="setDailyChatRandomPrompt" type="checkbox" onchange="saveDailyChatRandomPrompt()" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               <span class="switch-track"></span>
               <span>随机提示词</span>
             </label>
@@ -8842,21 +8842,21 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <strong style="font-size:13px">④ 自动化随机错峰</strong>
             <label class="switch">
-              <input id="setAutomationJitter" type="checkbox" checked>
+              <input id="setAutomationJitter" type="checkbox" checked autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               <span class="switch-track"></span>
               <span>随机错峰</span>
             </label>
             <span id="setAutomationJitterState" style="font-size:12px;color:var(--dim)"></span>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
               账号间隔
-              <input aria-label="账号间隔最小秒数" id="setJitterMinGap" type="number" min="0" max="3600" step="5" style="width:80px">
+              <input aria-label="账号间隔最小秒数" id="setJitterMinGap" type="number" min="0" max="3600" step="5" style="width:80px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setjittermingap">
               ~
-              <input aria-label="账号间隔最大秒数" id="setJitterMaxGap" type="number" min="0" max="3600" step="5" style="width:80px">
+              <input aria-label="账号间隔最大秒数" id="setJitterMaxGap" type="number" min="0" max="3600" step="5" style="width:80px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setjittermaxgap">
               秒
             </label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
               整批窗口
-              <input aria-label="整批窗口分钟数" id="setJitterWindow" type="number" min="1" max="720" step="5" style="width:80px">
+              <input aria-label="整批窗口分钟数" id="setJitterWindow" type="number" min="1" max="720" step="5" style="width:80px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setjitterwindow">
               分钟
             </label>
           </div>
@@ -8869,7 +8869,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <strong style="font-size:13px">⑤ 止损与实验身份</strong>
             <label class="switch">
-              <input id="setCnLinuxIdentity" type="checkbox">
+              <input id="setCnLinuxIdentity" type="checkbox" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               <span class="switch-track"></span>
               <span>CN Linux 5.11.8 身份（实验性）</span>
             </label>
@@ -8879,16 +8879,16 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
             实验性，默认关：开启后国内版桌面身份切到官方 Linux 5.11.8（不发设备令牌）。未真号验证，可能被识别为异常身份导致封号，风险自担；关闭时行为与旧版完全一致。
           </div>
           <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:10px">
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setExpiryTwoLayer" type="checkbox" checked> 到期积分两层清仓</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">紧迫层 <input aria-label="紧迫层小时数" id="setExpiryUrgentHours" type="number" min="1" max="168" step="1" style="width:70px"> 小时内到期先清</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">登录限速 <input aria-label="登录限速每小时次数" id="setLoginRateLimit" type="number" min="0" max="100" step="1" style="width:70px"> 次/小时</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setCheckinBlock" type="checkbox" checked> 签到安全拦截封到零点</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">新号预热 <input aria-label="新号预热小时数" id="setWarmupHours" type="number" min="0" max="720" step="1" style="width:70px"> 小时</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setImportTasksOff" type="checkbox" checked> 导入默认关任务</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setRevocationProbe" type="checkbox" checked> 吊销探测（触发式：journal 恢复/401 时）</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">每 <input aria-label="吊销探测间隔小时" id="setProbeInterval" type="number" min="1" max="168" step="1" style="width:70px"> 小时/号</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">单号粘性上限 <input aria-label="单号粘性会话上限" id="setStickyCap" type="number" min="0" max="1000" step="1" style="width:70px"> 会话</label>
-            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">代理槽上限 <input aria-label="代理槽账号上限" id="setProxySlotCap" type="number" min="0" max="100" step="1" style="width:70px"> 号/槽</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setExpiryTwoLayer" type="checkbox" checked autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"> 到期积分两层清仓</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">紧迫层 <input aria-label="紧迫层小时数" id="setExpiryUrgentHours" type="number" min="1" max="168" step="1" style="width:70px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setexpiryurgenthours"> 小时内到期先清</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">登录限速 <input aria-label="登录限速每小时次数" id="setLoginRateLimit" type="number" min="0" max="100" step="1" style="width:70px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setloginratelimit"> 次/小时</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setCheckinBlock" type="checkbox" checked autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"> 签到安全拦截封到零点</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">新号预热 <input aria-label="新号预热小时数" id="setWarmupHours" type="number" min="0" max="720" step="1" style="width:70px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setwarmuphours"> 小时</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setImportTasksOff" type="checkbox" checked autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"> 导入默认关任务</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px"><input id="setRevocationProbe" type="checkbox" checked autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"> 吊销探测（触发式：journal 恢复/401 时）</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">每 <input aria-label="吊销探测间隔小时" id="setProbeInterval" type="number" min="1" max="168" step="1" style="width:70px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setprobeinterval"> 小时/号</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">单号粘性上限 <input aria-label="单号粘性会话上限" id="setStickyCap" type="number" min="0" max="1000" step="1" style="width:70px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setstickycap"> 会话</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">代理槽上限 <input aria-label="代理槽账号上限" id="setProxySlotCap" type="number" min="0" max="100" step="1" style="width:70px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setproxyslotcap"> 号/槽</label>
           </div>
           <div style="font-size:12px;color:var(--dim);margin-top:6px">
             止损闸门默认保守：两层清仓先花紧迫层积分；新号预热期内调度不跑奖励任务；导入账号默认不开任务；吊销探测每轮至多探一号、只认明确失效信号；粘性/代理槽上限填 0 = 不限。刷新 journal 与身份守卫常开，无需设置。
@@ -8908,14 +8908,14 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
                 勾选的提示词参与随机抽取；一条都不勾 = 使用全部内置 300 条。内置池只含不需要联网、不容易引出长答案的小问题。
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-                <input aria-label="搜索提示词" id="promptPickerSearch" placeholder="搜索提示词" oninput="filterPromptPicker()" style="flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">
+                <input aria-label="搜索提示词" id="promptPickerSearch" placeholder="搜索提示词" oninput="filterPromptPicker()" style="flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-promptpickersearch" readonly onfocus="this.removeAttribute('readonly')">
                 <button class="sec mini" onclick="setPromptPickerAll(true)">全选</button>
                 <button class="sec mini" onclick="setPromptPickerAll(false)">全不选</button>
               </div>
               <div id="promptPickerList" style="max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:4px 10px"></div>
               <div style="margin-top:10px">
                 <div style="font-size:12px;color:var(--dim);margin-bottom:4px">添加自定义提示词（一行一条）</div>
-                <textarea id="promptPickerCustom" rows="3" placeholder="每行一条提示词" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg);resize:vertical"></textarea>
+                <textarea id="promptPickerCustom" rows="3" placeholder="每行一条提示词" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg);resize:vertical" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"></textarea>
                 <div style="display:flex;justify-content:flex-end;margin-top:6px"><button class="sec mini" onclick="addPromptPickerCustom()">加入列表</button></div>
               </div>
             </div>
@@ -8936,7 +8936,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
-            <select id="setGlobalPromptMode" style="min-width:150px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+            <select id="setGlobalPromptMode" style="min-width:150px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               <option value="passthrough">透传（不改写）</option>
               <option value="append">追加到 system</option>
               <option value="custom">替换 system</option>
@@ -8944,7 +8944,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
             <button onclick="saveGlobalPrompt(this)">保存</button>
           </div>
         </div>
-        <textarea id="setGlobalPromptText" rows="6" placeholder="留空使用内置默认提示词；写入后即时生效，不需要重启" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:inherit;color:var(--fg);resize:vertical"></textarea>
+        <textarea id="setGlobalPromptText" rows="6" placeholder="留空使用内置默认提示词；写入后即时生效，不需要重启" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:inherit;color:var(--fg);resize:vertical" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"></textarea>
         <div style="font-size:12px;color:var(--dim);margin-top:6px">
           只作用于对外对话；网页活跃、保活与签到等网关内部请求不注入。内容上限 64 KiB。
         </div>
@@ -8963,7 +8963,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setLocalWebTools" type="checkbox" style="width:16px;height:16px">
+              <input id="setLocalWebTools" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               由网关代跑
             </label>
             <button onclick="saveLocalWebTools(this)">保存</button>
@@ -8984,7 +8984,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setRemainingPriority" type="checkbox" style="width:16px;height:16px">
+              <input id="setRemainingPriority" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               启用优先调度
             </label>
             <button onclick="saveRemainingPriority(this)">保存</button>
@@ -9005,7 +9005,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setRealmFallback" type="checkbox" style="width:16px;height:16px">
+              <input id="setRealmFallback" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               启用跨出口回退
             </label>
             <button onclick="saveRealmFallback(this)">保存</button>
@@ -9026,7 +9026,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setWindowProbe" type="checkbox" style="width:16px;height:16px">
+              <input id="setWindowProbe" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               到点自动请求
             </label>
             <button onclick="saveWindowProbe(this)">保存</button>
@@ -9044,7 +9044,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setEgressBackoff" type="checkbox" style="width:16px;height:16px">
+              <input id="setEgressBackoff" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               启用出口级退避
             </label>
             <button onclick="saveEgressBackoff(this)">保存</button>
@@ -9062,7 +9062,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dim)">
               暂停时长（秒，0 为关闭）
-              <input id="setRestrictionHoldSeconds" type="number" min="0" max="604800" step="1" style="width:130px" placeholder="1800">
+              <input id="setRestrictionHoldSeconds" type="number" min="0" max="604800" step="1" style="width:130px" placeholder="1800" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setrestrictionholdseconds">
             </label>
             <button onclick="saveRestrictionHold(this)">保存时长</button>
             <button class="btn-warn" onclick="resetRestrictionHold(this)" title="立即清除正在生效的暂停倒计时">立即解除暂停</button>
@@ -9113,12 +9113,12 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
               小时层
-              <input id="setUsageHourKeep" type="number" min="1" step="1" style="width:90px">
+              <input id="setUsageHourKeep" type="number" min="1" step="1" style="width:90px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setusagehourkeep">
               小时
             </label>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
               日桶
-              <input aria-label="小时" id="setUsageDayKeep" type="number" min="1" step="1" style="width:90px">
+              <input aria-label="小时" id="setUsageDayKeep" type="number" min="1" step="1" style="width:90px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setusagedaykeep">
               天
             </label>
             <button onclick="saveUsageKeep(this)">保存</button>
@@ -9128,7 +9128,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
       <section data-cat="limits">
         <h2>单请求体上限</h2>
         <div style="font-size:12px;color:var(--dim);margin:8px 0">超限时可临时调高后重试压缩请求；调高会增加并发请求的内存占用。保存后立即生效。</div>
-        <input aria-label="超限时可临时调高后重试压缩请求；调高会增加并发请求的内存占用。保存后立即生效。" id="setMaxPayloadMB" type="number" min="1" max="256" step="1" style="width:90px"> MB
+        <input aria-label="超限时可临时调高后重试压缩请求；调高会增加并发请求的内存占用。保存后立即生效。" id="setMaxPayloadMB" type="number" min="1" max="256" step="1" style="width:90px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setmaxpayloadmb"> MB
         <button onclick="saveMaxPayload(this)">保存</button>
       </section>
       <section data-cat="limits">
@@ -9144,7 +9144,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setHeaderTimeout" type="number" min="1" step="1" style="width:90px">
+              <input id="setHeaderTimeout" type="number" min="1" step="1" style="width:90px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setheadertimeout">
               秒
             </label>
             <button onclick="saveHeaderTimeout(this)">保存</button>
@@ -9157,21 +9157,21 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
         <div style="font-size:12px;color:var(--dim);margin-top:4px">仅国内版非 CLI 身份发送，国际版不发。按号目录优先：填了目录就严格按 &lt;目录&gt;/&lt;uid&gt;.txt 取每个账号自己的令牌，缺号或超期不回退全局，避免多账号串到同一台设备。未填目录时用单文件或字面量（旧行为）。令牌明文不回显、不进日志；字面量留空保存表示不改。</div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">
           <label style="flex:2;min-width:220px;font-size:13px">按号令牌目录 device_token_dir
-            <input id="setDeviceTokenDir" type="text" placeholder="/path/to/device-tokens" style="width:100%;margin-top:4px">
+            <input id="setDeviceTokenDir" type="text" placeholder="/path/to/device-tokens" style="width:100%;margin-top:4px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setdevicetokendir">
           </label>
           <label style="flex:2;min-width:220px;font-size:13px">单文件 device_token_file
-            <input id="setDeviceTokenFile" type="text" placeholder="/path/to/device_token" style="width:100%;margin-top:4px">
+            <input id="setDeviceTokenFile" type="text" placeholder="/path/to/device_token" style="width:100%;margin-top:4px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setdevicetokenfile">
           </label>
           <label style="flex:1;min-width:160px;font-size:13px">最大年龄（秒，0=不限）
-            <input id="setDeviceTokenMaxAge" type="number" min="0" step="1" style="width:100%;margin-top:4px">
+            <input id="setDeviceTokenMaxAge" type="number" min="0" step="1" style="width:100%;margin-top:4px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setdevicetokenmaxage">
           </label>
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
           <label style="flex:2;min-width:220px;font-size:13px">字面量 device_token（留空不改）
-            <input id="setDeviceTokenLiteral" type="password" autocomplete="off" placeholder="已设置则留空保持不变" style="width:100%;margin-top:4px">
+            <input id="setDeviceTokenLiteral" type="password" placeholder="已设置则留空保持不变" style="width:100%;margin-top:4px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setdevicetokenliteral">
           </label>
           <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-            <input id="setDeviceTokenClear" type="checkbox" style="width:16px;height:16px">清除已保存字面量
+            <input id="setDeviceTokenClear" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">清除已保存字面量
           </label>
           <button onclick="saveDeviceToken(this)">保存</button>
         </div>
@@ -9196,7 +9196,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setAccountConcurrent" type="number" min="0" max="10" step="1" style="width:90px">
+              <input id="setAccountConcurrent" type="number" min="0" max="10" step="1" style="width:90px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setaccountconcurrent">
               个 / 账号
             </label>
             <button onclick="saveAccountConcurrent(this)">保存</button>
@@ -9216,7 +9216,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input id="setAffinityStableKey" type="checkbox" style="width:16px;height:16px">
+              <input id="setAffinityStableKey" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               启用更稳的会话键
             </label>
             <button onclick="saveAffinityStableKey(this)">保存</button>
@@ -9236,7 +9236,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end">
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
-              <input aria-label="usage/logs.sqlite3" id="setLogDbEnabled" type="checkbox" style="width:16px;height:16px">
+              <input aria-label="usage/logs.sqlite3" id="setLogDbEnabled" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               启用日志落库
             </label>
             <button onclick="saveLogDb(this)">保存</button>
@@ -9246,17 +9246,17 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           <div style="flex:1;min-width:150px">
             <div style="font-size:12px;color:var(--dim);margin-bottom:4px">最多保留条数（留空 = 不限）</div>
             <input aria-label="最多保留条数（留空 = 不限）" id="setLogDbMaxRows" type="number" min="1" placeholder="不限"
-                   style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+                   style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setlogdbmaxrows">
           </div>
           <div style="flex:1;min-width:150px">
             <div style="font-size:12px;color:var(--dim);margin-bottom:4px">最多保留天数（留空 = 不限）</div>
             <input aria-label="最多保留天数（留空 = 不限）" id="setLogDbMaxDays" type="number" min="1" placeholder="7"
-                   style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+                   style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setlogdbmaxdays">
           </div>
           <div style="flex:1;min-width:150px">
             <div style="font-size:12px;color:var(--dim);margin-bottom:4px">日志库大小上限 MB（留空 = 不限）</div>
             <input aria-label="日志库大小上限 MB（留空 = 不限）" id="setLogDbMaxMB" type="number" min="1" placeholder="不限"
-                   style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+                   style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-setlogdbmaxmb">
           </div>
         </div>
       </section>
@@ -9286,14 +9286,14 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
         <div id="setUpdateInstallHint" style="font-size:12px;color:var(--dim);margin-top:8px" aria-live="polite"></div>
         <div id="setUpdateDockerBoundary" style="display:none;font-size:12px;color:var(--warn);margin-top:8px;line-height:1.5"></div>
         <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin-top:14px">
-          <input id="setUpdateCheckEnabled" type="checkbox" style="width:16px;height:16px">
+          <input id="setUpdateCheckEnabled" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
           每天自动检查更新
         </label>
         <div style="font-size:12px;color:var(--dim);margin-top:4px">
           默认关闭。开启后最多每 24 小时自动检查一次；发现新版会在面板顶部提醒。
         </div>
         <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin-top:12px">
-          <input aria-label="每天自动检查更新" id="setUpdateAutoInstall" type="checkbox" style="width:16px;height:16px">
+          <input aria-label="每天自动检查更新" id="setUpdateAutoInstall" type="checkbox" style="width:16px;height:16px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
           发现新版自动安装
         </label>
         <div style="font-size:12px;color:var(--dim);margin-top:4px">
@@ -9306,7 +9306,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">检查更新使用的出口</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <select id="setUpdateProxySlot"
-                    style="min-width:220px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+                    style="min-width:220px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               <option value="">直连（不使用代理槽）</option>
             </select>
             <button onclick="saveUpdateProxySlot(this)">保存</button>
@@ -9319,7 +9319,7 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">保留历史版本备份</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <select id="setKeepBackups"
-                    style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+                    style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               <option value="0">不保留（无法回退）</option>
               <option value="1">1 份</option>
               <option value="2">2 份</option>
@@ -9406,17 +9406,17 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
         <div style="flex:1.4;min-width:220px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">网关地址</div>
           <input aria-label="网关地址" id="agentBaseUrl" type="text" placeholder="http://127.0.0.1:8000/v1"
-                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit">
+                 style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-agentbaseurl">
         </div>
         <div style="flex:1;min-width:200px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">API Key</div>
           <select id="agentKeySelect"
-                  style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit"></select>
+                  style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"></select>
         </div>
         <div style="flex:1;min-width:200px">
           <div style="font-size:12px;color:var(--dim);margin-bottom:4px">默认模型</div>
           <select id="agentModelSelect"
-                  style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit"></select>
+                  style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px 12px;color:var(--fg);font:inherit" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"></select>
         </div>
       </div>
       <div style="font-size:12px;color:var(--dim);margin-top:10px">「全局 API Key」表示不在客户端配置里写入具体 Key，客户端沿用网关当前生效的全局 Key。</div>
@@ -9460,17 +9460,17 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">
       <section class="card" style="padding:16px">
         <h3>告警与黑名单</h3>
-        <label>Webhook URL<input aria-label="v2.4.0 · 凭证 / 路由 / 任务 / 告警" id="plusWebhook" style="width:100%" placeholder="https://..."></label>
-        <label>PushPlus Token<input aria-label="v2.4.0 · 凭证 / 路由 / 任务 / 告警" id="plusPushplus" style="width:100%" placeholder="*** 表示已保存"></label>
-        <label>Telegram Bot Token<input id="plusTgToken" type="password" autocomplete="off" style="width:100%" placeholder="*** 表示已保存"></label>
-        <label>Telegram Chat ID<input id="plusTgChat" style="width:100%" placeholder="如 -1001234567890"></label>
-        <label>Telegram 代理（仅 TG 通知用，留空直连）<input id="plusTgProxy" style="width:100%" placeholder="http://192.168.1.250:20171 或 socks5://host:port"></label>
-        <label>额度使用率阈值 %<input id="plusPoolPct" type="number" style="width:100%"></label>
-        <label>积分到期提醒（提前天数）<input id="plusExpiryDays" type="number" style="width:100%"></label>
-        <label>单账号每日预算 积分（0=关；填了即拦截：达预算停付费模型，≥80% 预警）<input id="plusDailyBudget" type="number" style="width:100%"></label>
-        <label>IP 黑名单（每行一个，支持 CIDR）<textarea id="plusIpBlacklist" rows="3" style="width:100%"></textarea></label>
-        <label>模型黑名单（每行一个，支持 * 通配）<textarea id="plusModelBlacklist" rows="3" style="width:100%"></textarea></label>
-        <label>出站节拍 秒/账号<input id="plusPace" type="number" step="0.1" style="width:100%"></label>
+        <label>Webhook URL<input aria-label="v2.4.0 · 凭证 / 路由 / 任务 / 告警" id="plusWebhook" style="width:100%" placeholder="https://..." autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-pluswebhook"></label>
+        <label>PushPlus Token<input aria-label="v2.4.0 · 凭证 / 路由 / 任务 / 告警" id="plusPushplus" style="width:100%" placeholder="*** 表示已保存" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-pluspushplus"></label>
+        <label>Telegram Bot Token<input id="plusTgToken" type="password" style="width:100%" placeholder="*** 表示已保存" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-plustgtoken"></label>
+        <label>Telegram Chat ID<input id="plusTgChat" style="width:100%" placeholder="如 -1001234567890" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-plustgchat"></label>
+        <label>Telegram 代理（仅 TG 通知用，留空直连）<input id="plusTgProxy" style="width:100%" placeholder="http://192.168.1.250:20171 或 socks5://host:port" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-plustgproxy"></label>
+        <label>额度使用率阈值 %<input id="plusPoolPct" type="number" style="width:100%" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-pluspoolpct"></label>
+        <label>积分到期提醒（提前天数）<input id="plusExpiryDays" type="number" style="width:100%" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-plusexpirydays"></label>
+        <label>单账号每日预算 积分（0=关；填了即拦截：达预算停付费模型，≥80% 预警）<input id="plusDailyBudget" type="number" style="width:100%" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-plusdailybudget"></label>
+        <label>IP 黑名单（每行一个，支持 CIDR）<textarea id="plusIpBlacklist" rows="3" style="width:100%" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"></textarea></label>
+        <label>模型黑名单（每行一个，支持 * 通配）<textarea id="plusModelBlacklist" rows="3" style="width:100%" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"></textarea></label>
+        <label>出站节拍 秒/账号<input id="plusPace" type="number" step="0.1" style="width:100%" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-pluspace"></label>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
           <button class="btn" onclick="plusSaveConfig()">保存配置</button>
           <button class="btn sec" onclick="plusAlertTest()">发送测试告警</button>
@@ -9481,21 +9481,21 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
       <section class="card" style="padding:16px">
         <h3>v2.4.0 路由与自动任务</h3>
         <label>模型路由表（每行：裸名 -&gt; cn:model-a, intl:model-b，候选失败顺延）
-          <textarea id="plusModelRoutes" rows="4" style="width:100%" placeholder="fast -> cn:deepseek-v4.1-flash, intl:deepseek-v4.1-flash"></textarea></label>
-        <label style="display:block;margin:6px 0"><input type="checkbox" id="plusTasksAuto"> 成长/小程序任务每日自动全跑</label>
-        <label style="display:block;margin:6px 0"><input aria-label="成长/小程序任务每日自动全跑" type="checkbox" id="plusRespState"> Responses 有状态回放（previous_response_id）</label>
-        <label style="display:block;margin:6px 0"><input aria-label="Responses 有状态回放（previous_response_id）" type="checkbox" id="plusPseudoRetry"> 伪流式零内容换号重试</label>
+          <textarea id="plusModelRoutes" rows="4" style="width:100%" placeholder="fast - autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"> cn:deepseek-v4.1-flash, intl:deepseek-v4.1-flash"></textarea></label>
+        <label style="display:block;margin:6px 0"><input type="checkbox" id="plusTasksAuto" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"> 成长/小程序任务每日自动全跑</label>
+        <label style="display:block;margin:6px 0"><input aria-label="成长/小程序任务每日自动全跑" type="checkbox" id="plusRespState" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"> Responses 有状态回放（previous_response_id）</label>
+        <label style="display:block;margin:6px 0"><input aria-label="Responses 有状态回放（previous_response_id）" type="checkbox" id="plusPseudoRetry" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"> 伪流式零内容换号重试</label>
         <button class="btn" onclick="plusSaveConfig()">保存配置</button>
         <div id="plusV240Summary" style="margin-top:10px;font-size:13px;line-height:1.7">加载中…</div>
       </section>
       <section class="card" style="padding:16px">
         <h3>对话测试</h3>
-        <label>模型<input aria-label="加载中…" id="plusChatModel" style="width:100%" placeholder="deepseek-v4.1-flash"></label>
-        <label>消息<textarea id="plusChatMsg" rows="3" style="width:100%">你好，请用一句话介绍你自己。</textarea></label>
+        <label>模型<input aria-label="加载中…" id="plusChatModel" style="width:100%" placeholder="deepseek-v4.1-flash" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-pluschatmodel"></label>
+        <label>消息<textarea id="plusChatMsg" rows="3" style="width:100%" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">你好，请用一句话介绍你自己。</textarea></label>
         <button class="btn" onclick="plusChatTest()">发送测试</button>
         <pre id="plusChatOut" style="white-space:pre-wrap;word-break:break-word"></pre>
         <h3>静态 Key 批量导入</h3>
-        <textarea id="plusStaticKeys" rows="4" style="width:100%" placeholder="每行一个 ck_/pt_，可带 ,cn,备注"></textarea>
+        <textarea id="plusStaticKeys" rows="4" style="width:100%" placeholder="每行一个 ck_/pt_，可带 ,cn,备注" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"></textarea>
         <button class="btn" onclick="plusImportStatic()">导入静态 Key</button>
       </section>
       <section class="card" style="padding:16px">
@@ -9504,11 +9504,11 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           <button class="btn" onclick="plusPost('/plus/claim-sweep')">补领清扫</button>
           <button class="btn sec" onclick="loadPlus()">刷新回执/流水</button>
         </div>
-        <label>备份口令<input id="plusBackupPw" type="password" style="width:100%"></label>
+        <label>备份口令<input id="plusBackupPw" type="password" style="width:100%" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-plusbackuppw"></label>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
           <button class="btn" onclick="plusBackup()">加密备份 ZIP</button>
         </div>
-        <label>回滚：粘贴备份 Base64<textarea id="plusRestoreB64" rows="3" style="width:100%"></textarea></label>
+        <label>回滚：粘贴备份 Base64<textarea id="plusRestoreB64" rows="3" style="width:100%" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"></textarea></label>
         <button class="btn sec" onclick="plusRestore()">解密回滚</button>
         <pre id="plusOut" style="white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto"></pre>
       </section>
@@ -9553,9 +9553,9 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
       </div>
 
       <div style="flex:1;min-width:180px;position:relative">
-        <input id="logSearchInput" aria-label="过滤日志关键字" type="text" placeholder="过滤关键字 (如 deepseek, 11128, 401, error)..."
+        <input id="logSearchInput" aria-label="过滤日志关键字" type="search" placeholder="过滤关键字 (如 deepseek, 11128, 401, error)..."
                oninput="onLogSearchInput()"
-               style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:5px 10px;font-size:12px;color:var(--fg);outline:none">
+               style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:5px 10px;font-size:12px;color:var(--fg);outline:none" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-logsearchinput" readonly onfocus="this.removeAttribute('readonly')">
       </div>
     </div>
 
@@ -9652,18 +9652,18 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
         <div style="font-size:12px;color:var(--dim);margin-bottom:8px;font-weight:600">选择要登录的版本：</div>
         <div style="display:flex;gap:18px;flex-wrap:wrap">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
-            <input aria-label="选择要登录的版本：" type="radio" name="loginRealm" value="cn" id="radioCn" onchange="switchLoginRealm(this.value)">
+            <input aria-label="选择要登录的版本：" type="radio" name="loginRealm" value="cn" id="radioCn" onchange="switchLoginRealm(this.value)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
             <span><b>国内版</b> (copilot.tencent.com)</span>
           </label>
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px">
-            <input aria-label="国内版" type="radio" name="loginRealm" value="intl" id="radioIntl" onchange="switchLoginRealm(this.value)">
+            <input aria-label="国内版" type="radio" name="loginRealm" value="intl" id="radioIntl" onchange="switchLoginRealm(this.value)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
             <span><b>国际版</b> (www.workbuddy.ai)</span>
           </label>
         </div>
       </div>
       <div id="loginProxyBox" style="display:none;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:16px">
         <div style="font-size:12px;color:var(--dim);margin-bottom:8px;font-weight:600">登录出口代理（申请授权链接与等待回调都走它）：</div>
-        <select id="loginProxySlot" onchange="restartLogin()" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg);font-size:13px">
+        <select id="loginProxySlot" onchange="restartLogin()" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg);font-size:13px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
           <option value="">直连（不走代理槽）</option>
         </select>
         <div class="hint" id="loginProxyHint" style="margin-top:6px"></div>
@@ -9734,14 +9734,14 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
       </p>
       <div class="field" style="margin-bottom:12px">
         <label for="importGroup">导入到分组（可选）</label>
-        <input id="importGroup" type="text" maxlength="64" autocomplete="off"
-               placeholder="例如：Team A；留空则使用文件里的分组" style="width:100%">
+        <input id="importGroup" type="text" maxlength="64"
+               placeholder="例如：Team A；留空则使用文件里的分组" style="width:100%" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-importgroup">
       </div>
       <div id="importBody"><p class="hint">尚未选择文件。</p></div>
     </div>
     <div class="modal-ft">
       <label class="sec" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
-        <input aria-label="尚未选择文件。" type="checkbox" id="importOverwrite" style="margin:0">
+        <input aria-label="尚未选择文件。" type="checkbox" id="importOverwrite" style="margin:0" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
         覆盖同 UID 账号
       </label>
       <span style="flex:1"></span>
@@ -9764,13 +9764,13 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
       </p>
       <div class="field" style="margin-top:12px">
         <label for="apiKeyInput">API Key</label>
-        <input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false"
-               placeholder="ck_xxxxxxxx.yyyyyyyy" style="width:100%">
+        <input id="apiKeyInput" type="password" spellcheck="false"
+               placeholder="ck_xxxxxxxx.yyyyyyyy" style="width:100%" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-apikeyinput">
       </div>
       <div class="field" style="margin-top:12px">
         <label for="apiKeyNickname">备注名（可选）</label>
-        <input id="apiKeyNickname" type="text" autocomplete="off" maxlength="64"
-               placeholder="例如：企微企业号" style="width:100%">
+        <input id="apiKeyNickname" type="text" maxlength="64"
+               placeholder="例如：企微企业号" style="width:100%" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-apikeynickname">
       </div>
       <p class="hint" id="apiKeyModalMsg" style="margin-bottom:0"></p>
     </div>
@@ -9794,18 +9794,18 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
     <div class="modal-bd" style="overflow-y:auto;flex:1">
       <!-- 筛选在服务端做完（GET /activity/history），面板只负责拼查询串。 -->
       <div class="toolbar" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
-        <select id="actRange" onchange="setActivityFilter('range', this.value)" title="时间范围">
+        <select id="actRange" onchange="setActivityFilter('range', this.value)" title="时间范围" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
           <option value="today">今日</option>
           <option value="7d" selected>近 7 天</option>
           <option value="30d">近 30 天</option>
         </select>
-        <select id="actUid" onchange="setActivityFilter('uid', this.value)" title="账号" style="max-width:180px"></select>
-        <select id="actTask" onchange="setActivityFilter('task', this.value)" title="任务">
+        <select id="actUid" onchange="setActivityFilter('uid', this.value)" title="账号" style="max-width:180px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"></select>
+        <select id="actTask" onchange="setActivityFilter('task', this.value)" title="任务" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
           <option value="">全部任务</option>
           <option value="checkin">国内签到</option>
           <option value="daily_chat">国际活跃</option>
         </select>
-        <select id="actResult" onchange="setActivityFilter('result', this.value)" title="结果">
+        <select id="actResult" onchange="setActivityFilter('result', this.value)" title="结果" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
           <option value="">全部结果</option>
           <option value="ok">成功</option>
           <option value="failed">失败</option>
@@ -9890,8 +9890,8 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
               <button type="button" data-filter="expiring" onclick="filterCreditsPackages('expiring', this)">即将到期</button>
               <button type="button" data-filter="exhausted" onclick="filterCreditsPackages('exhausted', this)">已用完/过期</button>
             </div>
-            <input aria-label="搜索软件包" id="cmPkgSearch" type="text" placeholder="搜索包名/代码/来源…" oninput="onCreditsSearchInput(this.value)" style="padding:3px 8px;font-size:11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);width:140px">
-            <select id="cmPkgSort" onchange="onCreditsSortChange(this.value)" style="padding:3px 6px;font-size:11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)">
+            <input aria-label="搜索软件包" id="cmPkgSearch" type="text" placeholder="搜索包名/代码/来源…" oninput="onCreditsSearchInput(this.value)" style="padding:3px 8px;font-size:11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);width:140px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-cmpkgsearch" readonly onfocus="this.removeAttribute('readonly')">
+            <select id="cmPkgSort" onchange="onCreditsSortChange(this.value)" style="padding:3px 6px;font-size:11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">
               <option value="expiry_asc">最快到期优先</option>
               <option value="remain_desc">剩余额度最大</option>
               <option value="used_desc">已用额度最多</option>
@@ -10776,7 +10776,7 @@ function renderAvailableModels(){
       + '<td style="text-align:left" class="mono model-id-cell" data-label="模型 ID" title="' + esc(m.id) + '">'
       + '<label><input type="checkbox" class="model-pick" data-model-id="' + esc(m.id) + '"'
       + (picked ? ' checked' : '')
-      + ' title="勾选后该模型才会写入 DSH 等客户端的一键配置"><b>'
+      + ' title="勾选后该模型才会写入 DSH 等客户端的一键配置" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"><b>'
       + modelLabelHtml(m.id, m.name) + '</b></label>' + '</td>'
       + nameCell
       + '<td style="text-align:center" class="rate-cell" data-label="消费倍率">' + credBadge + '</td>'
@@ -11393,7 +11393,7 @@ const SORT_COL_KINDS = {
   perfMatrix:       ['text', 'text', 'text', 'num', 'num', 'num', 'num', 'num',
                      'num', 'num', 'num', 'num', 'num'],
   accounts:         ['text', 'text', 'text', null, null, 'num', 'num', 'num', null],
-  // 名称 / 代理地址是 <input>（textContent 恒为空串，按它排等于没排）、启用是复选框、
+  // 名称 / 代理地址是 <input autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-field">（textContent 恒为空串，按它排等于没排）、启用是复选框、
   // 操作是按钮列——登记成 null，别让表头挂上一个点了没反应的箭头。
   slotList:         [null, null, 'text', null, 'num', null],
   disabledList:     ['text', 'text', 'text', 'text', 'text', 'text'],
@@ -12761,7 +12761,7 @@ function accountRow(a){
     + '<td style="text-align:left" data-label="出口/权重">'
     +   '<div class="acct-slot-stack">' + slotSelectHtml(a)
     +     '<label class="acct-weight-row" title="' + esc(WEIGHT_TIP) + '">权重'
-    +       '<select class="mini-select" onchange="setAccountWeight(&quot;' + uidAttr + '&quot;, this.value, this)">' + weightOpts + '</select></label>'
+    +       '<select class="mini-select" onchange="setAccountWeight(&quot;' + uidAttr + '&quot;, this.value, this)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">' + weightOpts + '</select></label>'
     +   '</div></td>'
     + '<td style="text-align:left;white-space:nowrap" data-label="积分">' + credText + '</td>'
     + '<td style="text-align:right" data-label="用量" data-sort="' + (Number(usage.requests) || 0) + '">'
@@ -13170,7 +13170,7 @@ function accountFilterPopoverHtml(kind){
     + '<input type="checkbox" data-filter-kind="' + kind + '"'
     + ' data-filter-value="' + esc(encodeURIComponent(o.value)) + '"'
     + ' onchange="toggleAccountHeaderFilter(this)"'
-    + (selected.includes(o.value) ? ' checked' : '') + '>'
+    + (selected.includes(o.value) ? ' checked' : '') + ' autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">'
     + '<span class="acct-filter-opt-label"'
     + (kind === 'statuses' ? '' : ' data-no-i18n')
     + ' title="' + esc(o.label) + '">' + esc(o.label) + '</span>'
@@ -13283,7 +13283,7 @@ function resetAccountFilters(){
   ACCOUNT_FILTERS.statuses = [];
   ACCOUNT_FILTERS.errors = [];
   closeAccountFilterPopover();
-  const q = document.getElementById('accountSearchFilter');
+  const q = document.getElementById('wbAccountFilterQ');
   const s = document.getElementById('accountStatusFilter');
   const g = document.getElementById('accountGroupFilter');
   if(q) q.value = '';
@@ -14091,7 +14091,7 @@ async function editAccountDisabledModels(uid){
   const countEm = mask.querySelector('#mdmCount');
   listEm.innerHTML = models.map(m =>
     '<label style="display:flex;align-items:center;gap:8px;padding:5px 2px;cursor:pointer;font-size:13px">'
-    + '<input type="checkbox" data-model="' + esc(m) + '"' + (picked.has(m) ? ' checked' : '') + '>'
+    + '<input type="checkbox" data-model="' + esc(m) + '"' + (picked.has(m) ? ' checked' : '') + ' autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">'
     + '<span class="mono">' + esc(m) + '</span></label>').join('');
   function updateCount(){
     const off = models.length - picked.size;
@@ -15241,9 +15241,9 @@ function renderAtrestBar(atrest, list){
     html += '<button class="primary mini" onclick="recoverAtrestKey(this)">回收密钥</button>';
   }
   html += '<div style="display:flex;gap:8px;align-items:center;margin-top:10px">'
-    + '<input id="adoptKeyInput" class="slot-input" type="password" autocomplete="off"'
+    + '<input id="adoptKeyInput" class="slot-input" type="password"'
     + ' spellcheck="false" placeholder="粘贴解码密钥：64 位 hex，或 44 字符 base64"'
-    + ' style="flex:1;max-width:460px">'
+    + ' style="flex:1;max-width:460px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-adoptkeyinput">'
     + '<button class="mini" onclick="adoptAtrestKey(this)">导入密钥</button>'
     + '</div>'
     + '<div class="hint" style="margin-top:6px">手工导入的密钥只留在网关内存里，'
@@ -15990,7 +15990,7 @@ async function startDashboard(){
   PANEL_READY = true;
   // 每次进入面板都从「显示全部账号」开始。网关重启后会话丢失、重新登录并不刷新
   // 页面，内存里的旧筛选会留着把账号列表过滤成空；普通刷新时浏览器还可能把
-  // <select> 的旧值恢复回 DOM。两边都清掉，状态与控件才一致。
+  // <select autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"> 的旧值恢复回 DOM。两边都清掉，状态与控件才一致。
   resetAccountFilters();
   // 前两步决定下面各自查什么（VIEW_REALM / 面板可见性），必须先行；之后就并行，
   // 别让国内版那条约 2 秒的成长任务接口把首屏的用量卡片拖在后面。
@@ -18252,7 +18252,7 @@ function renderPricingGaps(st){
     const editable = g.reason !== 'alias';
     const control = editable
       ? '<input placeholder="vendor/model" style="width:190px;background:var(--panel2);'
-        + 'border:1px solid var(--line);border-radius:6px;padding:4px 8px;color:var(--fg);font:inherit;font-size:12px">'
+        + 'border:1px solid var(--line);border-radius:6px;padding:4px 8px;color:var(--fg);font:inherit;font-size:12px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-field">'
         + '<button onclick="savePricingMapping(this)" style="font-size:12px;padding:4px 10px">登记</button>'
       : '<span style="color:var(--dim);font-size:12px">无需登记</span>';
     return '<div data-model="' + model + '" style="display:flex;align-items:center;gap:8px;'
@@ -18536,7 +18536,7 @@ function renderPromptPicker(){
   const items = promptPickerItems();
   list.innerHTML = items.map(function(p){
     const checked = PROMPT_PICKER_SELECTED.has(p) ? ' checked' : '';
-    return '<label class="prompt-pick-row" data-search="' + esc(p.toLowerCase()) + '" style="display:flex;align-items:flex-start;gap:8px;padding:4px 2px;font-size:13px;cursor:pointer"><input type="checkbox" value="' + esc(p) + '"' + checked + ' onchange="togglePromptPicker(this)"><span>' + esc(p) + '</span></label>';
+    return '<label class="prompt-pick-row" data-search="' + esc(p.toLowerCase()) + '" style="display:flex;align-items:flex-start;gap:8px;padding:4px 2px;font-size:13px;cursor:pointer"><input type="checkbox" value="' + esc(p) + '"' + checked + ' onchange="togglePromptPicker(this)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"><span>' + esc(p) + '</span></label>';
   }).join('') || '<div style="font-size:12px;color:var(--dim);padding:4px">没有提示词</div>';
   updatePromptPickerState();
 }
@@ -18700,7 +18700,7 @@ async function renderDailyChatModelPicker(){
   list.innerHTML = (models || []).map(function(m){
     const checked = DAILY_CHAT_MODEL_SELECTED.indexOf(m.id) >= 0 ? ' checked' : '';
     const tag = m.free ? '免费' : (m.credits || '付费');
-    return '<label class="fallback-pick-row" data-search="' + esc(m.id.toLowerCase()) + '" style="display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 4px"><input type="checkbox" value="' + esc(m.id) + '"' + checked + ' onchange="toggleDailyChatModel(this)">' + esc(m.id) + ' <span style="color:var(--dim-light)">' + esc(tag) + '</span></label>';
+    return '<label class="fallback-pick-row" data-search="' + esc(m.id.toLowerCase()) + '" style="display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 4px"><input type="checkbox" value="' + esc(m.id) + '"' + checked + ' onchange="toggleDailyChatModel(this)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">' + esc(m.id) + ' <span style="color:var(--dim-light)">' + esc(tag) + '</span></label>';
   }).join('') || '<div style="font-size:12px;color:var(--dim);padding:4px">模型清单为空</div>';
 }
 function toggleDailyChatModel(el){
@@ -19666,7 +19666,7 @@ function renderQuotaScanModels(){
     if(!id) return '';
     return '<label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer">'
          + '<input type="checkbox" data-model="' + esc(id) + '"'
-         + (selected[id] ? ' checked' : '') + ' style="width:14px;height:14px">'
+         + (selected[id] ? ' checked' : '') + ' style="width:14px;height:14px" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">'
          + '<span class="mono">' + modelLabelHtml(id, m.name) + '</span></label>';
   }).join('');
   // A model that was saved earlier but is no longer published upstream cannot
@@ -19863,18 +19863,18 @@ function renderKeyRows(){
         +   '<div>'
         +     '<div style="font-size:12px;color:var(--dim);margin-bottom:4px;font-weight:500">备注名称</div>'
         +     '<input type="text" id="editKeyName_' + i + '" value="' + esc(row.name || '') + '" placeholder="如: Cursor / DSH / 本地测试" '
-        +       'style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg)">'
+        +       'style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">'
         +   '</div>'
         +   '<div>'
         +     '<div style="font-size:12px;color:var(--dim);margin-bottom:4px;font-weight:500">出口绑定</div>'
-        +     '<select id="editKeyRealm_' + i + '" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg)">'
+        +     '<select id="editKeyRealm_' + i + '" style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">'
         +       options
         +       '</select>'
         +   '</div>'
         +   '<div>'
         +     '<div style="font-size:12px;color:var(--dim);margin-bottom:4px;font-weight:500">最大并发限制 <span style="color:var(--dim-light)">(选填，0 = 不限)</span></div>'
         +     '<input type="number" min="0" max="1000" id="editKeyConc_' + i + '" value="' + (row.concurrency_limit || '') + '" placeholder="0 代表不限制" '
-        +       'style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg)">'
+        +       'style="width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">'
         +   '</div>'
         +   '<div style="grid-column:1 / -1">'
         +     '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px">'
@@ -19883,7 +19883,7 @@ function renderKeyRows(){
         +     '</div>'
         +     '<div id="editKeyModelPicker_' + i + '" style="display:none;border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:4px">'
         +       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">'
-        +         '<input id="editKeyModelSearch_' + i + '" placeholder="搜索模型" oninput="filterKeyModelPicker(' + i + ')" style="flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">'
+        +         '<input id="editKeyModelSearch_' + i + '" placeholder="搜索模型" oninput="filterKeyModelPicker(' + i + ')" style="flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">'
         +         '<button class="sec mini" onclick="setKeyModelsAll(' + i + ',true)">全选</button>'
         +         '<button class="sec mini" onclick="setKeyModelsAll(' + i + ',false)">全不选</button>'
         +       '</div>'
@@ -19898,8 +19898,8 @@ function renderKeyRows(){
         +     '</div>'
         +     '<div id="editKeyAccountPicker_' + i + '" style="display:none;border:1px solid var(--line);border-radius:8px;padding:8px;margin-top:4px">'
         +       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">'
-        +         '<input id="editKeyAccountSearch_' + i + '" placeholder="搜索昵称或 UID" oninput="filterKeyAccountPicker(' + i + ')" style="flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)">'
-        +         '<select id="editKeyAccountGroup_' + i + '" onchange="filterKeyAccountPicker(' + i + ')" style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)"><option value="">全部分组</option></select>'
+        +         '<input id="editKeyAccountSearch_' + i + '" placeholder="搜索昵称或 UID" oninput="filterKeyAccountPicker(' + i + ')" style="flex:1;min-width:160px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">'
+        +         '<select id="editKeyAccountGroup_' + i + '" onchange="filterKeyAccountPicker(' + i + ')" style="background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"><option value="">全部分组</option></select>'
         +         '<button class="sec mini" onclick="addKeyAccountsFromGroup(' + i + ',true)">按组选入</button>'
         +         '<button class="sec mini" onclick="addKeyAccountsFromGroup(' + i + ',false)">按组移除</button>'
         +         '<button class="sec mini" onclick="setKeyAccountsAll(' + i + ',true)">全选</button>'
@@ -19912,7 +19912,7 @@ function renderKeyRows(){
         +     '<div style="font-size:12px;color:var(--dim);margin-bottom:4px;font-weight:500">API Key 内容 ' + (row.masked ? '<span style="color:var(--dim-light)">(已保存: ' + esc(row.masked) + '，留空表示不改)</span>' : '') + '</div>'
         +     '<div style="display:flex;gap:8px">'
         +       '<input type="text" id="editKeyValue_' + i + '" value="' + esc(row.key || '') + '" placeholder="' + (row.masked ? '留空表示保持原 Key 不变' : '输入自定义密钥，或点击右侧生成') + '" '
-        +         'style="flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg)">'
+        +         'style="flex:1;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;color:var(--fg)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">'
         +       '<button class="sec mini" style="white-space:nowrap;border-radius:8px;padding:7px 14px" onclick="generateKeyForEdit(' + i + ')">随机生成</button>'
         +     '</div>'
         +   '</div>'
@@ -20103,7 +20103,7 @@ async function renderKeyPickers(i){
         if(!id) return '';
         const checked = keyModelExact(row).indexOf(id) >= 0 ? ' checked' : '';
         const tag = '';
-        return '<label class="key-pick-row" data-search="' + esc(id.toLowerCase()) + '" style="display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 4px"><input type="checkbox" value="' + esc(id) + '"' + checked + ' onchange="toggleKeyModel(' + i + ',this)">' + modelLabelHtml(id, m && m.name) + tag + '</label>';
+        return '<label class="key-pick-row" data-search="' + esc(id.toLowerCase()) + '" style="display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 4px"><input type="checkbox" value="' + esc(id) + '"' + checked + ' onchange="toggleKeyModel(' + i + ',this)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">' + modelLabelHtml(id, m && m.name) + tag + '</label>';
       }).join('');
     }
     updateKeyModelSummary(i);
@@ -20129,7 +20129,7 @@ async function renderKeyPickers(i){
       const group = String(a.group || '').trim();
       const label = (a.nickname || uid.slice(0, 8)) + (note ? ' · ' + note : '') + ' · ' + uid.slice(0, 8) + (a.realm ? ' · ' + a.realm : '') + (group ? ' · ' + group : '');
       const checked = (row.accounts || []).indexOf(uid) >= 0 ? ' checked' : '';
-      return '<label class="key-pick-row" data-group="' + esc(group) + '" data-search="' + esc((label + ' ' + uid).toLowerCase()) + '" style="display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 4px"><input type="checkbox" value="' + esc(uid) + '"' + checked + ' onchange="toggleKeyAccount(' + i + ',this)">' + esc(label) + '</label>';
+      return '<label class="key-pick-row" data-group="' + esc(group) + '" data-search="' + esc((label + ' ' + uid).toLowerCase()) + '" style="display:flex;align-items:center;gap:6px;font-size:12px;padding:3px 4px"><input type="checkbox" value="' + esc(uid) + '"' + checked + ' onchange="toggleKeyAccount(' + i + ',this)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">' + esc(label) + '</label>';
     }).join('') || '<div style="font-size:12px;color:var(--warn);padding:4px">账号列表为空或加载失败，<a href="javascript:void(0)" onclick="renderKeyPickers(' + i + ')">重试</a></div>';
     updateKeyAccountSummary(i);
   }
@@ -20481,7 +20481,7 @@ function slotSelectHtml(a){
     + esc(s.label || s.name || s.id) + ' ' + (s.bound||0) + '/' + (s.cap > 0 ? s.cap : '不限')
     + (s.full && s.id !== current ? '（已满）' : '') + (s.enabled === false ? '（停用）' : '') + '</option>'));
   const uidAttr = esc(String(a.uid || '').replace(/[^\w.@-]/g, ''));
-  return '<select class="slot-select" onchange="setAccountSlot(&quot;' + uidAttr + '&quot;, this.value, this)">'
+  return '<select class="slot-select" onchange="setAccountSlot(&quot;' + uidAttr + '&quot;, this.value, this)" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">'
     + opts.join('') + '</select>';
 }
 
@@ -20588,11 +20588,11 @@ function renderProxySlots(){
     + '</tr></thead><tbody>'
     + PROXY_SLOTS.map((s, i) =>
         '<tr>'
-        + '<td data-label="名称"><input value="' + esc(s.name || '') + '" placeholder="' + esc(s.label || '') + '" oninput="PROXY_SLOTS[' + i + '].name=this.value; markSlotsDirty()" class="slot-input"></td>'
-        + '<td data-label="代理地址"><input value="' + esc(s.url || '') + '" oninput="PROXY_SLOTS[' + i + '].url=this.value; markSlotsDirty()" class="slot-input mono"></td>'
+        + '<td data-label="名称"><input value="' + esc(s.name || '') + '" placeholder="' + esc(s.label || '') + '" oninput="PROXY_SLOTS[' + i + '].name=this.value; markSlotsDirty()" class="slot-input" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-field"></td>'
+        + '<td data-label="代理地址"><input value="' + esc(s.url || '') + '" oninput="PROXY_SLOTS[' + i + '].url=this.value; markSlotsDirty()" class="slot-input mono" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" name="wb-field"></td>'
         + '<td data-label="出口">' + slotExitHtml(s) + '</td>'
         + '<td style="text-align:center" data-label="启用"><input type="checkbox" ' + (s.enabled === false ? '' : 'checked')
-        +   ' onchange="PROXY_SLOTS[' + i + '].enabled=this.checked; markSlotsDirty()"></td>'
+        +   ' onchange="PROXY_SLOTS[' + i + '].enabled=this.checked; markSlotsDirty()" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"></td>'
         + '<td style="text-align:center' + (s.full ? ';color:var(--danger,#c0392b);font-weight:600' : '') + '" data-label="绑定账号">' + (s.bound || 0) + '/' + (s.cap > 0 ? s.cap : '不限') + (s.pending ? ' (+' + s.pending + ' 登录中)' : '') + '</td>'
         + '<td style="text-align:center;white-space:nowrap" data-label="">'
         +   '<button class="sec mini" onclick="testProxySlot(' + i + ', this)">测试</button> '
@@ -20697,7 +20697,7 @@ function renderDiscover(){
     + '勾选要导入为槽位的出口：</div>'
     + SLOT_DISCOVER.map((c, i) =>
         '<label style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px">'
-        + '<input type="checkbox" ' + (c.reachable ? 'checked' : 'disabled') + ' data-idx="' + i + '">'
+        + '<input type="checkbox" ' + (c.reachable ? 'checked' : 'disabled') + ' data-idx="' + i + '" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other">'
         + '<span class="mono">' + esc(c.url) + '</span>'
         + '<span style="color:' + (c.reachable ? 'var(--accent2)' : 'var(--bad)') + '">'
         + (c.reachable
@@ -23711,7 +23711,7 @@ function renderDimColumnsMenu(){
     const c = byId[id]; if(!c) return '';
     const locked = id === 'who';
     return `<label class="dim-col-item ${locked ? 'locked' : ''}" draggable="${locked ? 'false' : 'true'}" data-dim-col="${id}">
-      <span class="dim-col-grip">${locked ? '•' : '⋮⋮'}</span><input type="checkbox" ${layout.hidden.includes(id) ? '' : 'checked'} ${locked ? 'disabled checked' : ''} data-dim-toggle="${id}"><span>${c.label}</span></label>`;
+      <span class="dim-col-grip">${locked ? '•' : '⋮⋮'}</span><input type="checkbox" ${layout.hidden.includes(id) ? '' : 'checked'} ${locked ? 'disabled checked' : ''} data-dim-toggle="${id}" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"><span>${c.label}</span></label>`;
   }).join('');
 }
 function updateDimLayout(dim, mutate){
@@ -24435,7 +24435,7 @@ if (typeof SORT_DENY_TABLES !== 'undefined' && SORT_DENY_TABLES && SORT_DENY_TAB
 <script>
 
 /* ── 自定义下拉：运行时渐进增强 ────────────────────────────────────
-   把页面里所有原生 <select> 换成同尺寸的自绘下拉，展开层不再由浏览器
+   把页面里所有原生 <select autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other"> 换成同尺寸的自绘下拉，展开层不再由浏览器
    绘制（原生 option 列表无法用 CSS 控制，深色模式下尤其突兀）。
    原生 select 元素保留：value / selectedIndex / change 事件 / 表单提交 /
    无障碍语义全部不变，只是视觉被隐藏。JS 未执行时页面照常可用。 */

@@ -1,3 +1,16 @@
+## v2.5.3
+
+- **防浏览器自动填充**：账号页搜索框被浏览器/密码管理器识别为登录
+  账号输入框、自动填充 admin，导致筛选 0/5 不显示账号、必须清除
+  筛选。账号搜索框 id/name 改为 wbAccountFilterQ /
+  wb-account-filter-q、aria-label 去账号语义；全站非登录输入框
+  （含动态生成）统一 autocomplete="off" + data-lpignore +
+  data-1p-ignore + data-form-type="other" + 非登录语义 name；
+  静态搜索/筛选框（账号/最近请求/模型清单/日志/软件包/提示词/
+  每日活跃模型）加 readonly、聚焦时去除，自动填充填不进来；
+  日志与软件包搜索改 type="search"。登录密码框保持
+  current-password，改密框 current/new-password 语义不变。
+
 ## v2.5.2
 
 - **硬排空优先级**：硬层抽出压过手动权重；存量绑定会话每 episode

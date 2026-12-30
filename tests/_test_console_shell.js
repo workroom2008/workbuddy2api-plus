@@ -136,7 +136,7 @@ check(/function renderRecentView\(\)/.test(script), '缺少最近请求筛选渲
 check(/function clearRecentFilters\(\)/.test(script), '缺少最近请求筛选清除');
 
 // 筛选条在三个区块里各有一个。
-['accountSearchFilter', 'accountStatusFilter', 'recentModelFilter', 'recentOutcomeFilter',
+['wbAccountFilterQ', 'accountStatusFilter', 'recentModelFilter', 'recentOutcomeFilter',
  'modelCatalogFilter'].forEach(id => {
   check(html.includes('id="' + id + '"'), '缺少筛选控件 #' + id);
 });
