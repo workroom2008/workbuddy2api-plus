@@ -2535,6 +2535,71 @@ def set_log_db_max_bytes(accounts_dir, value):
     return stored
 
 
+#: 自动化任务随机错峰：所有账号整点同刻签到/领奖是明显的批量特征，
+#: 默认开启随机顺序 + 随机间隔，整批起始偏移收在窗口内当日完成。
+AUTOMATION_JITTER_DEFAULTS = {"enabled": True, "min_gap_s": 20,
+                              "max_gap_s": 90, "window_minutes": 30}
+AUTOMATION_JITTER_MAX_GAP_S = 3600
+AUTOMATION_JITTER_MAX_WINDOW_MINUTES = 720
+
+
+def _jitter_int(value, default, lo, hi):
+    if isinstance(value, bool):
+        return default
+    try:
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return number if lo <= number <= hi else default
+
+
+def automation_jitter(accounts_dir):
+    """Random-stagger config for scheduled automation; safe defaults."""
+    raw = load(accounts_dir).get("automation_jitter")
+    if not isinstance(raw, dict):
+        raw = {}
+    out = dict(AUTOMATION_JITTER_DEFAULTS)
+    if isinstance(raw.get("enabled"), bool):
+        out["enabled"] = raw["enabled"]
+    out["min_gap_s"] = _jitter_int(raw.get("min_gap_s"), out["min_gap_s"],
+                                   0, AUTOMATION_JITTER_MAX_GAP_S)
+    out["max_gap_s"] = _jitter_int(raw.get("max_gap_s"), out["max_gap_s"],
+                                   0, AUTOMATION_JITTER_MAX_GAP_S)
+    if out["max_gap_s"] < out["min_gap_s"]:
+        out["max_gap_s"] = out["min_gap_s"]
+    out["window_minutes"] = _jitter_int(
+        raw.get("window_minutes"), out["window_minutes"],
+        1, AUTOMATION_JITTER_MAX_WINDOW_MINUTES)
+    return out
+
+
+def set_automation_jitter(accounts_dir, value):
+    """Persist a partial jitter update; returns the normalized config."""
+    if not isinstance(value, dict):
+        raise ValueError("automation_jitter must be an object")
+    if "enabled" in value and not isinstance(value["enabled"], bool):
+        raise ValueError("automation_jitter.enabled must be true or false")
+    for key, hi in (("min_gap_s", AUTOMATION_JITTER_MAX_GAP_S),
+                    ("max_gap_s", AUTOMATION_JITTER_MAX_GAP_S),
+                    ("window_minutes", AUTOMATION_JITTER_MAX_WINDOW_MINUTES)):
+        if key in value:
+            v = value[key]
+            if isinstance(v, bool) or not isinstance(v, int) or not (0 <= v <= hi):
+                raise ValueError("automation_jitter.%s out of range" % key)
+    if value.get("window_minutes") == 0:
+        raise ValueError("automation_jitter.window_minutes out of range")
+    with _lock:
+        data = load(accounts_dir)
+        current = data.get("automation_jitter")
+        merged = dict(current) if isinstance(current, dict) else {}
+        for key in AUTOMATION_JITTER_DEFAULTS:
+            if key in value:
+                merged[key] = value[key]
+        data["automation_jitter"] = merged
+        save(accounts_dir, data)
+    return automation_jitter(accounts_dir)
+
+
 def daily_activity_enabled(accounts_dir):
     """Whether the scheduler runs the intl daily activity at all (master switch).
 

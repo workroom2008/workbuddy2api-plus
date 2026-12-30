@@ -26,6 +26,7 @@
 
 import json
 import os
+import random
 import threading
 import time
 
@@ -277,7 +278,7 @@ def run_due(pool, log=None, limit=BATCH_LIMIT, now=None, force=False):
             except Exception as exc:
                 log("额度查询：账号 [%s] 的 %s 执行异常: %s"
                     % (str(account.uid)[:8], model, exc))
-            time.sleep(SCAN_GAP)
+            time.sleep(random.uniform(SCAN_GAP, SCAN_GAP * 3))
         return sent
     finally:
         _run_lock.release()

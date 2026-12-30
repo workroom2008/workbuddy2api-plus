@@ -5031,7 +5031,21 @@ class CredentialRefresher(threading.Thread):
         """Refresh every due account once; returns the uids refreshed."""
         now = time.time() if now is None else now
         refreshed = []
-        for account in self.due_accounts(now=now):
+        due = self.due_accounts(now=now)
+        # 多账号同刻批量刷新也是关联特征：打乱顺序、账号间随机间隔
+        # （受自动化错峰开关控制，关时旧行为）。
+        try:
+            jitter = wb_settings.automation_jitter(
+                getattr(self.pool, "dir", "") or "")
+        except Exception:
+            jitter = {"enabled": False}
+        if jitter.get("enabled") and len(due) > 1:
+            random.shuffle(due)
+        for _idx, account in enumerate(due):
+            if _idx and jitter.get("enabled"):
+                time.sleep(random.uniform(
+                    max(1.0, float(jitter.get("min_gap_s", 20)) / 4),
+                    max(2.0, float(jitter.get("max_gap_s", 90)) / 4)))
             try:
                 ok = account.refresh()
             except Exception as exc:

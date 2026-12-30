@@ -14,6 +14,7 @@
 """
 import json
 import os
+import random
 import re
 import time
 import urllib.error
@@ -33,6 +34,21 @@ DESKTOP_UA = wb_identity.DESKTOP_UA_CN
 WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36"
 LIB_DOC_URL = "https://www.workbuddy.cn/space/d/o0KWYeynteVv06UnAZqIFm"
 _EXPERT_ID_RE = re.compile(r"^ex_[A-Za-z0-9]{6,64}$")
+
+
+def _nap(base):
+    """Randomized pacing: fixed sleeps are a batch signature.
+
+    Sleeps uniform(base, base*1.8) so event/report/claim rhythm varies
+    per call while keeping the >=1s anti-risk floor when base >= 1.
+    """
+    try:
+        base = float(base)
+    except (TypeError, ValueError):
+        base = 1.0
+    if base <= 0:
+        return
+    time.sleep(random.uniform(base, base * 1.8))
 
 MP_HEADERS = {
     "X-Client-Platform": "miniprogram",
@@ -772,10 +788,10 @@ def _progress_one(account, t, logs, gap, claim=True):
         if res.get("ok"):
             cr = res.get("credit", 0)
             logs.append(f"✓ 任务 [{spec['name']}] 领奖成功: +{cr} 积分")
-            time.sleep(gap)
+            _nap(gap)
             return cr
         logs.append(f"! 任务 [{spec['name']}] 领奖失败: {res.get('msg') or '未知原因'}")
-        time.sleep(gap)
+        _nap(gap)
         return 0
 
     # 只认桌面端真实行为的任务: 伪造事件不会推进进度, 诚实跳过并给出深链。
@@ -819,10 +835,10 @@ def _progress_one(account, t, logs, gap, claim=True):
         if not report_events(account, ev_list):
             report_ok = False
         if i < need - 1:
-            time.sleep(gap)
+            _nap(gap)
     if not report_ok:
         logs.append(f"! 任务 [{spec['name']}] 部分事件上报失败 (上游拒绝), 继续尝试领奖")
-    time.sleep(1.5)
+    _nap(1.5)
 
     # 等上游把进度落账再领奖。进度通常 1-3 秒就可见, 因此先快查几次;
     # 只有确实在动才继续等, 免得每个卡住的任务都空等 20 秒 (整轮要几分钟)。
@@ -835,30 +851,30 @@ def _progress_one(account, t, logs, gap, claim=True):
                 break
             if prog > cur:
                 # 已经在涨了, 值得多等一会儿
-                time.sleep(2.5)
+                _nap(2.5)
                 continue
         if attempt < 2:
-            time.sleep(1.5)
+            _nap(1.5)
         else:
             break
     if prog < tgt:
         logs.append(f"? 任务 [{spec['name']}] 已上报但进度 {prog}/{tgt} 未达成, 领奖顺延到下次运行")
-        time.sleep(gap)
+        _nap(gap)
         return 0
 
     # 领奖
     if not claim:
         logs.append(f"⏸ 任务 [{spec['name']}] 已点亮，等待手动领取")
-        time.sleep(gap)
+        _nap(gap)
         return 0
     res = claim_task(account, code)
     if res.get("ok"):
         cr = res.get("credit", 0)
         logs.append(f"✓ 任务 [{spec['name']}] 点亮并领奖成功: +{cr} 积分")
-        time.sleep(gap)
+        _nap(gap)
         return cr
     logs.append(f"! 任务 [{spec['name']}] 进度已达 {prog}/{tgt} 但领奖失败: {res.get('msg') or '未知原因'}")
-    time.sleep(gap)
+    _nap(gap)
     return 0
 
 
@@ -929,7 +945,7 @@ def run_miniprogram_tasks(account, gap=1.0, claim=True):
         acc = accept_tasks(account, unaccepted, mp=True)
         if acc.get("accepted"):
             logs.append(f"✓ 已接取小程序任务: {', '.join(acc['accepted'])}")
-        time.sleep(gap)
+        _nap(gap)
         mp_tasks = fetch_growth_tasks(account, mp=True)
 
     total_earned = 0
@@ -1007,13 +1023,13 @@ def run_miniprogram_tasks(account, gap=1.0, claim=True):
         if events:
             logs.append(f"正在点亮小程序任务 [{name}] (需上报 {need} 次)...")
             report_mp_events(account, events)
-            time.sleep(1.5)
+            _nap(1.5)
             if claim:
                 res = claim_task(account, code, mp=True)
                 if not res.get("ok"):
                     # 进度落账有延迟：等一会儿回读确认达标再领一次，
                     # 不把「还没入账」误报成领奖失败（末尾清扫也会兜底）。
-                    time.sleep(2.5)
+                    _nap(2.5)
                     fresh = next((x for x in fetch_growth_tasks(account, mp=True)
                                   if x["task_code"] == code), None)
                     if fresh and (fresh.get("status") == "completed"
@@ -1028,7 +1044,7 @@ def run_miniprogram_tasks(account, gap=1.0, claim=True):
                     logs.append(f"? 小程序任务 [{name}] 已上报但领奖未成功"
                                 f"（{res.get('msg') or '未知原因'}），"
                                 f"本轮末尾补领清扫/下轮将重试")
-            time.sleep(gap)
+            _nap(gap)
 
     return {"ok": True, "logs": logs, "earned_credit": total_earned}
 
@@ -1209,7 +1225,7 @@ def _final_claim_sweep(account, logs, gap=1.0):
         else:
             logs.append(f"  ! [{name}] 补领失败: {res.get('msg') or '未知原因'}"
                         f"（下轮流水会再试）")
-        time.sleep(min(gap, 1.0))
+        _nap(min(gap, 1.0))
     return earned
 
 
@@ -1272,7 +1288,7 @@ def run_growth_tasks(account, gap=1.0, claim=True, on_log=None):
                         + (f" ({why})" if why else ""))
         if acc.get("accepted"):
             logs.append(f"✓ 已接取 {len(acc['accepted'])} 个任务")
-        time.sleep(gap)
+        _nap(gap)
         tasks = fetch_growth_tasks(account)
         # 复核一次: 上游偶尔会瞬时拒绝整个批次, 复查后仍处于未接取的再补一次,
         # 否则后面所有上报都作用在未接取的任务上 —— 进度全是 0。
@@ -1282,7 +1298,7 @@ def run_growth_tasks(account, gap=1.0, claim=True, on_log=None):
             retry = accept_tasks(account, still)
             if retry.get("accepted"):
                 logs.append(f"✓ 重试接取成功 {len(retry['accepted'])} 个")
-            time.sleep(gap)
+            _nap(gap)
             tasks = fetch_growth_tasks(account)
         if not tasks:
             logs.append("! 接取后无法获取任务清单，本轮中止")
@@ -1321,11 +1337,11 @@ def run_growth_tasks(account, gap=1.0, claim=True, on_log=None):
         if tr_res.get("credit"):
             total_earned += tr_res.get("credit", 0)
     if tr_res.get("action") == "claim":
-        time.sleep(gap)
+        _nap(gap)
         bo_res = _safe_step(do_buddy_open, account, "Buddy 盲盒")
         if bo_res.get("action") == "open":
             logs.append(f"Buddy 盲盒: {bo_res.get('msg')}")
-        time.sleep(gap)
+        _nap(gap)
         tr2 = _safe_step(do_cat_travel, account, "猫猫旅行")
         if tr2.get("msg") and tr2.get("action") == "depart":
             logs.append(f"猫猫日常: {tr2.get('msg')}")

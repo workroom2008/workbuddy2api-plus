@@ -92,6 +92,45 @@ def keepalive_due(expires_at, now=None, lead=None):
     return (exp - now) < lead
 
 
+def plan_stagger_offsets(count, cfg, rng=None):
+    """Per-account start offsets (seconds) for one automation batch.
+
+    Gaps are uniform in [min_gap_s, max_gap_s]; if their sum would exceed
+    the window they are scaled down proportionally so the last account
+    still starts inside the window (same-day completion). The first
+    account also gets a random start offset within the leftover window
+    (capped at 5 minutes) so batches do not begin on the exact hour.
+    Disabled jitter returns all zeros (legacy behaviour).
+    """
+    rng = rng or random
+    if count <= 0:
+        return []
+    if not cfg or not cfg.get("enabled"):
+        return [0.0] * count
+    lo = max(0.0, float(cfg.get("min_gap_s", 20)))
+    hi = max(lo, float(cfg.get("max_gap_s", 90)))
+    window = max(60.0, float(cfg.get("window_minutes", 30)) * 60.0)
+    gaps = [rng.uniform(lo, hi) for _ in range(count - 1)]
+    total = sum(gaps)
+    if total > window and total > 0:
+        gaps = [g * window / total for g in gaps]
+        total = window
+    first = rng.uniform(0.0, min(300.0, max(0.0, window - total)))
+    offsets = [first]
+    for gap in gaps:
+        offsets.append(offsets[-1] + gap)
+    return offsets
+
+
+def shuffled_accounts(accounts, cfg, rng=None):
+    """Random account order when jitter is on; original order when off."""
+    rng = rng or random
+    out = list(accounts)
+    if cfg and cfg.get("enabled") and len(out) > 1:
+        rng.shuffle(out)
+    return out
+
+
 class Scheduler:
     def __init__(self, pool):
         self.pool = pool
@@ -433,10 +472,26 @@ class Scheduler:
         else:
             self._daily_activity_notice = False
 
-        for idx, acc in enumerate(accounts):
-            if idx > 0:
-                # 账号间随机错峰防并发风控（2~5秒浮动延时，issue #394）
-                time.sleep(random.uniform(2.0, 5.0))
+        # 随机错峰：顺序打乱 + 每账号随机起始偏移，整批收在窗口内，
+        # 避免所有账号整点同刻签到/领奖的批量特征。手动 force 触发
+        # 不做起始偏移（操作者等着看结果），但仍打乱顺序并保留间隔。
+        jitter_cfg = self._jitter_cfg()
+        ordered = shuffled_accounts(accounts, jitter_cfg)
+        offsets = plan_stagger_offsets(len(ordered), jitter_cfg)
+        if force and offsets:
+            base = offsets[0]
+            offsets = [o - base for o in offsets]
+        if jitter_cfg.get("enabled") and len(ordered) > 1:
+            self.log("随机错峰已启用：%d 个账号打乱顺序，间隔 %d~%d 秒，"
+                     "整批窗口 %d 分钟" % (
+                         len(ordered), jitter_cfg["min_gap_s"],
+                         jitter_cfg["max_gap_s"], jitter_cfg["window_minutes"]))
+        cycle_started = time.monotonic()
+        for idx, acc in enumerate(ordered):
+            if idx < len(offsets):
+                wait = cycle_started + offsets[idx] - time.monotonic()
+                if wait > 0:
+                    self._stagger_sleep(wait)
             uid8 = acc.uid[:8] if acc.uid else "?"
             # 上游账号级风控限制（403 / code 11140）中的账号一律跳过：无人值守
             # 的巡检/打卡再去「试探」一次，只会让同一台设备上的其他账号连坐。
@@ -668,6 +723,19 @@ class Scheduler:
         except Exception:
             pass
 
+    def _jitter_cfg(self):
+        directory = getattr(self.pool, "dir", "") or ""
+        if not directory:
+            return dict(wb_settings.AUTOMATION_JITTER_DEFAULTS)
+        try:
+            return wb_settings.automation_jitter(directory)
+        except Exception:
+            return dict(wb_settings.AUTOMATION_JITTER_DEFAULTS)
+
+    def _stagger_sleep(self, seconds):
+        if seconds > 0:
+            time.sleep(seconds)
+
     def _daily_activity_on(self):
         """Read the daily-activity master switch; anything unreadable keeps it on."""
         directory = getattr(self.pool, "dir", "") or ""
@@ -811,10 +879,14 @@ class Scheduler:
         """
         concurrency = self._daily_chat_concurrency()
         budget = self._daily_chat_budget()
+        jitter_cfg = self._jitter_cfg()
+        accounts = shuffled_accounts(accounts, jitter_cfg)
+        stagger = plan_stagger_offsets(len(accounts), jitter_cfg)
         deadline = None
         if budget > 0:
             waves = -(-len(accounts) // max(1, concurrency))   # ceil
-            deadline = time.time() + waves * (budget + DAILY_CHAT_BATCH_SLACK)
+            deadline = time.time() + waves * (budget + DAILY_CHAT_BATCH_SLACK) \
+                + (max(stagger) if stagger else 0)
         if concurrency <= 1 or len(accounts) <= 1:
             count = 0
             for acc in accounts:
@@ -823,7 +895,14 @@ class Scheduler:
                     break
                 if self._run_one_daily_chat(acc):
                     count += 1
-                time.sleep(1.5)
+                if jitter_cfg.get("enabled"):
+                    gap = stagger[min(len(stagger) - 1,
+                                      accounts.index(acc) + 1)] - \
+                        stagger[accounts.index(acc)] \
+                        if len(stagger) > 1 else 0
+                    self._stagger_sleep(max(0.0, gap))
+                else:
+                    time.sleep(1.5)
             return count
         from concurrent.futures import (ThreadPoolExecutor, as_completed,
                                         TimeoutError as FutureTimeout)
@@ -833,7 +912,8 @@ class Scheduler:
         try:
             futures = {}
             for index, acc in enumerate(accounts):
-                delay = min(index * 0.3, 2.0)
+                delay = stagger[index] if jitter_cfg.get("enabled") \
+                    else min(index * 0.3, 2.0)
                 futures[pool.submit(self._delayed_daily_chat, acc, delay)] = acc
             timeout = None if deadline is None else max(1.0, deadline - time.time())
             try:

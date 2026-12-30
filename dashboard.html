@@ -3431,6 +3431,12 @@ if(!window.__NEXT_UI__ && defaultConsoleLayout) {
     '账号当日消费的积分达到该值后，只允许请求免费模型（目录中标记为 x0.00 的模型），需要花费积分的模型自动切到其他账号；本地时间 0 点后自动恢复。填 0 表示关闭（默认）。': 'Once the credit spend of an account for the day reaches this, only free models are allowed (those marked x0.00 in the catalog) and models that cost credits switch to other accounts; it recovers after local midnight. 0 turns it off (default).',
     '账号，之后相关请求都会走该账号': 'account; requests will then go through it',
     '定时自动打卡': 'scheduled check-in',
+    '④ 自动化随机错峰': '④ Randomized automation stagger',
+    '随机错峰': 'Random stagger',
+    '账号间隔': 'Account gap',
+    '整批窗口': 'Batch window',
+    '分钟': 'minutes',
+    '签到、成长任务、猫猫旅行、连登与每日活跃不再所有账号整点同刻执行：顺序随机打乱，账号间随机间隔，整批起始收在窗口内当日完成。关闭后恢复固定顺序、短间隔的旧行为。': 'Check-in, growth tasks, cat travel, streaks and daily activity no longer run for every account at the same instant: order is shuffled, gaps are random, and the batch starts within the window. Turning it off restores the fixed-order, short-gap behaviour.',
     '关闭后调度器不再自动打卡（定时、启动补跑、立即巡检保活都跳过）；账号上的手动打卡不受影响': 'When off, the scheduler no longer runs the check-in (scheduled slots, startup catch-up and the keep-alive check-now all skip it); the manual check-in on each account still works',
     '走网页通道': 'use the web channel',
     '证书失败改走活跃上报': 'report activity when the certificate fails',
@@ -8820,6 +8826,33 @@ th.sortable:focus-visible,.help-mark:focus-visible,.disclosure:focus-visible{
           </div>
           <div style="font-size:12px;color:var(--dim);margin-top:6px">
             开启后每次网页活跃从勾选的提示词里随机抽一条；一条都不勾时使用全部内置 300 条。关闭时仍旧只发 Hi。
+          </div>
+        </div>
+
+        <div style="border-top:1px solid var(--line);padding-top:12px;margin-top:12px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong style="font-size:13px">④ 自动化随机错峰</strong>
+            <label class="switch">
+              <input id="setAutomationJitter" type="checkbox" checked>
+              <span class="switch-track"></span>
+              <span>随机错峰</span>
+            </label>
+            <span id="setAutomationJitterState" style="font-size:12px;color:var(--dim)"></span>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              账号间隔
+              <input aria-label="账号间隔最小秒数" id="setJitterMinGap" type="number" min="0" max="3600" step="5" style="width:80px">
+              ~
+              <input aria-label="账号间隔最大秒数" id="setJitterMaxGap" type="number" min="0" max="3600" step="5" style="width:80px">
+              秒
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;min-height:40px">
+              整批窗口
+              <input aria-label="整批窗口分钟数" id="setJitterWindow" type="number" min="1" max="720" step="5" style="width:80px">
+              分钟
+            </label>
+          </div>
+          <div style="font-size:12px;color:var(--dim);margin-top:6px">
+            签到、成长任务、猫猫旅行、连登与每日活跃不再所有账号整点同刻执行：顺序随机打乱，账号间随机间隔，整批起始收在窗口内当日完成。关闭后恢复固定顺序、短间隔的旧行为。
           </div>
         </div>
 
@@ -17395,6 +17428,14 @@ async function loadSettings(showToast){
         dailyActivityState.textContent = dailyActivity ? '(已启用)' : '(未启用)';
         dailyActivityState.style.color = dailyActivity ? 'var(--accent2)' : 'var(--dim)';
       }
+      const jitterCfg = (data.automation_jitter && typeof data.automation_jitter === 'object') ? data.automation_jitter : {};
+      const jitterEl = document.getElementById('setAutomationJitter');
+      if(jitterEl){ jitterEl.checked = jitterCfg.enabled !== false; jitterEl.dataset.loaded = '1'; }
+      const jitterState = document.getElementById('setAutomationJitterState');
+      if(jitterState) jitterState.textContent = jitterCfg.enabled !== false ? '(已启用)' : '(关闭)';
+      const jMin = document.getElementById('setJitterMinGap'); if(jMin) jMin.value = String(jitterCfg.min_gap_s != null ? jitterCfg.min_gap_s : 20);
+      const jMax = document.getElementById('setJitterMaxGap'); if(jMax) jMax.value = String(jitterCfg.max_gap_s != null ? jitterCfg.max_gap_s : 90);
+      const jWin = document.getElementById('setJitterWindow'); if(jWin) jWin.value = String(jitterCfg.window_minutes != null ? jitterCfg.window_minutes : 30);
       const dailyWeb = data.daily_chat_web !== false;
       const dailyWebInput = document.getElementById('setDailyChatWeb');
       if(dailyWebInput) dailyWebInput.checked = dailyWeb;
@@ -18614,6 +18655,15 @@ async function saveDailyChatModule(btn){
     daily_chat_web_fallback_activity: !!(fallbackEl && fallbackEl.checked),
     schedule: {daily_chat: DAILY_CHAT_TIMES_SELECTED.slice()}
   };
+  const jitterEl = document.getElementById('setAutomationJitter');
+  if(jitterEl && jitterEl.dataset && jitterEl.dataset.loaded === '1'){
+    payload.automation_jitter = {
+      enabled: !!jitterEl.checked,
+      min_gap_s: Number((document.getElementById('setJitterMinGap') || {}).value || 20),
+      max_gap_s: Number((document.getElementById('setJitterMaxGap') || {}).value || 90),
+      window_minutes: Number((document.getElementById('setJitterWindow') || {}).value || 30)
+    };
+  }
   // 总开关只在勾选框已按 /settings 回填过时才提交：设置没读到（或页面上没有
   // 这个元素）时不能凭默认状态把它悄悄写成关闭——缺省是开，不提交就保持原值。
   if(activityEl && activityEl.dataset && activityEl.dataset.loaded === '1'){

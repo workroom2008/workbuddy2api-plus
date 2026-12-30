@@ -68,6 +68,9 @@ class BatchTests(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="daily-conc-batch-")
         self.accounts = [make_account("u%d" % i) for i in range(4)]
+        # Concurrency semantics are tested without the random stagger
+        # (v2.4.8 default-on); stagger itself has its own suite.
+        wb_settings.set_automation_jitter(self.dir, {"enabled": False})
         self.sched = wb_scheduler.Scheduler(FakePool(self.dir, self.accounts))
         self.sched.log = lambda *a, **k: None
 
@@ -138,6 +141,7 @@ class CycleCollectsIntlAccountsTests(unittest.TestCase):
     def test_cycle_hands_intl_accounts_to_the_batch(self):
         directory = tempfile.mkdtemp(prefix="daily-conc-cycle-")
         intl = [make_account("i1"), make_account("i2")]
+        wb_settings.set_automation_jitter(directory, {"enabled": False})
         pool = FakePool(directory, intl)
         sched = wb_scheduler.Scheduler(pool)
         sched.log = lambda *a, **k: None

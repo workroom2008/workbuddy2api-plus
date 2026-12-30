@@ -11685,6 +11685,7 @@ def runtime_settings_view():
         "identity": wb_settings.identity_config(ACCOUNTS_DIR),
         "identity_version_defaults": wb_identity.default_versions(),
         "daily_activity": wb_settings.daily_activity_enabled(ACCOUNTS_DIR),
+        "automation_jitter": wb_settings.automation_jitter(ACCOUNTS_DIR),
         "daily_chat_web": wb_settings.daily_chat_web(ACCOUNTS_DIR),
         "daily_chat_web_timeout":
             wb_settings.daily_chat_web_timeout(ACCOUNTS_DIR,
@@ -23706,6 +23707,12 @@ class Handler(BaseHTTPRequestHandler):
                                    "invalid_request_error")
             wb_settings.set_daily_activity_enabled(ACCOUNTS_DIR, raw)
             reply["daily_activity"] = raw
+        if "automation_jitter" in payload:
+            try:
+                reply["automation_jitter"] = wb_settings.set_automation_jitter(
+                    ACCOUNTS_DIR, payload.get("automation_jitter"))
+            except ValueError as exc:
+                return self._error(400, str(exc), "invalid_request_error")
         if "daily_chat_web" in payload:
             raw = payload.get("daily_chat_web")
             if not isinstance(raw, bool):
